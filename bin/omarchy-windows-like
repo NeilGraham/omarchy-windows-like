@@ -283,7 +283,7 @@ dock_enabled() {
 # left. Everything else the bar had goes on the right, with the clock last.
 # Omarchy's workspace numbers (taskbar.showWorkspaces) go first on the left.
 apply_taskbar() {
-  local enabled style position height workspaces desktops
+  local enabled style position height workspaces desktops left_widgets rich_weather
   enabled=$(setting '.taskbar.enabled')
   style=$(setting '.taskbar.style')
   position=$(setting '.taskbar.position')
@@ -291,6 +291,7 @@ apply_taskbar() {
   workspaces=$(setting '.taskbar.showWorkspaces')
   desktops=$(setting '.taskbar.showDesktops')
   left_widgets=$(setting '.taskbar.leftWidgets // [] | tojson')
+  rich_weather=$(setting '.taskbar.richWeather != false')
 
   if [[ $enabled != true ]]; then
     if [[ -f $BAR_BACKUP ]]; then
@@ -311,7 +312,7 @@ apply_taskbar() {
   fi
 
   edit_shell_json --slurpfile backup "$BAR_BACKUP" --arg id "$PLUGIN_ID" --arg style "$style" \
-    --arg position "$position" --argjson workspaces "$workspaces" --argjson desktops "$desktops" --argjson leftIds "$left_widgets" '
+    --arg position "$position" --argjson workspaces "$workspaces" --argjson desktops "$desktops" --argjson leftIds "$left_widgets" --argjson richWeather "$rich_weather" '
     ($backup[0].layout // {}) as $old
     | ([($old.left // []), ($old.centerBegin // []), ($old.center // []), ($old.centerEnd // []), ($old.right // [])] | add) as $all
     | ([$all[] | select(.id == "omarchy.clock")][0] // {id: "omarchy.clock"}) as $clock
@@ -323,7 +324,10 @@ apply_taskbar() {
     | (if $desktops then [{id: $id, part: "desktops"}] else [] end) as $desk
     # Windows 11 keeps weather and the like at the left of the taskbar:
     # these widgets go there, in this order, when the bar has them.
-    | (if $style == "classic" then [] else [$leftIds[] as $l | $rest[] | select(.id == $l)] end) as $leftWidgets
+    | (if $style == "classic" then [] else [$leftIds[] as $l | $rest[] | select(.id == $l)] end) as $leftWidgets0
+    # The weather pill becomes Windows 11 weather (the taskbar weather part),
+    # keeping its settings (unit, refreshMinutes); taskbar.richWeather.
+    | [$leftWidgets0[] | if .id == "omarchy.weather" and $richWeather then (. + {id: $id, part: "weather"}) else . end] as $leftWidgets
     | [$rest[] | select(.id as $i | $leftWidgets | map(.id) | index($i) | not)] as $rightWidgets
     | ($clock + {format: "h:mm AP\nM/d/yyyy"}) as $taskbarClock
     | .bar = (($backup[0] // {}) + {

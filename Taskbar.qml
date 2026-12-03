@@ -18,6 +18,9 @@ import "TaskbarModel.js" as Model
 //   desktops - right of Start: the number of the workspace shown, which
 //           opens the workspaces to switch to, rename or add one
 //           (Workspaces.qml).
+//   weather - Windows 11's weather at the left: the sky's icon, the
+//           temperature and the conditions in words (Weather.qml); click
+//           for Omarchy's forecast.
 //   apps  - pinned and running apps, one button per app, with Windows 11's
 //           running/active lines underneath. Click to launch, bring forward,
 //           minimize, or step through an app's windows; right-click for
@@ -37,7 +40,7 @@ BarWidget {
     id: cfg
   }
 
-  implicitWidth: part === "start" || part === "desktops" ? slot : appsRow.implicitWidth
+  implicitWidth: part === "start" || part === "desktops" ? slot : (part === "weather" ? (weatherLoader.item ? weatherLoader.item.implicitWidth : 0) : appsRow.implicitWidth)
   implicitHeight: barSize
 
   // ---------- Which monitor, which workspace ----------
@@ -549,6 +552,20 @@ BarWidget {
       host: root
       view: root.menuView
       recents: root.recents
+    }
+  }
+
+  // ---------- Weather ----------
+
+  Loader {
+    id: weatherLoader
+    active: root.part === "weather"
+    anchors.verticalCenter: parent.verticalCenter
+    sourceComponent: Weather {
+      host: root
+      bar: root.bar
+      settings: root.settings
+      barSize: root.barSize
     }
   }
 
