@@ -32,10 +32,12 @@ Item {
   property int barSize: 44
 
   readonly property int cell: Style.bar.iconSlot
-  readonly property int iconSize: Style.bar.iconSize
+  // Apps' tray icons are drawn edge to edge, so they look larger than the
+  // bar's glyphs at the same size: a little smaller here.
+  readonly property int iconSize: Math.max(12, Math.round(Style.bar.iconSize * 0.85))
   // In the flyout, a little larger than on the bar, as on Windows.
-  readonly property int flyoutCell: cell + 6
-  readonly property int flyoutIconSize: iconSize + 4
+  readonly property int flyoutCell: cell + 2
+  readonly property int flyoutIconSize: iconSize + 2
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
@@ -286,10 +288,10 @@ Item {
       Canvas {
         id: chevronMark
         anchors.centerIn: parent
-        width: Math.round(root.iconSize * 0.85)
+        width: Math.round(root.iconSize * 0.7)
         height: Math.round(width * 0.55)
         readonly property color ink: root.foreground
-        readonly property real stroke: Math.max(2, root.iconSize / 7)
+        readonly property real stroke: Math.max(1.6, root.iconSize / 8)
         onInkChanged: requestPaint()
         onWidthChanged: requestPaint()
         onPaint: {
