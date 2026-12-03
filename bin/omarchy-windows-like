@@ -361,7 +361,10 @@ apply_taskbar() {
     | ([$all[] | select(.id == "omarchy.tray")][0] // {}) as $omarchyTray
     | ({id: $id, part: "tray"} + (if ($omarchyTray.pinned | type) == "array" then {pinned: $omarchyTray.pinned} else {} end)) as $trayPart
     | (if $trayFlyout then [$trayPart] + ($old.tray // []) + [$rightRest[] | select(.id != "omarchy.tray")] else $rightRest end) as $rightWidgets
-    | ($clock + {format: "h:mm AP\nM/d/yyyy"}) as $taskbarClock
+    # Two lines, time over date, as on Windows. Also the alternate format, so
+    # right-clicking the clock (which walks the formats Omarchy offers and
+    # keeps the one it lands on) always comes back around to it.
+    | ($clock + {format: "h:mm AP\nM/d/yyyy", formatAlt: "h:mm AP\nM/d/yyyy"}) as $taskbarClock
     | .bar = (($backup[0] // {}) + {
         position: $position,
         layout: {
