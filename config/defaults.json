@@ -9,6 +9,7 @@
     "leftWidgets": ["omarchy.weather", "omarchy.elsewhen", "omarchy.indicators", "omarchy.system-update"],
     "richWeather": true,
     "trayFlyout": true,
+    "largeIcons": true,
     "showLabels": false
   },
   "start": {

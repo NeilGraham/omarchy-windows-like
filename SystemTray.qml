@@ -33,6 +33,9 @@ Item {
 
   readonly property int cell: Style.bar.iconSlot
   readonly property int iconSize: Style.bar.iconSize
+  // In the flyout, a little larger than on the bar, as on Windows.
+  readonly property int flyoutCell: cell + 6
+  readonly property int flyoutIconSize: iconSize + 4
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
@@ -279,13 +282,30 @@ Item {
         color: chevronMouse.pressed ? Style.pressedFill : (chevronMouse.containsMouse || root.flyoutOpen ? Style.hoverFill : "transparent")
       }
 
-      Text {
+      // ^, drawn: a font's chevron is thin at this size.
+      Canvas {
+        id: chevronMark
         anchors.centerIn: parent
-        textFormat: Text.PlainText
-        text: "\uf077"
-        color: root.foreground
-        font.family: root.fontFamily
-        font.pixelSize: Math.round(root.iconSize * 0.62)
+        width: Math.round(root.iconSize * 0.85)
+        height: Math.round(width * 0.55)
+        readonly property color ink: root.foreground
+        readonly property real stroke: Math.max(2, root.iconSize / 7)
+        onInkChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onPaint: {
+          var ctx = getContext("2d")
+          ctx.reset()
+          ctx.strokeStyle = ink
+          ctx.lineWidth = stroke
+          ctx.lineCap = "round"
+          ctx.lineJoin = "round"
+          var s = stroke / 2
+          ctx.beginPath()
+          ctx.moveTo(s, height - s)
+          ctx.lineTo(width / 2, s)
+          ctx.lineTo(width - s, height - s)
+          ctx.stroke()
+        }
       }
 
       MouseArea {
@@ -333,9 +353,14 @@ Item {
   property bool flyoutOpen: false
   property string hoverLabel: ""
   onHasHiddenChanged: if (!root.hasHidden && root.dragFrom !== "bar") root.flyoutOpen = false
-  onFlyoutOpenChanged: if (!root.flyoutOpen) root.hoverLabel = ""
+  onFlyoutOpenChanged: if (!root.flyoutOpen) {
+    root.hoverLabel = ""
+    root.hoverButton = null
+  }
 
-  readonly property int columns: Math.max(1, Math.min(5, Math.ceil(Math.sqrt(Math.max(1, root.shownHidden.length)))))
+  // One row, as Windows 11 lays them out, wrapping after five.
+  readonly property int columns: Math.max(1, Math.min(5, root.shownHidden.length))
+  property Item hoverButton: null
 
   QtObject {
     id: flyoutOwner
@@ -352,13 +377,15 @@ Item {
       bar: root.bar
       owner: flyoutOwner
       open: root.flyoutOpen
-      contentWidth: flyout.fittedContentWidth(Math.max(flyoutGrid.implicitWidth, Style.space(140)))
+      // Just the icons, edge to edge (or the note, while empty), with a
+      // narrow margin, as Windows' flyout holds its icons.
+      padding: Style.space(6)
+      contentWidth: flyout.fittedContentWidth(root.shownHidden.length > 0 ? flyoutGrid.implicitWidth : emptyNote.implicitWidth + Style.space(16))
       contentHeight: flyout.fittedContentHeight(flyoutColumn.implicitHeight)
 
       Column {
         id: flyoutColumn
         width: parent.width
-        spacing: Style.space(4)
 
         Grid {
           id: flyoutGrid
@@ -376,6 +403,7 @@ Item {
 
         // Empty while a taskbar icon is dragged up into it.
         Text {
+          id: emptyNote
           visible: root.shownHidden.length === 0
           width: parent.width
           height: root.cell
@@ -389,17 +417,31 @@ Item {
           font.pixelSize: Style.font.caption
         }
 
-        // The name of the icon the pointer rests on.
+      }
+
+      // The name of the icon the pointer rests on, above it, past the top of
+      // the flyout as the taskbar's labels sit above the taskbar.
+      Rectangle {
+        id: flyoutTip
+        visible: root.hoverLabel !== "" && root.hoverButton !== null && root.dragId === ""
+        readonly property point at: root.hoverButton ? root.hoverButton.mapToItem(flyoutColumn, root.hoverButton.width / 2, 0) : Qt.point(0, 0)
+        x: Math.round(at.x - width / 2)
+        y: -height - flyout.padding - Style.space(8)
+        z: 20
+        width: tipText.implicitWidth + Style.space(16)
+        height: tipText.implicitHeight + Style.space(10)
+        radius: Math.max(Style.cornerRadius, 4)
+        color: Commons.Color.tooltip.background
+        border.color: Commons.Color.tooltip.border
+        border.width: 1
         Text {
-          width: parent.width
-          horizontalAlignment: Text.AlignHCenter
+          id: tipText
+          anchors.centerIn: parent
           textFormat: Text.PlainText
-          text: root.hoverLabel !== "" ? root.hoverLabel : " "
-          elide: Text.ElideRight
-          color: Commons.Color.popups.text
-          opacity: 0.75
+          text: root.hoverLabel
+          color: Commons.Color.tooltip.text
           font.family: Style.font.menuFamily
-          font.pixelSize: Style.font.caption
+          font.pixelSize: Style.font.bodySmall
         }
       }
     }
@@ -418,8 +460,8 @@ Item {
     // Omarchy's bar shows a label only for an item that says it is hovered.
     readonly property bool tooltipHovered: inBar && mouse.containsMouse && root.dragId === ""
 
-    width: root.cell
-    height: inBar ? root.barSize : root.cell
+    width: inBar ? root.cell : root.flyoutCell
+    height: inBar ? root.barSize : root.flyoutCell
     z: held ? 10 : 0
 
     // Held, it goes with the pointer: from the flyout, over the taskbar too
@@ -438,16 +480,16 @@ Item {
 
     Rectangle {
       anchors.centerIn: parent
-      width: root.cell
-      height: root.cell
+      width: button.inBar ? root.cell : root.flyoutCell
+      height: width
       radius: Math.max(Style.cornerRadius, 4)
       color: button.held ? Style.hoverFill : (mouse.pressed ? Style.pressedFill : (mouse.containsMouse && root.dragId === "" ? Style.hoverFill : "transparent"))
     }
 
     TrayGlyph {
       anchors.centerIn: parent
-      width: root.iconSize
-      height: root.iconSize
+      width: button.inBar ? root.iconSize : root.flyoutIconSize
+      height: width
       icon: button.modelData.icon
     }
 
@@ -517,10 +559,13 @@ Item {
         if (root.dragId !== "")
           return
         if (!button.inBar) {
-          if (containsMouse)
+          if (containsMouse) {
+            root.hoverButton = button
             root.hoverLabel = root.label(button.modelData)
-          else if (root.hoverLabel === root.label(button.modelData))
+          } else if (root.hoverButton === button) {
+            root.hoverButton = null
             root.hoverLabel = ""
+          }
           return
         }
         if (!root.bar)
