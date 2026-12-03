@@ -498,9 +498,28 @@ BarWidget {
     root.menuOpen = true
   }
 
-  // The popup's owner: it closes through here.
+  // The popup's owner: it closes through here. The weather part's popup
+  // (Omarchy's weather panel) has this widget as its owner too, as the bar
+  // knows panels by the widget in their slot: a click outside it closes it
+  // through here.
   function close() {
+    if (root.part === "weather") {
+      if (weatherLoader.item)
+        weatherLoader.item.closePanel()
+      return
+    }
     root.menuOpen = false
+  }
+
+  // What the bar and the popup read back off a popup's owner, for the
+  // weather part as Omarchy's own weather widget gives them.
+  readonly property bool opened: root.part === "weather" ? !!(weatherLoader.item && weatherLoader.item.panelOpened) : root.menuOpen
+  readonly property bool popoutSwitchClosing: root.part === "weather" && !!(weatherLoader.item && weatherLoader.item.popoutSwitchClosing)
+  function closeForPopoutSwitch() {
+    if (root.part === "weather" && weatherLoader.item)
+      weatherLoader.item.closeForPopoutSwitch()
+    else
+      root.close()
   }
 
   Rectangle {

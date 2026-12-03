@@ -24,6 +24,18 @@ Item {
   property int barSize: 44
 
   readonly property var panel: panelLoader.item
+  readonly property bool panelOpened: !!panel && panel.opened === true
+  readonly property bool popoutSwitchClosing: !!panel && panel.popoutSwitchClosing === true
+
+  function closePanel() {
+    if (root.panel && root.panel.close)
+      root.panel.close()
+  }
+
+  function closeForPopoutSwitch() {
+    if (root.panel && root.panel.closeForPopoutSwitch)
+      root.panel.closeForPopoutSwitch()
+  }
   readonly property var current: panel ? panel.current : null
   readonly property bool hasReport: !!panel && panel.label !== "" && panel.reportTempNum !== ""
 
