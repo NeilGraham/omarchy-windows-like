@@ -213,4 +213,21 @@ with Nested(artifacts) as n:
   at, size = zone(0, 0, .5, 1)
   check('snapping.gaps = true -> the left half inside the gaps', n, addr, want_at=at, want_size=size)
 
+  # An app that draws its own header (Chrome): Omarchy leaves the title bar
+  # off it, so its snapped content starts at the top of the zone, with no
+  # empty band where a title bar would be.
+  n.ctl('eval', 'hl.window_rule({ match = { class = "^owl-framed$" }, ["hyprbars:no_bar"] = true })')
+  framed = n.open_window('framed', app_id='owl-framed')['address']
+  n.ctl('dispatch', f'hl.dsp.window.tag({{ tag = "+omarchy-floating-workspace", window = "address:{framed}" }})')
+  n.ctl('dispatch', f'hl.dsp.focus({{ window = "address:{framed}" }})')
+  time.sleep(.3)
+  n.ipc('toggle')
+  for _ in range(30):
+    if n.ipc('state')['mode'] == 'picker':
+      break
+    time.sleep(.1)
+  assert n.ipc('choose', '0', '0') == 'ok', n.ipc('state')
+  at, size = zone(0, 0, .5, 1)
+  check('a window with no title bar fills its zone to the top', n, framed, want_at=[at[0], at[1] - BAR], want_size=[size[0], size[1] + BAR])
+
   print('ALL PASS', flush=True)

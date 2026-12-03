@@ -39,7 +39,9 @@
 #include <hyprland/src/layout/LayoutManager.hpp>
 #include <hyprland/src/layout/supplementary/DragController.hpp>
 #include <hyprland/src/layout/target/Target.hpp>
+#include <hyprland/src/ipc/s1/S1.hpp>
 #include <hyprland/src/ipc/s2/S2.hpp>
+#include <hyprland/src/desktop/state/WindowState.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
 #include <hyprland/src/managers/input/InputManager.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
@@ -534,6 +536,22 @@ void onButton(const IPointer::SButtonEvent &e) {
   });
 }
 
+// What each window has above its content, without the border: the title bar,
+// or the tab bar of a window with tabs and no title bar. Omarchy hides its
+// title bar on apps that draw their own (Chrome), so the shell can't tell
+// from tags alone; this is measured from the decorations actually placed.
+IPC::Socket1::SResponse framesJson(const IPC::Socket1::SRequest &) {
+  std::string out = "{";
+  for (const auto &w : Desktop::windowState()->windows()) {
+    if (!validMapped(w))
+      continue;
+    const double top = std::max(0.0, w->getWindowMainSurfaceBox().y - outerBox(w).y);
+    out += std::format("{}\"0x{:x}\":{}", out.size() > 1 ? "," : "", reinterpret_cast<uintptr_t>(w.get()), std::lround(top));
+  }
+  return out + "}";
+}
+SP<IPC::Socket1::SCommand> g_framesCommand;
+
 } // namespace
 
 void reportDragSoon() { checkSoon(); }
@@ -561,6 +579,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
   });
 
   Tabs::init(handle);
+  g_framesCommand = HyprlandAPI::registerHyprCtlCommand(
+      handle, IPC::Socket1::SCommand{.name = "windowslike-frames", .match = IPC::Socket1::COMMAND_MATCH_EXACT, .handler = framesJson});
   // The Lua side styles the tab bar through plugin:windows_like:*, which only
   // exist from here on: read the config again so it finds them.
   HyprlandAPI::reloadConfig();
@@ -569,6 +589,9 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
+  if (g_framesCommand)
+    HyprlandAPI::unregisterHyprCtlCommand(PHANDLE, g_framesCommand);
+  g_framesCommand.reset();
   Tabs::exit();
   if (g_cursorSet)
     Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_WINDOW_EDGE);

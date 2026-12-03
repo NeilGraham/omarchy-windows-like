@@ -80,6 +80,9 @@ Item {
     property int gapsIn: 5
     property int barHeight: 30
     property bool hasTitleBars: false
+    // address -> what the plugin measured above each window's content
+    // (hyprctl windowslike-frames); null without the plugin.
+    property var frames: null
     // The tab bar the native plugin draws on a window with tabs but no title bar
     // (with a title bar, the tabs sit in it).
     property int tabBarHeight: 0
@@ -277,6 +280,10 @@ Item {
     function titleBarFor(client) {
         if (!client)
             return 0;
+        // Measured by the plugin: Omarchy leaves the title bar off apps that
+        // draw their own (Chrome), whatever their tags say.
+        if (root.frames && typeof root.frames[client.address] === "number")
+            return root.frames[client.address];
         if (root.hasTitleBars && client.tags)
             for (var i = 0; i < client.tags.length; i++)
                 if (String(client.tags[i]).replace(/\*$/, "") === root.floatingTag)
@@ -947,7 +954,7 @@ Item {
 
     Process {
         id: snapshotProc
-        command: ["sh", "-c", "hyprctl -j monitors; printf '\\n@@OWL@@\\n'; hyprctl -j clients; printf '\\n@@OWL@@\\n'; hyprctl -j activewindow"]
+        command: ["sh", "-c", "hyprctl -j monitors; printf '\\n@@OWL@@\\n'; hyprctl -j clients; printf '\\n@@OWL@@\\n'; hyprctl -j activewindow; printf '\\n@@OWL@@\\n'; hyprctl -j windowslike-frames"]
         stdout: StdioCollector {
             onStreamFinished: {
                 var parts = String(text).split("\n@@OWL@@\n");
@@ -962,6 +969,7 @@ Item {
                 root.monitors = root.monitorsIpc.map(root.monitorFromIpc);
                 root.clients = s[1] || [];
                 root.activeIpc = s[2] && s[2].address ? s[2] : null;
+                root.frames = s[3] && typeof s[3] === "object" && !Array.isArray(s[3]) ? s[3] : null;
                 if (root.snapshotReason === "picker") {
                     root.startPicker();
                 } else if (root.snapshotReason === "drag" && root.dragActive) {
