@@ -51,6 +51,8 @@ KeyboardPanel {
     selected = 0
     powerOpen = false
     pinTarget = null
+    pinDragFrom = -1
+    pinDragTo = -1
     installedProc.running = true
   }
   onOpenChanged: {
@@ -249,6 +251,64 @@ KeyboardPanel {
     root.pinAt = item.mapToItem(card, mouse.x, mouse.y)
   }
 
+  // ---------- Dragging pinned apps into a new order ----------
+
+  // The pinned tile being dragged (its index in pinnedApps), where it would
+  // drop, and how far it has been carried. The other tiles step aside.
+  property int pinDragFrom: -1
+  property int pinDragTo: -1
+  property point pinDragDelta: Qt.point(0, 0)
+
+  // Where a tile at `index` sits in a grid of `columns`, cells `pitchX` by
+  // `pitchY` apart.
+  function pinCellAt(index, columns, pitchX, pitchY) {
+    return Qt.point((index % columns) * pitchX, Math.floor(index / columns) * pitchY)
+  }
+
+  function movePinDrag(from, dx, dy, columns, pitchX, pitchY) {
+    var n = root.pinnedApps.length
+    var start = pinCellAt(from, columns, pitchX, pitchY)
+    var col = Math.max(0, Math.min(columns - 1, Math.floor((start.x + dx + pitchX / 2) / pitchX)))
+    var row = Math.max(0, Math.floor((start.y + dy + pitchY / 2) / pitchY))
+    root.pinDragFrom = from
+    root.pinDragDelta = Qt.point(dx, dy)
+    root.pinDragTo = Math.max(0, Math.min(n - 1, row * columns + col))
+  }
+
+  function endPinDrag(commit) {
+    var from = root.pinDragFrom
+    var to = root.pinDragTo
+    root.pinDragFrom = -1
+    root.pinDragTo = -1
+    root.pinDragDelta = Qt.point(0, 0)
+    if (!commit || from < 0 || to < 0 || from === to || !root.settings)
+      return
+    var next = Model.move(root.pinnedApps.map(function(e) {
+      return e.id
+    }), from, to)
+    var saved = root.settings.get("start.pinned", []) || []
+    var pins = Model.reorderPinned(saved, next)
+    if (JSON.stringify(pins) !== JSON.stringify(saved))
+      root.settings.set("start.pinned", pins)
+  }
+
+  // Where a pinned tile shows while another is dragged: one cell along,
+  // toward the gap the dragged tile left.
+  function pinShift(index, columns, pitchX, pitchY) {
+    var from = root.pinDragFrom
+    var to = root.pinDragTo
+    if (from < 0 || index === from)
+      return Qt.point(0, 0)
+    var shown = index
+    if (from < to && index > from && index <= to)
+      shown = index - 1
+    else if (to < from && index >= to && index < from)
+      shown = index + 1
+    var a = pinCellAt(index, columns, pitchX, pitchY)
+    var b = pinCellAt(shown, columns, pitchX, pitchY)
+    return Qt.point(b.x - a.x, b.y - a.y)
+  }
+
   // ---------- Pieces ----------
 
   component Label: Text {
@@ -265,7 +325,36 @@ KeyboardPanel {
     property string subtitle: ""
     property bool wide: false
     property bool current: false
+    // A pinned tile (its index in pinnedApps) can be dragged to a new place
+    // in its grid of `gridColumns`, cells `pitchX` by `pitchY` apart.
+    property int pinIndex: -1
+    property int gridColumns: 1
+    property real pitchX: width
+    property real pitchY: height
+    readonly property bool held: pinIndex >= 0 && root.pinDragFrom === pinIndex
+    readonly property point shift: held ? root.pinDragDelta : root.pinShift(pinIndex, gridColumns, pitchX, pitchY)
     signal activated()
+
+    z: held ? 5 : 0
+    opacity: held ? 0.85 : 1
+    transform: Translate {
+      x: tile.shift.x
+      y: tile.shift.y
+      Behavior on x {
+        enabled: !tile.held && root.pinDragFrom >= 0
+        NumberAnimation {
+          duration: Style.duration(140)
+          easing.type: Easing.OutCubic
+        }
+      }
+      Behavior on y {
+        enabled: !tile.held && root.pinDragFrom >= 0
+        NumberAnimation {
+          duration: Style.duration(140)
+          easing.type: Easing.OutCubic
+        }
+      }
+    }
 
     radius: Math.max(Style.cornerRadius, 6)
     color: tileMouse.pressed ? Style.pressedFill : (tileMouse.containsMouse || current ? Style.hoverFill : "transparent")
@@ -320,11 +409,41 @@ KeyboardPanel {
 
     MouseArea {
       id: tileMouse
+      // Where the press was, in the grid: the tile's own movement while
+      // dragged doesn't shift it.
+      property point pressAt: Qt.point(0, 0)
+      property bool suppressClick: false
       anchors.fill: parent
       hoverEnabled: true
       acceptedButtons: Qt.LeftButton | Qt.RightButton
-      cursorShape: Qt.PointingHandCursor
+      cursorShape: tile.held ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+      preventStealing: tile.held
+      onPressed: function(mouse) {
+        suppressClick = false
+        pressAt = mapToItem(tile.parent, mouse.x, mouse.y)
+      }
+      onPositionChanged: function(mouse) {
+        if (tile.pinIndex < 0 || !(mouse.buttons & Qt.LeftButton))
+          return
+        var p = mapToItem(tile.parent, mouse.x, mouse.y)
+        var dx = p.x - pressAt.x
+        var dy = p.y - pressAt.y
+        if (!tile.held && (root.pinDragFrom >= 0 || Math.abs(dx) + Math.abs(dy) < Style.space(8)))
+          return
+        root.pinTarget = null
+        root.movePinDrag(tile.pinIndex, dx, dy, tile.gridColumns, tile.pitchX, tile.pitchY)
+      }
+      // Settled after the click is swallowed: a new order rebuilds the grid.
+      onReleased: if (tile.held) {
+        suppressClick = true
+        Qt.callLater(root.endPinDrag, true)
+      }
+      onCanceled: if (tile.held) root.endPinDrag(false)
       onClicked: function(mouse) {
+        if (suppressClick) {
+          suppressClick = false
+          return
+        }
         if (mouse.button === Qt.RightButton)
           root.openPinMenu(tile.entry, tile, mouse)
         else
@@ -410,9 +529,10 @@ KeyboardPanel {
 
     Keys.onPressed: function(event) {
       if (event.key === Qt.Key_Escape) {
-        if (root.pinTarget)
+        if (root.pinTarget || root.powerOpen) {
           root.pinTarget = null
-        else if (root.query === "" && root.page === "all" && !root.classic && root.view !== "all")
+          root.powerOpen = false
+        } else if (root.query === "" && root.page === "all" && !root.classic && root.view !== "all")
           root.page = "home"
         else
           root.close()
@@ -534,9 +654,14 @@ KeyboardPanel {
             model: root.pinnedApps
             AppTile {
               required property var modelData
+              required property int index
               width: pinnedGrid.cell
               height: Style.space(84)
               entry: modelData
+              pinIndex: index
+              gridColumns: pinnedGrid.columns
+              pitchX: pinnedGrid.cell
+              pitchY: Style.space(84)
               onActivated: root.launch(modelData)
             }
           }
@@ -646,10 +771,15 @@ KeyboardPanel {
             model: root.pinnedApps
             AppTile {
               required property var modelData
+              required property int index
               width: tiles.cell
               height: tiles.cell
               color: Commons.Util.alpha(Commons.Color.accent, 0.18)
               entry: modelData
+              pinIndex: index
+              gridColumns: tiles.columns
+              pitchX: tiles.cell + tiles.spacing
+              pitchY: tiles.cell + tiles.spacing
               onActivated: root.launch(modelData)
             }
           }
@@ -765,8 +895,27 @@ KeyboardPanel {
       }
     }
 
+    // A click anywhere else in the menu closes an open menu (right-click or
+    // power), as menus do on Windows; it does nothing else.
+    MouseArea {
+      anchors.fill: parent
+      visible: root.pinTarget !== null || root.powerOpen
+      z: 9
+      acceptedButtons: Qt.AllButtons
+      onPressed: function(mouse) {
+        root.pinTarget = null
+        root.powerOpen = false
+        mouse.accepted = true
+      }
+      onWheel: function(wheel) {
+        root.pinTarget = null
+        root.powerOpen = false
+      }
+    }
+
     // Power choices, over the bottom of the menu.
     Rectangle {
+      z: 10
       visible: root.powerOpen
       anchors.bottom: parent.bottom
       anchors.bottomMargin: root.classic ? 0 : footer.height
