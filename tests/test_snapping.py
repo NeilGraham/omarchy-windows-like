@@ -230,4 +230,23 @@ with Nested(artifacts) as n:
   at, size = zone(0, 0, .5, 1)
   check('a window with no title bar fills its zone to the top', n, framed, want_at=[at[0], at[1] - BAR], want_size=[size[0], size[1] + BAR])
 
+  # A window popped out with Super + O (pinned, tagged pop) is an ordinary
+  # window once snapped: others can come up over it.
+  reset(n, framed)
+  n.ctl('dispatch', f'hl.dsp.window.pin({{ window = "address:{framed}" }})')
+  n.ctl('dispatch', f'hl.dsp.window.tag({{ tag = "+pop", window = "address:{framed}" }})')
+  n.ctl('dispatch', f'hl.dsp.focus({{ window = "address:{framed}" }})')
+  time.sleep(.3)
+  assert n.client(framed)['pinned'], n.client(framed)
+  n.ipc('toggle')
+  for _ in range(30):
+    if n.ipc('state')['mode'] == 'picker':
+      break
+    time.sleep(.1)
+  assert n.ipc('choose', '0', '1') == 'ok', n.ipc('state')
+  at, size = zone(.5, 0, .5, 1)
+  c = check('a popped-out window snaps to the right half', n, framed, want_at=[at[0], at[1] - BAR], want_size=[size[0], size[1] + BAR])
+  assert not c['pinned'] and 'pop' not in c['tags'], ('snapping should un-pop it', c['pinned'], c['tags'])
+  print('PASS: and is no longer pinned or popped', flush=True)
+
   print('ALL PASS', flush=True)

@@ -318,6 +318,14 @@ Item {
         var x = Math.round(rect.x + b);
         var y = Math.round(rect.y + b + bar);
         var lua = [];
+        // A window popped out (Super + O) is pinned over every other window,
+        // with rounded corners from its pop tag. Snapped, it is an ordinary
+        // window again, as Super + O a second time would make it, so others
+        // can come up over it and its corners meet its neighbours.
+        if (c && c.pinned === true) {
+            lua.push("hl.dispatch(hl.dsp.window.pin({ window = '" + sel + "' }))");
+            lua.push("hl.dispatch(hl.dsp.window.tag({ tag = '-pop', window = '" + sel + "' }))");
+        }
         if (c && workspaceId !== undefined && c.workspace && Number(c.workspace.id) !== workspaceId)
             lua.push("hl.dispatch(hl.dsp.window.move({ workspace = '" + Number(workspaceId) + "', follow = false, window = '" + sel + "' }))");
         if (c && Number(c.fullscreen) > 0)
