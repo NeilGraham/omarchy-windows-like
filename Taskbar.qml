@@ -9,6 +9,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "TaskbarModel.js" as Model
+import "Reach.js" as Reach
 
 // The taskbar, as two widgets in Omarchy's bar (bar.layout entries with
 // "part": "start" or "apps"; `omarchy-windows-like apply` places them):
@@ -161,7 +162,9 @@ BarWidget {
     })
   }
 
-  readonly property var items: {
+  // Every window, wherever it is (one entry per tabbed window); the buttons
+  // show those of this workspace, minimized and stranded ones.
+  readonly property var allWindows: {
     if (root.part !== "apps")
       return []
     var revision = DesktopEntries.applications.values.length
@@ -177,6 +180,7 @@ BarWidget {
       // title and a generic icon.
       var ws = toplevels[i].workspace
       var ipc = toplevels[i].lastIpcObject || {}
+      var screen = ws ? ws.monitor : null
       var entry = root.entryForWindow(t.appId, ipc.pid, t.title)
       windows.push({
         // Its tabs (a Hyprland group), and which was focused last, for
@@ -192,10 +196,24 @@ BarWidget {
         minimized: !!ws && Model.isMinimizedWorkspace(ws.name),
         activated: t.activated,
         title: t.title,
-        toplevel: t
+        toplevel: t,
+        // On a virtual display (not this screen's) that no screen shows.
+        stranded: root.isStrandedOn(screen)
       })
     }
-    return Model.buildItems(root.pinned, Model.collapseTabs(windows), root.workspaceId)
+    return Model.collapseTabs(windows)
+  }
+
+  readonly property var items: Model.buildItems(root.pinned, root.allWindows, root.workspaceId)
+
+  // A virtual display other than this taskbar's own screen. A screen's make,
+  // model and serial come with Hyprland's monitor list: until that is read,
+  // only the name says (HEADLESS-n).
+  function isStrandedOn(screen) {
+    if (!screen || !root.hyprMonitor || screen.name === root.hyprMonitor.name)
+      return false
+    var ipc = screen.lastIpcObject || {}
+    return ipc.make === undefined ? /^HEADLESS-/.test(String(screen.name)) : Reach.isVirtual(ipc)
   }
 
   // Hyprland reports a window's tabs and focus order only when asked, so ask
@@ -207,6 +225,12 @@ BarWidget {
       if (name === "openwindow" || name === "closewindow" || name === "activewindowv2" || name === "moveintogroup"
           || name === "moveoutofgroup" || name === "togglegroup" || name === "movewindowv2")
         toplevelRefresh.restart()
+      // A display came or went: read the screens again (their make and model
+      // tell a virtual display), and the windows that were on it.
+      if (name === "monitoraddedv2" || name === "monitorremovedv2") {
+        Hyprland.refreshMonitors()
+        toplevelRefresh.restart()
+      }
     }
   }
   Timer {
@@ -303,6 +327,8 @@ BarWidget {
   Component.onCompleted: {
     root.widgetHost = root.findWidgetHost()
     root.shownItems = root.arranged
+    if (root.part === "apps")
+      Hyprland.refreshMonitors()
   }
   Component.onDestruction: if (root.lastRaised) root.lastRaised.z = 0
 
@@ -422,6 +448,8 @@ BarWidget {
       root.launch(item.key)
     else if (decision.action === "minimize")
       Quickshell.execDetached(["omarchy-hyprland-window-minimize", root.addressOf(item.windows[decision.index])])
+    else if (decision.action === "bring")
+      root.moveToThisScreen([item.windows[decision.index]])
     else
       root.bringForward(item.windows[decision.index])
   }
@@ -735,7 +763,7 @@ BarWidget {
             }
             root.closePreview()
             if (mouse.button === Qt.RightButton)
-              root.openContext(button, button.modelData)
+              root.openContext(button, button.modelData, (mouse.modifiers & Qt.ShiftModifier) !== 0)
             else if (mouse.button === Qt.MiddleButton)
               root.launch(button.modelData.key)
             else
@@ -1131,7 +1159,7 @@ BarWidget {
                 var item = cell.modelData
                 root.overflowOpen = false
                 if (mouse.button === Qt.RightButton)
-                  root.openContext(moreButton, item)
+                  root.openContext(moreButton, item, (mouse.modifiers & Qt.ShiftModifier) !== 0)
                 else if (mouse.button === Qt.MiddleButton)
                   root.launch(item.key)
                 else
@@ -1150,11 +1178,108 @@ BarWidget {
   property Item contextAnchor: null
   property bool contextOpen: false
 
-  function openContext(anchor, item) {
+  // Shift + right-click (`windowRows`): first, each of the app's windows,
+  // wherever it is, to bring to this screen.
+  property bool contextWindows: false
+
+  function openContext(anchor, item, windowRows) {
     root.closePreview()
     root.contextAnchor = anchor
     root.contextItem = item
+    root.contextWindows = !!windowRows
     root.contextOpen = true
+  }
+
+  // ---------- Move to this screen ----------
+  //
+  // Brings windows to this taskbar's screen, wherever they are: another
+  // workspace, another screen, or a virtual display no screen shows. Each
+  // comes to the middle of the screen (made smaller only if it doesn't fit),
+  // a little apart when there are several, and the last comes to the front.
+  // Windows' own Move only lets the window be moved with the arrow keys.
+
+  function windowsOf(key) {
+    return root.allWindows.filter(function(w) {
+      return w.key === key
+    })
+  }
+
+  property var movePending: []
+
+  function moveToThisScreen(windows) {
+    root.closePreview()
+    root.movePending = (windows || []).map(function(w) {
+      return root.addressOf(w)
+    })
+    if (root.movePending.length && !moveProc.running)
+      moveProc.running = true
+  }
+
+  Process {
+    id: moveProc
+    command: ["sh", "-c", "hyprctl -j clients; printf '\\n@@OWL@@\\n'; hyprctl -j monitors; printf '\\n@@OWL@@\\n'; hyprctl -j windowslike-frames; printf '\\n@@OWL@@\\n'; hyprctl -j getoption general:border_size"]
+    stdout: StdioCollector {
+      onStreamFinished: root.finishMove(String(text))
+    }
+  }
+
+  function finishMove(text) {
+    var parts = text.split("\n@@OWL@@\n").map(function(p) {
+      try {
+        return JSON.parse(p)
+      } catch (e) {
+        return null
+      }
+    })
+    var clients = parts[0] || []
+    var here = null
+    for (var i = 0; i < (parts[1] || []).length; i++)
+      if (root.hyprMonitor && parts[1][i].name === root.hyprMonitor.name)
+        here = parts[1][i]
+    var frames = parts[2] || {}
+    var border = parts[3] && typeof parts[3].int === "number" ? parts[3].int : 0
+    var addresses = root.movePending
+    root.movePending = []
+    if (!here || !here.activeWorkspace)
+      return
+    var scale = Number(here.scale) || 1
+    var rotated = Number(here.transform) % 2 === 1
+    var screen = {
+      x: Number(here.x),
+      y: Number(here.y),
+      w: (rotated ? here.height : here.width) / scale,
+      h: (rotated ? here.width : here.height) / scale,
+      reserved: here.reserved || [0, 0, 0, 0]
+    }
+    var wsId = Number(here.activeWorkspace.id)
+    var steps = []
+    var last = ""
+    var n = 0
+    for (var a = 0; a < addresses.length; a++) {
+      var c = null
+      for (var j = 0; j < clients.length; j++)
+        if (clients[j].address === addresses[a])
+          c = clients[j]
+      if (!c)
+        continue
+      var sel = "'address:" + c.address + "'"
+      if (!c.workspace || Number(c.workspace.id) !== wsId)
+        steps.push("hl.dispatch(hl.dsp.window.move({ workspace = '" + wsId + "', follow = false, window = " + sel + " }))")
+      if (c.floating === true && Number(c.fullscreen) === 0) {
+        var bar = typeof frames[c.address] === "number" ? frames[c.address] : 0
+        var f = Reach.fitOnScreen(c, screen, bar, border)
+        if (f.w !== c.size[0] || f.h !== c.size[1])
+          steps.push("hl.dispatch(hl.dsp.window.resize({ x = " + f.w + ", y = " + f.h + ", relative = false, window = " + sel + " }))")
+        steps.push("hl.dispatch(hl.dsp.window.move({ x = " + (f.x + n * 28) + ", y = " + (f.y + n * 28) + ", window = " + sel + " }))")
+        n++
+      }
+      last = sel
+    }
+    if (last !== "") {
+      steps.push("hl.dispatch(hl.dsp.focus({ window = " + last + " }))")
+      steps.push("hl.dispatch(hl.dsp.window.alter_zorder({ mode = 'top', window = " + last + " }))")
+      Quickshell.execDetached(["hyprctl", "eval", steps.join("; ")])
+    }
   }
 
   QtObject {
@@ -1174,7 +1299,7 @@ BarWidget {
       open: root.contextOpen
       // Both sizes are the card's, padding and border included: the
       // panel's helpers add those to the rows' own height.
-      contentWidth: contextPanel.fittedContentWidth(Style.space(240))
+      contentWidth: contextPanel.fittedContentWidth(Style.space(root.contextWindows ? 360 : 240))
       contentHeight: contextPanel.fittedContentHeight(contextColumn.implicitHeight)
 
       Column {
@@ -1188,6 +1313,23 @@ BarWidget {
             if (!item)
               return []
             var rows = []
+            // Shift + right-click: each of its windows, wherever it is, to
+            // bring here. Otherwise only when one is stranded on a virtual
+            // display.
+            var everywhere = root.windowsOf(item.key)
+            if (root.contextWindows && everywhere.length === 1) {
+              rows.push({ id: "here", text: "Move to this screen", windows: everywhere })
+            } else if (root.contextWindows && everywhere.length > 1) {
+              for (var w = 0; w < everywhere.length; w++)
+                rows.push({ id: "here", text: "Move \u201c" + (everywhere[w].title || "window") + "\u201d to this screen", windows: [everywhere[w]] })
+              rows.push({ id: "here", text: "Move all to this screen", windows: everywhere })
+            } else {
+              var stranded = item.windows.filter(function(x) {
+                return x.stranded
+              })
+              if (stranded.length)
+                rows.push({ id: "here", text: "Move to this screen", windows: stranded })
+            }
             var entry = DesktopEntries.byId(item.key)
             if (entry) {
               rows.push({ id: "new", text: entry.name })
@@ -1208,6 +1350,8 @@ BarWidget {
             Text {
               anchors.verticalCenter: parent.verticalCenter
               x: Style.spacing.rowPaddingX || 10
+              width: parent.width - 2 * x
+              elide: Text.ElideRight
               textFormat: Text.PlainText
               text: parent.modelData.text
               color: Commons.Color.popups.text
@@ -1223,10 +1367,13 @@ BarWidget {
               onClicked: {
                 var item = root.contextItem
                 var id = parent.modelData.id
+                var rowWindows = parent.modelData.windows || []
                 root.contextOpen = false
                 if (!item)
                   return
-                if (id === "new")
+                if (id === "here")
+                  root.moveToThisScreen(rowWindows)
+                else if (id === "new")
                   root.launch(item.key)
                 else if (id === "pin")
                   root.togglePin("taskbar.pinned", item.key)

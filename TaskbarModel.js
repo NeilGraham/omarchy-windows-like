@@ -35,8 +35,11 @@ function claimingEntryId(appId, entries) {
 
 // Which windows a taskbar on a monitor shows: those on the workspace that
 // monitor shows, and minimized ones (they wait on the taskbar, as on Windows).
+// A window shows on the taskbar of the workspace it is on, when minimized, and
+// when stranded: on a virtual display (a headless output) that no screen
+// shows, where it could otherwise never be reached.
 function visibleWindow(window, workspaceId) {
-  return !!window && (window.minimized || window.workspaceId === workspaceId)
+  return !!window && (window.minimized || window.workspaceId === workspaceId || !!window.stranded)
 }
 
 // Tabs are Hyprland groups: each tab is a window of its own to Hyprland, but
@@ -377,7 +380,9 @@ function clickAction(item, workspaceId) {
     if (list[j].minimized && list[best].minimized === false && list[best].workspaceId !== workspaceId)
       best = j
   }
-  return { action: "focus", index: best }
+  // A stranded window comes to this screen rather than taking the pointer and
+  // keyboard to a display no one can see.
+  return { action: list[best].stranded ? "bring" : "focus", index: best }
 }
 
 // Indicator under a button: "none", "running" (short line) or "active"

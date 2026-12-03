@@ -16,6 +16,12 @@ test("windows on other workspaces are left out, minimized ones stay", () => {
   assert.deepEqual(items.map(i => i.key), ["y"])
 })
 
+test("a window stranded on a virtual display shows, and a click brings it here", () => {
+  const items = M.buildItems([], [win("v", { workspaceId: 7, stranded: true }), win("x", { workspaceId: 2 })], 1)
+  assert.deepEqual(items.map(i => i.key), ["v"])
+  assert.deepEqual(M.clickAction(items[0], 1), { action: "bring", index: 0 })
+})
+
 test("dragged order: running apps anywhere, pins in their saved order, new ones placed", () => {
   const items = M.buildItems(["a", "b", "c"], [win("x"), win("y")], 1)
   const keys = order => M.arrange(items, order).map(i => i.key)

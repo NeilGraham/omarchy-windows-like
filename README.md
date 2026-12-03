@@ -37,6 +37,12 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
   rename it, as on Windows. The wheel steps through them. Names are kept in
   settings.json (`desktops.names`) and apply to that workspace on every
   monitor.
+- **Move to this screen:** Shift + right-click an app button for each of its
+  windows, wherever it is (another workspace, another screen, a virtual
+  display no screen shows), and bring it to the middle of the screen whose
+  taskbar you clicked, made smaller only if it doesn't fit. A window stranded
+  on a virtual display keeps a button on your taskbar: click it to bring the
+  window here, or right-click for *Move to this screen*.
 - Drag an app button sideways to move it; the others make room. Pinned apps
   keep their new order (it is saved with the pins); a running app that isn't
   pinned keeps its place until the shell restarts, as on Windows.
@@ -62,6 +68,12 @@ free on each, like Windows' This PC, and opens them in Files (which gets a
 `~/.config/omarchy-windows-like/settings.json`; `omarchy-windows-like apply`
 applies them, and turning the taskbar off brings back Omarchy's bar exactly as
 it was.
+
+**Windows stay within reach.** A floating window whose title bar ends up off
+its screen (an app that opens itself at the very top, a window left where a
+display was, or one pushed off an edge) comes back so its title bar can be
+grabbed: when it opens, moves, is focused or dropped, and when a display comes
+or goes. A window on a virtual display is left there.
 
 **Snapping by dragging** (by the title bar, or with Super + drag):
 

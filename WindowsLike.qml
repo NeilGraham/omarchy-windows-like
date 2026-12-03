@@ -7,6 +7,7 @@ import Quickshell.Wayland
 import qs.Commons // qmllint disable import
 import qs.Commons as Commons // qmllint disable import
 import "TaskbarModel.js" as Model
+import "Reach.js" as Reach
 
 // Windows-style window snapping for Omarchy's floating workspaces.
 //
@@ -601,6 +602,9 @@ Item {
         root.hoverZone = -1;
         root.pendingEdge = "";
         dwellTimer.stop();
+        // Dropped with its title bar off the screen (above the top, say):
+        // brought back once whatever the drop does has landed.
+        root.checkTitleBarSoon(address);
         if (!root.dragSnappable)
             return;
         if (!t || !m) {
@@ -998,12 +1002,19 @@ Item {
         function onRawEvent(event) {
             if (!event)
                 return;
-            if (event.name === "configreloaded") {
-                reloadOptions.restart();
+            // Windows kept within reach: one that opens, moves to another
+            // workspace or is focused; every window when a display comes or
+            // goes, or its size or scale changes (a config reload).
+            if (event.name === "openwindow" || event.name === "movewindowv2" || event.name === "activewindowv2") {
+                var address = String(event.data).split(",")[0];
+                if (address !== "")
+                    root.checkTitleBarSoon(address.indexOf("0x") === 0 ? address : "0x" + address);
                 return;
             }
-            if (event.name === "openwindow") {
-                root.checkTitleBarSoon("0x" + String(event.data).split(",")[0]);
+            if (event.name === "monitoraddedv2" || event.name === "monitorremovedv2" || event.name === "configreloaded") {
+                root.checkTitleBarSoon("*");
+                if (event.name === "configreloaded")
+                    reloadOptions.restart();
                 return;
             }
             if (event.name !== "custom")
@@ -1018,14 +1029,15 @@ Item {
 
     // ---------- Title bars kept on screen ----------
 
-    // A window that opens with its title bar above the top of the screen,
-    // as an X11 app that places itself at 0,0 does (Amazon WorkSpaces), can't
-    // be dragged by it. Once it has settled, bring the bar back on screen,
-    // as Windows does with a window that opens off the top.
+    // A floating window whose title bar is off its screen can't be dragged
+    // by it: one an app opened at 0,0 (Amazon WorkSpaces), one left where a
+    // display was, one carried off the edge. Once it has settled, its title
+    // bar comes back on its screen, as Windows does (Reach.reachFix). "*"
+    // checks every window. Never in the middle of a drag.
     property var titleBarChecks: []
 
     function checkTitleBarSoon(address) {
-        if (!root.validAddress(address) || root.titleBarChecks.indexOf(address) !== -1)
+        if ((address !== "*" && !root.validAddress(address)) || root.titleBarChecks.indexOf(address) !== -1)
             return;
         root.titleBarChecks = root.titleBarChecks.concat([address]);
         titleBarTimer.restart();
@@ -1035,7 +1047,7 @@ Item {
         id: titleBarTimer
         interval: 500
         onTriggered: {
-            if (!titleBarProc.running)
+            if (!titleBarProc.running && !root.dragActive)
                 titleBarProc.running = true;
             else
                 titleBarTimer.restart();
@@ -1062,10 +1074,14 @@ Item {
     }
 
     function revealTitleBars(addresses, clients, monitors, frames) {
+        var all = addresses.indexOf("*") !== -1;
         var lua = [];
         for (var i = 0; i < clients.length; i++) {
             var c = clients[i];
-            if (addresses.indexOf(c.address) === -1 || c.floating !== true || Number(c.fullscreen) > 0 || !c.at || !c.size)
+            // Floating windows on a workspace (not minimized or scratchpad),
+            // not maximized or fullscreen.
+            if ((!all && addresses.indexOf(c.address) === -1) || c.floating !== true || Number(c.fullscreen) > 0
+                    || !c.workspace || Number(c.workspace.id) <= 0)
                 continue;
             var m = null;
             for (var j = 0; j < monitors.length; j++)
@@ -1074,13 +1090,9 @@ Item {
             if (!m)
                 continue;
             var bar = frames && typeof frames[c.address] === "number" ? frames[c.address] : root.titleBarFor(c);
-            // The highest a window's content can sit with its title bar and
-            // border still on the screen, below anything reserved at the top.
-            var top = m.y + m.reserved[1] + root.borderSize + bar;
-            if (c.at[1] >= top)
-                continue;
-            lua.push("hl.dispatch(hl.dsp.window.move({ x = " + Math.round(c.at[0]) + ", y = " + Math.round(top)
-                + ", window = 'address:" + c.address + "' }))");
+            var fix = Reach.reachFix(c, m, bar, root.borderSize);
+            if (fix)
+                lua.push("hl.dispatch(hl.dsp.window.move({ x = " + fix.x + ", y = " + fix.y + ", window = 'address:" + c.address + "' }))");
         }
         if (lua.length)
             root.run(lua);
