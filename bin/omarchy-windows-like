@@ -165,7 +165,11 @@ install_hook() {
 #!/bin/bash
 # Rebuild omarchy-windows-like's drag-events plugin when Hyprland was updated.
 if [[ -x "$REPO/bin/omarchy-windows-like" && "\$(cat "$STAMP" 2>/dev/null)" != "\$(pkg-config --modversion hyprland 2>/dev/null)" ]]; then
-  "$REPO/bin/omarchy-windows-like" build || echo "omarchy-windows-like: rebuild failed; run: omarchy-windows-like build" >&2
+  if ! "$REPO/bin/omarchy-windows-like" build; then
+    echo "omarchy-windows-like: rebuild failed; run: omarchy-windows-like build" >&2
+    # Without the plugin there is no snapping, side resizing or tabs; say so where it will be seen.
+    notify-send -u critical "Windows-like snapping is off" "The plugin didn't build for Hyprland \$(pkg-config --modversion hyprland 2>/dev/null). Run: omarchy-windows-like build" 2>/dev/null || true
+  fi
 fi
 HOOK
   mkdir -p "$(dirname "$HOOK_FILE")"

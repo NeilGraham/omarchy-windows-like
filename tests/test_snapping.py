@@ -169,6 +169,9 @@ with Nested(artifacts) as n:
   n.ctl('dispatch', f'hl.dsp.window.alter_zorder({{ mode = "top", window = "address:{cover["address"]}" }})')
   w = reset(n, addr)
   n.ctl('dispatch', f'hl.dsp.focus({{ window = "address:{addr}" }})')
+  # Since Hyprland 0.57 focusing a floating window doesn't raise it; the
+  # second window overlaps this one's title bar, so raise it to grab it.
+  n.ctl('dispatch', f'hl.dsp.window.alter_zorder({{ mode = "top", window = "address:{addr}" }})')
   time.sleep(.2)
   w = n.client(addr)
   n.drag(grab(w), (0, 400))

@@ -32,12 +32,14 @@
 #define WLR_USE_UNSTABLE
 
 #include <hyprland/src/Compositor.hpp>
-#include <hyprland/src/desktop/view/Window.hpp>
+#include <hyprland/src/desktop/view/window/Window.hpp>
+#include <hyprland/src/desktop/view/window/WindowGroupMembership.hpp>
+#include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/layout/LayoutManager.hpp>
 #include <hyprland/src/layout/supplementary/DragController.hpp>
 #include <hyprland/src/layout/target/Target.hpp>
-#include <hyprland/src/managers/EventManager.hpp>
+#include <hyprland/src/ipc/s2/S2.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
 #include <hyprland/src/managers/input/InputManager.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
@@ -85,8 +87,8 @@ std::string fields(eMouseBindMode mode, PHLWINDOW window) {
 }
 
 void post(const std::string &kind, const std::string &data) {
-  if (g_pEventManager)
-    g_pEventManager->postEvent(SHyprIPCEvent{"custom", "windows-like:" + kind + "|" + data});
+  if (IPC::Socket2::sock())
+    IPC::Socket2::sock()->postEvent(IPC::Socket2::SEvent{"custom", "windows-like:" + kind + "|" + data});
 }
 
 void check(bool fromMotion) {
@@ -158,7 +160,7 @@ bool g_cursorQueued = false;
 // title bar), without the border.
 CBox outerBox(PHLWINDOW w) {
   CBox box = w->getWindowMainSurfaceBox();
-  for (auto const &deco : w->m_windowDecorations) {
+  for (auto const &deco : w->presentation().decorations()) {
     if (!(deco->getDecorationFlags() & DECORATION_ALLOWS_MOUSE_INPUT))
       continue;
     const auto db = g_pDecorationPositioner->getWindowDecorationBox(deco.get());
@@ -180,18 +182,18 @@ SEdgeHit edgeAt(const Vector2D &pos) {
 
   const auto w = Desktop::viewState()->hitTest().windowAt(
       pos, Desktop::View::ALLOW_FLOATING | Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS);
-  if (!w || !validMapped(w) || !w->m_isFloating || (w->m_isX11 && w->isX11OverrideRedirect()) ||
+  if (!w || !validMapped(w) || !w->isFloating() || (w->backend().isX11() && w->backend().traits().overrideRedirect) ||
       Fullscreen::controller()->isFullscreen(w) || w->hasPopupAt(pos))
     return {};
 
   const CBox box = outerBox(w);
-  const double grab = w->getRealBorderSize() + *EXTENDGRAB;
+  const double grab = w->presentation().borderSize() + *EXTENDGRAB;
   const CBox grabBox{box.x - grab, box.y - grab, box.w + 2 * grab, box.h + 2 * grab};
   if (!grabBox.containsPoint(pos) || box.containsPoint(pos))
     return {};
 
   // How far along a side from a corner still grabs the corner.
-  const double corner = w->rounding() + w->getRealBorderSize() + 14;
+  const double corner = w->presentation().rounding() + w->presentation().borderSize() + 14;
   uint8_t edge = Layout::CORNER_NONE;
   if (pos.y < box.y + corner)
     edge |= Layout::CORNER_TOP;
@@ -243,7 +245,7 @@ SJoint g_joint;
 bool g_jointQueued = false;
 
 bool sameSpace(PHLWINDOW w, PHLWINDOW ref) {
-  return w && w != ref && validMapped(w) && !w->isHidden() && w->m_isFloating && w->m_workspace == ref->m_workspace &&
+  return w && w != ref && validMapped(w) && !w->isHidden() && w->isFloating() && w->m_workspace == ref->m_workspace &&
          !Fullscreen::controller()->isFullscreen(w);
 }
 
@@ -507,7 +509,7 @@ void onButton(const IPointer::SButtonEvent &e) {
     return;
 
   // Super + drag and other modified clicks are keybinds; leave them be.
-  g_pressHit = g_pInputManager->getModsFromAllKBs() == 0 ? edgeAt(g_pInputManager->getMouseCoordsInternal()) : SEdgeHit{};
+  g_pressHit = !g_pInputManager->getModsFromAllKBs() ? edgeAt(g_pInputManager->getMouseCoordsInternal()) : SEdgeHit{};
   if (!g_pressHit.edge || !g_pEventLoopManager)
     return;
 

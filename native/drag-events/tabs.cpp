@@ -50,7 +50,9 @@
 #include <hyprland/src/desktop/view/Group.hpp>
 #include <hyprland/src/layout/LayoutManager.hpp>
 #include <hyprland/src/layout/target/Target.hpp>
-#include <hyprland/src/desktop/view/Window.hpp>
+#include <hyprland/src/desktop/view/window/Window.hpp>
+#include <hyprland/src/desktop/view/window/WindowGroupMembership.hpp>
+#include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/desktop/rule/windowRule/WindowRuleApplicator.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/managers/SeatManager.hpp>
@@ -178,7 +180,7 @@ std::string baseName(const std::string &p) {
 // The executable a window's process runs, e.g. "foot" for a foot window with
 // an app id of its own (Omarchy's agent terminal is one).
 std::string programOf(PHLWINDOW w) {
-  const auto pid = w ? w->getPID() : -1;
+  const auto pid = w ? w->backend().pid() : -1;
   return pid > 0 ? baseName(readLink(std::format("/proc/{}/exe", pid))) : "";
 }
 
@@ -278,7 +280,7 @@ std::string prettyCommand(std::vector<std::string> args) {
 // The shell a terminal window runs: its only child. A terminal that serves
 // several windows from one process (foot --server) can't be told apart.
 pid_t shellOf(PHLWINDOW w) {
-  const auto pid = w->getPID();
+  const auto pid = w->backend().pid();
   if (pid <= 0)
     return -1;
   const auto kids = children(pid);
@@ -290,9 +292,9 @@ std::string terminalCwd(PHLWINDOW w) {
   return shell > 0 ? readLink(std::format("/proc/{}/cwd", shell)) : "";
 }
 
-bool isTerminal(PHLWINDOW w) { return classMatches(cfg.terminals, w->m_class) || classMatches(cfg.terminalPrograms, programOf(w)); }
+bool isTerminal(PHLWINDOW w) { return classMatches(cfg.terminals, w->metadata().appID()) || classMatches(cfg.terminalPrograms, programOf(w)); }
 
-bool hasTabShortcuts(PHLWINDOW w) { return classMatches(cfg.tabApps, w->m_class) || classMatches(cfg.tabPrograms, programOf(w)); }
+bool hasTabShortcuts(PHLWINDOW w) { return classMatches(cfg.tabApps, w->metadata().appID()) || classMatches(cfg.tabPrograms, programOf(w)); }
 
 struct SLabel {
   std::string text;
@@ -301,22 +303,22 @@ struct SLabel {
 std::unordered_map<const void *, SLabel> g_labels;
 
 std::string computeLabel(PHLWINDOW w) {
-  const std::string title = w->m_title;
+  const std::string title = w->metadata().title();
   if (!cfg.terminalNames->value() || !isTerminal(w))
-    return title.empty() ? w->m_class : title;
+    return title.empty() ? w->metadata().appID() : title;
 
   auto &label = g_labels[w.get()];
   const auto shell = shellOf(w);
   const auto st = shell > 0 ? procStat(shell) : std::nullopt;
   if (!st)
-    return title.empty() ? w->m_class : title;
+    return title.empty() ? w->metadata().appID() : title;
 
   if (st->tpgid <= 0 || st->tpgid == st->pgrp) {
     label.shellTitle = title;
     return prettyDir(readLink(std::format("/proc/{}/cwd", shell)));
   }
 
-  const bool ownTitle = !title.empty() && title != label.shellTitle && title != w->m_class && title != "foot";
+  const bool ownTitle = !title.empty() && title != label.shellTitle && title != w->metadata().appID() && title != "foot";
   if (ownTitle)
     return title;
   const auto cmd = prettyCommand(cmdline(st->tpgid));
@@ -514,7 +516,7 @@ std::string iconPathFor(const std::string &icon) {
 std::unordered_map<std::string, SP<ITexture>> g_icons; // file@px -> texture (null when it didn't load)
 
 SP<ITexture> logoTexture(PHLWINDOW w, int px) {
-  const auto &path = appFor(w->m_class).iconPath;
+  const auto &path = appFor(w->metadata().appID()).iconPath;
   if (path.empty())
     return nullptr;
   const auto key = std::format("{}@{}", path, px);
@@ -584,15 +586,15 @@ struct SLastPress {
 std::optional<SLastPress> g_lastTabPress;
 constexpr auto DOUBLE_CLICK = std::chrono::milliseconds(400);
 
-const void *groupKey(PHLWINDOW w) { return w->m_group ? static_cast<const void *>(w->m_group.get()) : static_cast<const void *>(w.get()); }
+const void *groupKey(PHLWINDOW w) { return w->grouping().group() ? static_cast<const void *>(w->grouping().group().get()) : static_cast<const void *>(w.get()); }
 
 std::vector<PHLWINDOW> tabsOf(PHLWINDOW w) {
   std::vector<PHLWINDOW> out;
-  if (!w->m_group) {
+  if (!w->grouping().group()) {
     out.push_back(w);
     return out;
   }
-  for (const auto &ref : w->m_group->windows())
+  for (const auto &ref : w->grouping().group()->windows())
     if (const auto m = ref.lock())
       out.push_back(m);
   return out;
@@ -602,7 +604,7 @@ std::vector<PHLWINDOW> tabsOf(PHLWINDOW w) {
 IHyprWindowDecoration *titleBarOf(PHLWINDOW w) {
   if (!w || !w->m_ruleApplicator->decorate().valueOrDefault())
     return nullptr;
-  for (const auto &d : w->m_windowDecorations) {
+  for (const auto &d : w->presentation().decorations()) {
     if (d->getDisplayName() != "Hyprbar")
       continue;
     const auto info = d->getPositioningInfo();
@@ -615,7 +617,7 @@ IHyprWindowDecoration *titleBarOf(PHLWINDOW w) {
 // a tab and a "+". Asked once per window, as it reads /proc.
 std::unordered_map<const void *, bool> g_alone;
 bool showsAlone(PHLWINDOW w) {
-  if (w->m_class.empty())
+  if (w->metadata().appID().empty())
     return false;
   auto it = g_alone.find(w.get());
   if (it == g_alone.end())
@@ -670,7 +672,7 @@ public:
     const auto w = m_window.lock();
     if (!cfg.enabled->value() || !w)
       return eMode::Hidden;
-    const bool tabs = w->m_group && w->m_group->size() > 1;
+    const bool tabs = w->grouping().group() && w->grouping().group()->size() > 1;
     if (titleBarOf(w) && !Fullscreen::controller()->isFullscreen(w, Fullscreen::FSMODE_FULLSCREEN))
       return tabs || showsAlone(w) ? eMode::TitleBar : eMode::Hidden;
     return tabs && !Fullscreen::controller()->isFullscreen(w) ? eMode::OwnBar : eMode::Hidden;
@@ -723,7 +725,7 @@ public:
       box = m_assignedBox;
       box.translate(g_pDecorationPositioner->getEdgeDefinedPoint(DECORATION_EDGE_TOP, w));
     }
-    if (w->m_workspace && !w->m_pinned)
+    if (w->m_workspace && !(w->m_state & Desktop::View::WINDOW_STATE_PINNED))
       box.translate(w->m_workspace->m_renderOffset->value());
     return box.round();
   }
@@ -733,11 +735,11 @@ public:
     if (!w)
       return;
     auto box = boxGlobal();
-    box.translate(w->m_floatingOffset);
+    box.translate(w->presentation().floatingOffset());
     g_pHyprRenderer->damageBox(box);
     if (m_tipBox.w > 0) {
       auto tip = m_tipBox;
-      g_pHyprRenderer->damageBox(tip.translate(w->m_floatingOffset).expand(2));
+      g_pHyprRenderer->damageBox(tip.translate(w->presentation().floatingOffset()).expand(2));
     }
   }
 
@@ -758,8 +760,8 @@ public:
       return l;
     l.inTitleBar = MODE == eMode::TitleBar;
     l.bar = boxGlobal();
-    l.n = (w->m_group ? w->m_group->size() : 1) + (dropTarget() ? 1 : 0);
-    l.current = w->m_group ? w->m_group->getCurrentIdx() : 0;
+    l.n = (w->grouping().group() ? w->grouping().group()->size() : 1) + (dropTarget() ? 1 : 0);
+    l.current = w->grouping().group() ? w->grouping().group()->getCurrentIdx() : 0;
     const double h = l.bar.h;
     const double right = l.inTitleBar ? l.bar.x + l.bar.w - cfg.buttonsWidth->value() - DRAG_ROOM : l.bar.x + l.bar.w;
     l.strip = {l.bar.x, l.bar.y, std::max(0.0, right - l.bar.x), h};
@@ -826,7 +828,7 @@ public:
     return {eHit::Tab, i};
   }
 
-  void draw(PHLMONITOR mon, float const &a) override {
+  void draw(Render::CRenderContext &ctx, PHLMONITOR mon, float const &a, const Render::SWindowRenderPresentation &) override {
     const auto MODE = mode();
     const bool own = MODE == eMode::OwnBar;
     if (!m_lastOwn.has_value() || *m_lastOwn != own) {
@@ -850,7 +852,7 @@ public:
       return;
 
     const double scale = mon->m_scale;
-    const Vector2D off = Vector2D{-mon->m_position.x, -mon->m_position.y} + w->m_floatingOffset;
+    const Vector2D off = Vector2D{-mon->m_position.x, -mon->m_position.y} + w->presentation().floatingOffset();
     auto toMon = [&](CBox b) {
       b.translate(off);
       b.scale(scale);
@@ -868,7 +870,7 @@ public:
       d.color = color;
       d.clipBox = clipBox;
       d.round = round;
-      g_pHyprRenderer->addPassElement(makeUnique<CRectPassElement>(d));
+      Render::IHyprRenderer::addPassElement(ctx, makeUnique<CRectPassElement>(d));
     };
     // A texture centered on a point, at its own size or at `size`.
     auto tex = [&](const SP<ITexture> &t, const Vector2D &centerGlobal, const CBox &clipBox, std::optional<Vector2D> size = std::nullopt) {
@@ -881,7 +883,7 @@ public:
       d.box = CBox{std::round(c.x - sz.x / 2.0), std::round(c.y - sz.y / 2.0), sz.x, sz.y};
       d.a = a;
       d.clipBox = clipBox;
-      g_pHyprRenderer->addPassElement(makeUnique<CTexPassElement>(std::move(d)));
+      Render::IHyprRenderer::addPassElement(ctx, makeUnique<CTexPassElement>(std::move(d)));
     };
 
     const CHyprColor BAR(cfg.bar->value()), TITLEBAR(cfg.titlebar->value()), ACTIVE(cfg.active->value()), HOVER(cfg.hover->value()),
@@ -902,8 +904,8 @@ public:
     const int logoPx = std::max(1, static_cast<int>(std::round(logoSize * scale)));
     if (const auto logo = logoTexture(w, logoPx))
       tex(logo, logoCenter, stripClip, Vector2D{static_cast<double>(logoPx), static_cast<double>(logoPx)});
-    else if (!w->m_class.empty())
-      tex(textTexture(std::string(1, std::toupper(static_cast<unsigned char>(w->m_class[0]))), TEXT, std::round(fontPx * 1.2), 0), logoCenter, stripClip);
+    else if (!w->metadata().appID().empty())
+      tex(textTexture(std::string(1, std::toupper(static_cast<unsigned char>(w->metadata().appID()[0]))), TEXT, std::round(fontPx * 1.2), 0), logoCenter, stripClip);
 
     auto drawTab = [&](PHLWINDOW tw, const CBox &t, bool isCurrent, bool hovered, bool showClose, bool closeHovered, bool separator) {
       if (t.x + t.w < l.area.x || t.x > l.area.x + l.area.w)
@@ -997,7 +999,7 @@ public:
     tex(textTexture("+", TEXT, std::round(fontPx * 1.4), 0), {l.plus.x + l.plus.w / 2, l.plus.y + l.plus.h / 2}, stripClip);
 
     if (g_tipShown && g_tipBar.get() == this) {
-      const auto name = textTexture(appFor(w->m_class).name, TEXT, fontPx, 0);
+      const auto name = textTexture(appFor(w->metadata().appID()).name, TEXT, fontPx, 0);
       if (name) {
         m_tipBox = tipBox(l, name->m_size.x / scale, name->m_size.y / scale);
         rect(m_tipBox, SEP, {}, std::round(5 * scale));
@@ -1051,13 +1053,13 @@ public:
   static void select(PHLWINDOW anyMember, size_t index) {
     if (!anyMember)
       return;
-    const auto target = anyMember->m_group ? anyMember->m_group->fromIndex(index) : anyMember;
+    const auto target = anyMember->grouping().group() ? anyMember->grouping().group()->fromIndex(index) : anyMember;
     if (!target)
       return;
-    if (anyMember->m_group)
-      anyMember->m_group->setCurrent(target);
+    if (anyMember->grouping().group())
+      anyMember->grouping().group()->setCurrent(target);
     Desktop::focusState()->rawWindowFocus(target, Desktop::FOCUS_REASON_CLICK);
-    if (target->m_isFloating)
+    if (target->isFloating())
       Desktop::windowState()->raise(target);
   }
 
@@ -1139,7 +1141,7 @@ bool tabButton(const IPointer::SButtonEvent &e) {
     if (close) {
       const auto tabs = tabsOf(w);
       if (h.index < tabs.size())
-        g_pXWaylandManager->sendCloseWindow(tabs[h.index]);
+        tabs[h.index]->sendClose();
     }
     return true;
   }
@@ -1179,7 +1181,7 @@ bool tabButton(const IPointer::SButtonEvent &e) {
     }
   }
   if (h.kind == eHit::Plus && e.button == BTN_LEFT)
-    CTabBar::newTab(w->m_group ? w->m_group->current() : w);
+    CTabBar::newTab(w->grouping().group() ? w->grouping().group()->current() : w);
   g_press = SPress{bar, h, e.button};
   return true;
 }
@@ -1205,7 +1207,7 @@ void finishAnimations(PHLWINDOW w) {
   w->positionAnimation()->warp();
   w->sizeAnimation()->warp();
   for (int i = 0; i < Desktop::View::WINDOW_ALPHA_LAST; ++i)
-    w->alpha(static_cast<Desktop::View::eWindowAlpha>(i))->warp();
+    w->presentation().alpha(static_cast<Desktop::View::eWindowAlpha>(i))->warp();
 }
 
 void quiet(PHLWINDOW w, bool noAnim) {
@@ -1225,8 +1227,8 @@ void quietGroupOf(PHLWINDOW w, bool noAnim) {
   if (!w)
     return;
   quiet(w, noAnim);
-  if (w->m_group)
-    for (const auto &ref : w->m_group->windows())
+  if (w->grouping().group())
+    for (const auto &ref : w->grouping().group()->windows())
       if (const auto m = ref.lock(); m && m != w)
         quiet(m, false);
 }
@@ -1238,8 +1240,8 @@ void onQuietTick() {
     if (!w)
       continue;
     finishAnimations(w);
-    if (w->m_group)
-      for (const auto &ref : w->m_group->windows())
+    if (w->grouping().group())
+      for (const auto &ref : w->grouping().group()->windows())
         if (const auto m = ref.lock())
           finishAnimations(m);
   }
@@ -1296,8 +1298,8 @@ void hideCarried(STabDrag &d, PHLWINDOW w, bool hide) {
   if (d.hidden == hide)
     return;
   d.hidden = hide;
-  w->alpha(Desktop::View::WINDOW_ALPHA_LAYOUT)->setValueAndWarp(hide ? 0.F : 1.F);
-  w->updateWindowDecos();
+  w->presentation().alpha(Desktop::View::WINDOW_ALPHA_LAYOUT)->setValueAndWarp(hide ? 0.F : 1.F);
+  w->presentation().updateDecorations();
 }
 
 // Puts a floating window under the pointer, holding its first tab where the
@@ -1339,7 +1341,7 @@ void carry(STabDrag &d, PHLWINDOW w, const Vector2D &pos) {
 // (restored, if that is maximized; the other tabs stay maximized), carried
 // under the pointer.
 void tearOff(STabDrag &d, PHLWINDOW w, const Vector2D &pos) {
-  const auto group = w->m_group;
+  const auto group = w->grouping().group();
   const auto fs = Fullscreen::controller()->getFullscreenModes(w).internal;
   if (fs != Fullscreen::FSMODE_NONE)
     Fullscreen::controller()->setFullscreenMode(w, Fullscreen::FSMODE_NONE);
@@ -1361,7 +1363,7 @@ void carryOver(STabDrag &d, PHLWINDOW w, const Vector2D &pos) {
   PHLWINDOW over;
   if (const auto bar = barAt(pos, w)) {
     const auto o = bar->owner();
-    if (o && o != w && !(o->m_group && o->m_group->has(w)) && (!o->m_group || w->canBeGroupedInto(o->m_group))) {
+    if (o && o != w && !(o->grouping().group() && o->grouping().group()->has(w)) && (!o->grouping().group() || w->grouping().canBeGroupedInto(o->grouping().group()))) {
       // Laid out as it is drawn: with room for the tab.
       d.over = o;
       const auto l = bar->layout();
@@ -1394,7 +1396,7 @@ void dragMotion(const Vector2D &pos) {
     if (pos.distance(d.start) < DRAG_THRESHOLD)
       return;
     g_lastTabPress.reset();
-    if (!w->m_group || w->m_group->size() < 2) {
+    if (!w->grouping().group() || w->grouping().group()->size() < 2) {
       carry(d, w, pos);
       return;
     }
@@ -1408,7 +1410,7 @@ void dragMotion(const Vector2D &pos) {
 
   // Along the strip: the tab takes the slot nearest where it is drawn.
   const auto bar = barOf(w);
-  if (!bar || !bar->visible() || !w->m_group || w->m_group->current() != w) {
+  if (!bar || !bar->visible() || !w->grouping().group() || w->grouping().group()->current() != w) {
     g_drag.reset();
     return;
   }
@@ -1419,7 +1421,7 @@ void dragMotion(const Vector2D &pos) {
   }
   const double x = std::clamp(pos.x - d.grabX, l.area.x, std::max(l.area.x, l.area.x + l.area.w - l.tabW));
   const size_t want = std::min(l.n - 1, static_cast<size_t>(std::max(0.0, std::round((x - l.area.x + l.scroll) / l.tabW))));
-  const auto group = w->m_group;
+  const auto group = w->grouping().group();
   while (group->getCurrentIdx() < want)
     group->swapWithNext();
   while (group->getCurrentIdx() > want)
@@ -1429,15 +1431,15 @@ void dragMotion(const Vector2D &pos) {
 
 // A carried window dropped on another window's tabs: one of them, at slot.
 bool joinTabs(PHLWINDOW w, PHLWINDOW over, size_t slot) {
-  if (over->m_group && !w->canBeGroupedInto(over->m_group))
+  if (over->grouping().group() && !w->grouping().canBeGroupedInto(over->grouping().group()))
     return false;
   quiet(w, false);
   quietGroupOf(over, false);
-  if (!over->m_group)
+  if (!over->grouping().group())
     (void)Config::Actions::toggleGroup(over);
-  if (!over->m_group)
+  if (!over->grouping().group())
     return false;
-  const auto group = over->m_group;
+  const auto group = over->grouping().group();
   group->add(w, slot);
   const auto &members = group->windows();
   const auto it = std::ranges::find(members, PHLWINDOWREF{w});
@@ -1451,7 +1453,7 @@ bool joinTabs(PHLWINDOW w, PHLWINDOW over, size_t slot) {
 void keepReachable(PHLWINDOW w) {
   const auto target = w->layoutTarget();
   const auto mon = w->m_monitor.lock();
-  if (!w->m_isFloating || !target || !target->space() || !mon)
+  if (!w->isFloating() || !target || !target->space() || !mon)
     return;
   const auto work = mon->logicalBoxMinusReserved();
   const double top = w->getFullWindowReservedArea().topLeft.y;
@@ -1522,7 +1524,7 @@ std::string shellQuote(const std::string &s) {
 bool CTabBar::newTab(PHLWINDOW w) {
   if (!w)
     return false;
-  const auto pid = w->getPID();
+  const auto pid = w->backend().pid();
   if (pid <= 0)
     return false;
   const auto exe = readLink(std::format("/proc/{}/exe", pid));
@@ -1532,7 +1534,7 @@ bool CTabBar::newTab(PHLWINDOW w) {
   const auto base = baseName(exe);
   // A new terminal tab is a plain terminal (default app id) in the current
   // tab's folder, even from a terminal opened under an app id of its own.
-  std::string cls = w->m_class;
+  std::string cls = w->metadata().appID();
   if (isTerminal(w)) {
     const auto cwd = terminalCwd(w);
     if (!cwd.empty()) {
@@ -1562,12 +1564,12 @@ void adoptIfPending(PHLWINDOW w) {
   // one of the app's class: apps that open their windows from an already
   // running process (a file manager, a browser) only match by class.
   bool ours = false;
-  for (pid_t p = w->getPID(), i = 0; p > 1 && i < 4 && g_pending->pid > 0; p = parentOf(p), ++i)
+  for (pid_t p = w->backend().pid(), i = 0; p > 1 && i < 4 && g_pending->pid > 0; p = parentOf(p), ++i)
     if (p == g_pending->pid) {
       ours = true;
       break;
     }
-  if (!ours && w->m_class != g_pending->cls)
+  if (!ours && w->metadata().appID() != g_pending->cls)
     return;
   const PHLWINDOWREF anchorRef = g_pending->anchor;
   const PHLWINDOWREF newRef = w;
@@ -1581,12 +1583,12 @@ void adoptIfPending(PHLWINDOW w) {
     const auto nw = newRef.lock();
     if (!validMapped(anchor) || !validMapped(nw))
       return;
-    if (!anchor->m_group)
+    if (!anchor->grouping().group())
       (void)Config::Actions::toggleGroup(anchor);
-    if (!anchor->m_group)
+    if (!anchor->grouping().group())
       return;
-    anchor->m_group->add(nw);
-    CTabBar::select(nw, anchor->m_group->size() - 1);
+    anchor->grouping().group()->add(nw);
+    CTabBar::select(nw, anchor->grouping().group()->size() - 1);
     quietGroupOf(nw, false);
   });
 }
@@ -1597,11 +1599,11 @@ bool tabAction(const std::string &action, long n) {
   const auto w = Desktop::focusState()->window();
   if (!cfg.enabled->value() || !w || !hasTabShortcuts(w))
     return false;
-  const auto &group = w->m_group;
+  const auto &group = w->grouping().group();
   if (action == "new")
     return CTabBar::newTab(w);
   if (action == "close") {
-    g_pXWaylandManager->sendCloseWindow(w);
+    w->sendClose();
     return true;
   }
   if (!group || group->size() < 2)
@@ -1633,9 +1635,9 @@ int luaTab(lua_State *L) {
 // ---------- Bookkeeping ----------
 
 void addBar(PHLWINDOW w) {
-  if (!w || std::ranges::any_of(w->m_windowDecorations, [](const auto &d) { return d->getDisplayName() == "WindowsLikeTabs"; }))
+  if (!w || std::ranges::any_of(w->presentation().decorations(), [](const auto &d) { return d->getDisplayName() == "WindowsLikeTabs"; }))
     return;
-  auto bar = makeUnique<CTabBar>(w);
+  auto bar = makeShared<CTabBar>(w);
   WP<CTabBar> weak = bar;
   bar->m_self = weak;
   g_bars.emplace_back(weak);
@@ -1679,7 +1681,7 @@ std::string jsonEscape(const std::string &s) {
 
 std::string boxJson(const CBox &b) { return std::format("[{},{},{},{}]", std::lround(b.x), std::lround(b.y), std::lround(b.w), std::lround(b.h)); }
 
-std::string tabsJson(eHyprCtlOutputFormat, std::string) {
+IPC::Socket1::SResponse tabsJson(const IPC::Socket1::SRequest &) {
   refreshLabels();
   std::string out = "[";
   bool first = true;
@@ -1687,7 +1689,7 @@ std::string tabsJson(eHyprCtlOutputFormat, std::string) {
     if (!b || !b->visible())
       continue;
     const auto w = b->owner();
-    if (w->m_group && w->m_group->current() != w)
+    if (w->grouping().group() && w->grouping().group()->current() != w)
       continue;
     const auto l = b->layout();
     std::string tabs;
@@ -1705,7 +1707,7 @@ std::string tabsJson(eHyprCtlOutputFormat, std::string) {
     out += std::format("{}{{\"window\":\"0x{:x}\",\"current\":{},\"dragging\":{},\"drop\":{},\"titleBar\":{},\"bar\":{},\"strip\":{},\"logo\":{},\"logoLoaded\":{},\"tip\":\"{}\",\"area\":{},"
                        "\"plus\":{},\"scroll\":{},\"maxScroll\":{},\"tabs\":[{}]}}",
                        first ? "" : ",", reinterpret_cast<uintptr_t>(w.get()), l.current, dragging, drop, l.inTitleBar, boxJson(l.bar), boxJson(l.strip), boxJson(l.logo),
-                       !appFor(w->m_class).iconPath.empty(), g_tipShown && g_tipBar.get() == b.get() ? jsonEscape(appFor(w->m_class).name) : "",
+                       !appFor(w->metadata().appID()).iconPath.empty(), g_tipShown && g_tipBar.get() == b.get() ? jsonEscape(appFor(w->metadata().appID()).name) : "",
                        boxJson(l.area), boxJson(l.plus), std::lround(l.scroll), std::lround(l.maxScroll), tabs);
     first = false;
   }
@@ -1728,21 +1730,21 @@ void hkOnMouseButton(void *self, IPointer::SButtonEvent e, SP<IPointer> mouse) {
 }
 
 // For tests: what is animating or fading out right now.
-std::string animJson(eHyprCtlOutputFormat, std::string) {
+IPC::Socket1::SResponse animJson(const IPC::Socket1::SRequest &) {
   std::string animating;
   for (const auto &w : Desktop::windowState()->windows()) {
-    if (!w || !w->m_isMapped)
+    if (!w || !w->mapped())
       continue;
     bool busy = w->positionAnimation()->isBeingAnimated() || w->sizeAnimation()->isBeingAnimated();
     for (int i = 0; i < Desktop::View::WINDOW_ALPHA_LAST; ++i)
-      busy = busy || w->alpha(static_cast<Desktop::View::eWindowAlpha>(i))->isBeingAnimated();
+      busy = busy || w->presentation().alpha(static_cast<Desktop::View::eWindowAlpha>(i))->isBeingAnimated();
     if (busy)
       animating += std::format("{}\"0x{:x}\"", animating.empty() ? "" : ",", reinterpret_cast<uintptr_t>(w.get()));
   }
   return std::format("{{\"fadeouts\":{},\"animating\":[{}]}}", Desktop::fadingOutState()->fadeouts().size(), animating);
 }
-SP<SHyprCtlCommand> g_animCommand;
-SP<SHyprCtlCommand> g_ctlCommand;
+SP<IPC::Socket1::SCommand> g_animCommand;
+SP<IPC::Socket1::SCommand> g_ctlCommand;
 
 } // namespace
 
@@ -1756,7 +1758,7 @@ void init(HANDLE handle) {
   g_handle = handle;
   registerConfig();
   HyprlandAPI::addLuaFunction(handle, "windows_like", "tab", ::luaTab);
-  g_ctlCommand = HyprlandAPI::registerHyprCtlCommand(handle, SHyprCtlCommand{.name = "windowslike-tabs", .exact = true, .fn = tabsJson});
+  g_ctlCommand = HyprlandAPI::registerHyprCtlCommand(handle, IPC::Socket1::SCommand{.name = "windowslike-tabs", .match = IPC::Socket1::COMMAND_MATCH_EXACT, .handler = tabsJson});
 
   g_openListener = Event::bus()->m_events.window.open.listen([](PHLWINDOW w) {
     addBar(w);
@@ -1764,7 +1766,7 @@ void init(HANDLE handle) {
   });
   // A tab closing: no fade-out, and no resize as the tab bar goes.
   g_unmapListener = Event::bus()->m_events.window.close.listen([](PHLWINDOW w) {
-    if (w && w->m_group && w->m_group->size() > 1)
+    if (w && w->grouping().group() && w->grouping().group()->size() > 1)
       quietGroupOf(w, true);
   });
   g_closeListener = Event::bus()->m_events.window.destroy.listen([](PHLWINDOWREF w) {
@@ -1820,7 +1822,7 @@ void init(HANDLE handle) {
       },
       nullptr);
   g_pEventLoopManager->addTimer(g_tipTimer);
-  g_animCommand = HyprlandAPI::registerHyprCtlCommand(handle, SHyprCtlCommand{.name = "windowslike-anim", .exact = true, .fn = animJson});
+  g_animCommand = HyprlandAPI::registerHyprCtlCommand(handle, IPC::Socket1::SCommand{.name = "windowslike-anim", .match = IPC::Socket1::COMMAND_MATCH_EXACT, .handler = animJson});
 }
 
 void exit() {
