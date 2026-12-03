@@ -45,6 +45,27 @@ local function setting(path, fallback)
   return value
 end
 
+-- Scrolling reaches the window under the pointer, focused or not, as on
+-- Windows. Omarchy's floating mode turns follow_mouse off so a window is
+-- focused by a click, not by passing over it; 2 keeps that (a click focuses
+-- and raises) but lets the pointer, and with it the wheel, reach any window.
+-- Omarchy sets it again on each workspace change, so this follows it; a
+-- workspace with a layout of its own keeps whatever follow_mouse it has.
+if setting("general.scrollUnfocused", true) then
+  local function scroll_unfocused()
+    if hl.get_config("input.follow_mouse") == 0 then
+      hl.config({ input = { follow_mouse = 2 } })
+    end
+  end
+  -- After Omarchy's own handler for the same event, whichever runs first.
+  local function soon()
+    hl.timer(scroll_unfocused, { type = "oneshot", timeout = 1 })
+  end
+  hl.on("workspace.active", soon)
+  hl.on("monitor.focused", soon)
+  hl.timer(scroll_unfocused, { type = "oneshot", timeout = 150 })
+end
+
 -- Super + Z: the snap layout picker for the focused window, like Win + Z.
 if setting("general.superZ", true) then
   o.bind("SUPER + Z", "Snap layouts", hl.dsp.event("windows-like-toggle"))
