@@ -178,3 +178,30 @@ test("an entry's program: past env and interpreters; a shell command line names 
   assert.equal(M.entryForProcess({ exe: "/usr/bin/python3.14", cwd: "/home/u", args: ["python3", "other.py"] }, entries, "", "/home/u"), "")
   assert.equal(M.entryForProcess({ exe: "/usr/bin/python3.14", cwd: "/home/u", args: ["python3", "-u", "/opt/pyapp/main.py"] }, entries, "", "/home/u"), "pyapp")
 })
+
+test("tray: pinned icons in their pinned order beside ^, the rest in the flyout", () => {
+  assert.deepEqual(M.traySplit(["a", "b", "c", "d"], ["c", "gone", "a"]), { pinned: ["c", "a"], hidden: ["b", "d"] })
+  assert.deepEqual(M.traySplit(["a"], []), { pinned: [], hidden: ["a"] })
+  assert.deepEqual(M.traySplit(["a", "b"], ["a", "b", "a"]), { pinned: ["a", "b"], hidden: [] })
+})
+
+test("tray: dropping an icon among the pinned ones puts it there, other pins keep their place", () => {
+  // "x" is pinned but not running: it stays between c and a.
+  const saved = ["c", "x", "a"]
+  assert.deepEqual(M.pinTrayAt(saved, ["c", "a"], "b", 0), ["b", "c", "x", "a"])
+  assert.deepEqual(M.pinTrayAt(saved, ["c", "a"], "b", 1), ["c", "x", "b", "a"])
+  assert.deepEqual(M.pinTrayAt(saved, ["c", "a"], "b", 2), ["c", "x", "a", "b"])
+  assert.deepEqual(M.pinTrayAt([], [], "b", 0), ["b"])
+  // Moved along the taskbar: a pinned icon dropped further on.
+  assert.deepEqual(M.pinTrayAt(["c", "a", "d"], ["c", "a", "d"], "c", 2), ["a", "d", "c"])
+  assert.deepEqual(M.pinTrayAt(["c", "a", "d"], ["c", "a", "d"], "d", 0), ["d", "c", "a"])
+  assert.deepEqual(M.unpinTray(["c", "a"], "c"), ["a"])
+})
+
+test("tray: icons Omarchy's own widgets stand in for are left out", () => {
+  const layout = { right: [{ id: "superwhisper.panel" }] }
+  assert.equal(M.trayOwnedByOmarchy({ id: "superwhisper" }, layout), true)
+  assert.equal(M.trayOwnedByOmarchy({ id: "superwhisper" }, { right: [] }), false)
+  assert.equal(M.trayOwnedByOmarchy({ id: "org.localsend" }, null), true)
+  assert.equal(M.trayOwnedByOmarchy({ id: "steam" }, layout), false)
+})

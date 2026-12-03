@@ -6,8 +6,9 @@
     "height": 44,
     "showWorkspaces": false,
     "showDesktops": true,
-    "leftWidgets": ["omarchy.weather", "omarchy.elsewhen", "omarchy.indicators"],
+    "leftWidgets": ["omarchy.weather", "omarchy.elsewhen", "omarchy.indicators", "omarchy.system-update"],
     "richWeather": true,
+    "trayFlyout": true,
     "showLabels": false
   },
   "start": {

@@ -37,6 +37,17 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
   rename it, as on Windows. The wheel steps through them. Names are kept in
   settings.json (`desktops.names`) and apply to that workspace on every
   monitor.
+- **Notification area**, first on the right, as on Windows: **^** opens a
+  flyout with the background apps' icons (the system tray). Drag one onto the
+  taskbar to keep it beside ^, where you drop it; drag it along to move it,
+  or up off the taskbar to put it back. With every icon on the taskbar there
+  is no ^. Click, right-click and scroll do what each app asks, with
+  Omarchy's tray menus. Widgets that were in Omarchy's tray drawer sit on the
+  bar beside it. `taskbar.trayFlyout = false` keeps Omarchy's tray.
+- **Labels everywhere:** rest the pointer on anything on the taskbar for its
+  name or state: Start, the workspaces, pinned apps, the weather's details,
+  ^ and each tray icon, and Omarchy's widgets that show none of their own
+  ("Volume: 45%", "Wi-Fi: Home", "Bluetooth: AirPods").
 - **Move to this screen:** Shift + right-click an app button for each of its
   windows, wherever it is (another workspace, another screen, a virtual
   display no screen shows), and bring it to the middle of the screen whose

@@ -158,6 +158,8 @@ Item {
 
   Rectangle {
     id: face
+    // Omarchy's bar shows a label only for an item that says it is hovered.
+    readonly property bool tooltipHovered: faceMouse.containsMouse && !(root.panel && root.panel.opened)
     anchors.left: parent.left
     anchors.right: parent.right
     anchors.verticalCenter: parent.verticalCenter
@@ -226,7 +228,7 @@ Item {
         if (!root.bar)
           return
         if (containsMouse && root.details !== "" && !(root.panel && root.panel.opened))
-          root.bar.showTooltip(face, root.details)
+          Qt.callLater(root.bar.showTooltip, face, root.details)
         else
           root.bar.hideTooltip(face)
       }

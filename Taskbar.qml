@@ -19,6 +19,9 @@ import "Reach.js" as Reach
 //   desktops - right of Start: the number of the workspace shown, which
 //           opens the workspaces to switch to, rename or add one
 //           (Workspaces.qml).
+//   tray  - Windows' notification area, first on the right: ^ for the
+//           background apps' icons not on the taskbar, and those that are
+//           beside it; drag icons between the two (SystemTray.qml).
 //   weather - Windows 11's weather at the left: the sky's icon, the
 //           temperature and the conditions in words (Weather.qml); click
 //           for Omarchy's forecast.
@@ -41,7 +44,7 @@ BarWidget {
     id: cfg
   }
 
-  implicitWidth: part === "start" || part === "desktops" ? slot : (part === "weather" ? (weatherLoader.item ? weatherLoader.item.implicitWidth : 0) : appsRow.implicitWidth)
+  implicitWidth: part === "start" || part === "desktops" ? slot : (part === "weather" ? (weatherLoader.item ? weatherLoader.item.implicitWidth : 0) : (part === "tray" ? (trayLoader.item ? trayLoader.item.implicitWidth : 0) : appsRow.implicitWidth))
   implicitHeight: barSize
 
   // ---------- Which monitor, which workspace ----------
@@ -314,7 +317,7 @@ BarWidget {
   // presses (to drag the widget along the bar) and passes on only clicks.
   // The app buttons need the press to be dragged themselves, so the apps
   // widget's room in its slot is raised above that area.
-  readonly property Item raisedRoom: part === "apps" && barSlot && barSlot.widgetRoom ? barSlot.widgetRoom : null
+  readonly property Item raisedRoom: (part === "apps" || part === "tray") && barSlot && barSlot.widgetRoom ? barSlot.widgetRoom : null
   property Item lastRaised: null
   onRaisedRoomChanged: {
     if (root.lastRaised)
@@ -552,6 +555,7 @@ BarWidget {
 
   Rectangle {
     id: startButton
+    readonly property bool tooltipHovered: startMouse.containsMouse && !root.menuOpen
     visible: root.part === "start"
     anchors.centerIn: parent
     width: root.slot
@@ -582,7 +586,19 @@ BarWidget {
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
-      onClicked: root.toggleMenu("")
+      onClicked: {
+        if (root.bar)
+          root.bar.hideTooltip(startButton)
+        root.toggleMenu("")
+      }
+      onContainsMouseChanged: {
+        if (!root.bar)
+          return
+        if (containsMouse && !root.menuOpen)
+          Qt.callLater(root.bar.showTooltip, startButton, "Start")
+        else
+          root.bar.hideTooltip(startButton)
+      }
     }
   }
 
@@ -599,6 +615,21 @@ BarWidget {
       host: root
       view: root.menuView
       recents: root.recents
+    }
+  }
+
+  // ---------- Notification area ----------
+
+  Loader {
+    id: trayLoader
+    active: root.part === "tray"
+    anchors.verticalCenter: parent.verticalCenter
+    sourceComponent: SystemTray {
+      host: root
+      bar: root.bar
+      settings: cfg
+      entry: root.settings
+      barSize: root.barSize
     }
   }
 
@@ -650,6 +681,8 @@ BarWidget {
         readonly property bool labeled: root.labeled
         readonly property string label: root.labelFor(modelData)
         readonly property bool held: root.dragFrom === index
+        // Omarchy's bar shows a label only for an item that says it is hovered.
+        readonly property bool tooltipHovered: buttonMouse.containsMouse && !held
 
         width: root.buttonWidth(modelData)
         height: root.slot
@@ -777,7 +810,7 @@ BarWidget {
             if (!root.bar)
               return
             if (containsMouse && !previewed)
-              root.bar.showTooltip(button, button.label)
+              Qt.callLater(root.bar.showTooltip, button, button.label)
             else
               root.bar.hideTooltip(button)
           }

@@ -350,6 +350,8 @@ Item {
 
   Rectangle {
     id: button
+    // Omarchy's bar shows a label only for an item that says it is hovered.
+    readonly property bool tooltipHovered: buttonMouse.containsMouse && !root.open
     anchors.centerIn: parent
     width: root.slot
     height: root.slot
@@ -424,7 +426,7 @@ Item {
         if (!root.bar || root.open)
           return
         if (containsMouse)
-          root.bar.showTooltip(button, root.nameOf(root.activeNumber))
+          Qt.callLater(root.bar.showTooltip, button, root.nameOf(root.activeNumber))
         else
           root.bar.hideTooltip(button)
       }

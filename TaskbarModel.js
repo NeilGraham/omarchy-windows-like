@@ -481,6 +481,87 @@ function withLetterHeaders(apps, nameOf) {
   return out
 }
 
+// ---------- The notification area (system tray) ----------
+//
+// Background apps' icons: those pinned to the taskbar (taskbar.trayPinned,
+// in that order) sit beside ^; the rest wait in its flyout, in the order the
+// apps put them up. Pins of apps not running now keep their place.
+
+// { pinned: [ids], hidden: [ids] } for the icons `ids` showing now.
+function traySplit(ids, pinnedIds) {
+  var present = {}
+  for (var i = 0; i < (ids || []).length; i++)
+    present[ids[i]] = true
+  var pinned = []
+  var isPinned = {}
+  for (var j = 0; j < (pinnedIds || []).length; j++) {
+    var id = pinnedIds[j]
+    if (present[id] && !isPinned[id]) {
+      pinned.push(id)
+      isPinned[id] = true
+    }
+  }
+  var hidden = (ids || []).filter(function(id) {
+    return !isPinned[id]
+  })
+  return { pinned: pinned, hidden: hidden }
+}
+
+// The pins after `id` is dropped at `index` among the pinned icons showing
+// (`shown`, in order): from the flyout, or moved along the taskbar.
+function pinTrayAt(saved, shown, id, index) {
+  var list = (saved || []).filter(function(x) {
+    return x !== id
+  })
+  var showing = (shown || []).filter(function(x) {
+    return x !== id && list.indexOf(x) !== -1
+  })
+  var at = Math.max(0, Math.min(showing.length, index))
+  if (at < showing.length)
+    list.splice(list.indexOf(showing[at]), 0, id)
+  else if (showing.length > 0)
+    list.splice(list.indexOf(showing[showing.length - 1]) + 1, 0, id)
+  else
+    list.push(id)
+  return list
+}
+
+// The pins after `id` goes back to the flyout.
+function unpinTray(saved, id) {
+  return (saved || []).filter(function(x) {
+    return x !== id
+  })
+}
+
+// Omarchy's tray leaves out icons one of its own bar widgets stands in for
+// (Superwhisper's panel, Dropbox's) and LocalSend's, which only shows the
+// same thing twice; so does this (as Omarchy's TrayModel.ownedByOmarchy).
+function trayOwnedByOmarchy(item, layout) {
+  var t = function(v) {
+    return String(v || "").toLowerCase()
+  }
+  var named = function(name) {
+    return !!item && (t(item.id).indexOf(name) !== -1 || t(item.title).indexOf(name) !== -1 || t(item.tooltipTitle).indexOf(name) !== -1)
+  }
+  var hasWidget = function(id) {
+    var sections = ["left", "centerBegin", "center", "centerEnd", "right", "tray"]
+    for (var s = 0; s < sections.length; s++) {
+      var entries = layout && layout[sections[s]]
+      if (!Array.isArray(entries))
+        continue
+      for (var i = 0; i < entries.length; i++) {
+        var e = entries[i]
+        if ((typeof e === "string" ? e : e && e.id) === id)
+          return true
+      }
+    }
+    return false
+  }
+  if (named("localsend"))
+    return true
+  return (named("dropbox") && hasWidget("omarchy.dropbox")) || (named("superwhisper") && hasWidget("superwhisper.panel"))
+}
+
 if (typeof module !== "undefined")
   module.exports = {
     isMinimizedWorkspace: isMinimizedWorkspace,
@@ -495,6 +576,10 @@ if (typeof module !== "undefined")
     dropIndex: dropIndex,
     shiftFor: shiftFor,
     reorderPinned: reorderPinned,
+    traySplit: traySplit,
+    pinTrayAt: pinTrayAt,
+    unpinTray: unpinTray,
+    trayOwnedByOmarchy: trayOwnedByOmarchy,
     fitCount: fitCount,
     clickAction: clickAction,
     indicator: indicator,

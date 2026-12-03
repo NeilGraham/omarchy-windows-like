@@ -283,7 +283,7 @@ dock_enabled() {
 # left. Everything else the bar had goes on the right, with the clock last.
 # Omarchy's workspace numbers (taskbar.showWorkspaces) go first on the left.
 apply_taskbar() {
-  local enabled style position height workspaces desktops left_widgets rich_weather
+  local enabled style position height workspaces desktops left_widgets rich_weather tray_flyout
   enabled=$(setting '.taskbar.enabled')
   style=$(setting '.taskbar.style')
   position=$(setting '.taskbar.position')
@@ -292,6 +292,7 @@ apply_taskbar() {
   desktops=$(setting '.taskbar.showDesktops')
   left_widgets=$(setting '.taskbar.leftWidgets // [] | tojson')
   rich_weather=$(setting '.taskbar.richWeather != false')
+  tray_flyout=$(setting '.taskbar.trayFlyout != false')
 
   if [[ $enabled != true ]]; then
     if [[ -f $BAR_BACKUP ]]; then
@@ -312,7 +313,7 @@ apply_taskbar() {
   fi
 
   edit_shell_json --slurpfile backup "$BAR_BACKUP" --arg id "$PLUGIN_ID" --arg style "$style" \
-    --arg position "$position" --argjson workspaces "$workspaces" --argjson desktops "$desktops" --argjson leftIds "$left_widgets" --argjson richWeather "$rich_weather" '
+    --arg position "$position" --argjson workspaces "$workspaces" --argjson desktops "$desktops" --argjson leftIds "$left_widgets" --argjson richWeather "$rich_weather" --argjson trayFlyout "$tray_flyout" '
     ($backup[0].layout // {}) as $old
     | ([($old.left // []), ($old.centerBegin // []), ($old.center // []), ($old.centerEnd // []), ($old.right // [])] | add) as $all
     | ([$all[] | select(.id == "omarchy.clock")][0] // {id: "omarchy.clock"}) as $clock
@@ -328,7 +329,15 @@ apply_taskbar() {
     # The weather pill becomes Windows 11 weather (the taskbar weather part),
     # keeping its settings (unit, refreshMinutes); taskbar.richWeather.
     | [$leftWidgets0[] | if .id == "omarchy.weather" and $richWeather then (. + {id: $id, part: "weather"}) else . end] as $leftWidgets
-    | [$rest[] | select(.id as $i | $leftWidgets | map(.id) | index($i) | not)] as $rightWidgets
+    # Left out on the right: what went to the left (by the ids it had there).
+    | [$rest[] | select(.id as $i | $leftWidgets0 | map(.id) | index($i) | not)] as $rightRest
+    # The Windows notification area (the taskbar tray part: ^ and the icons
+    # pinned beside it) takes the place of the Omarchy tray, first on the
+    # right, starting from the icons it had pinned. Widgets that were in its
+    # drawer go on the bar beside it; taskbar.trayFlyout.
+    | ([$all[] | select(.id == "omarchy.tray")][0] // {}) as $omarchyTray
+    | ({id: $id, part: "tray"} + (if ($omarchyTray.pinned | type) == "array" then {pinned: $omarchyTray.pinned} else {} end)) as $trayPart
+    | (if $trayFlyout then [$trayPart] + ($old.tray // []) + [$rightRest[] | select(.id != "omarchy.tray")] else $rightRest end) as $rightWidgets
     | ($clock + {format: "h:mm AP\nM/d/yyyy"}) as $taskbarClock
     | .bar = (($backup[0] // {}) + {
         position: $position,
@@ -338,7 +347,7 @@ apply_taskbar() {
           center: (if $style == "classic" then [] else [$start] + $desk + [$apps] end),
           centerEnd: [],
           right: ($rightWidgets + [$taskbarClock]),
-          tray: ($old.tray // [])
+          tray: (if $trayFlyout then [] else ($old.tray // []) end)
         }
       })'
   set_bar_height "$height"
