@@ -249,4 +249,11 @@ with Nested(artifacts) as n:
   assert not c['pinned'] and 'pop' not in c['tags'], ('snapping should un-pop it', c['pinned'], c['tags'])
   print('PASS: and is no longer pinned or popped', flush=True)
 
+  # A window that places itself with its title bar above the top of the
+  # screen (an X11 app opening at 0,0) is brought down so it can be dragged.
+  high = n.open_window('high', app_id='owl-high')['address']
+  n.ctl('dispatch', f'hl.dsp.window.tag({{ tag = "+omarchy-floating-workspace", window = "address:{high}" }})')
+  n.ctl('dispatch', f'hl.dsp.window.move({{ x = 100, y = 0, window = "address:{high}" }})')
+  check('a window opened with its title bar off the top comes back on screen', n, high, want_at=[100, AREA[1] - SNAP_OUT + BORDER + BAR])
+
   print('ALL PASS', flush=True)

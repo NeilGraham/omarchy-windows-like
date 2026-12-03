@@ -1002,6 +1002,10 @@ Item {
                 reloadOptions.restart();
                 return;
             }
+            if (event.name === "openwindow") {
+                root.checkTitleBarSoon("0x" + String(event.data).split(",")[0]);
+                return;
+            }
             if (event.name !== "custom")
                 return;
             var data = String(event.data);
@@ -1010,6 +1014,76 @@ Item {
             else if (data === "windows-like-toggle")
                 root.toggle();
         }
+    }
+
+    // ---------- Title bars kept on screen ----------
+
+    // A window that opens with its title bar above the top of the screen,
+    // as an X11 app that places itself at 0,0 does (Amazon WorkSpaces), can't
+    // be dragged by it. Once it has settled, bring the bar back on screen,
+    // as Windows does with a window that opens off the top.
+    property var titleBarChecks: []
+
+    function checkTitleBarSoon(address) {
+        if (!root.validAddress(address) || root.titleBarChecks.indexOf(address) !== -1)
+            return;
+        root.titleBarChecks = root.titleBarChecks.concat([address]);
+        titleBarTimer.restart();
+    }
+
+    Timer {
+        id: titleBarTimer
+        interval: 500
+        onTriggered: {
+            if (!titleBarProc.running)
+                titleBarProc.running = true;
+            else
+                titleBarTimer.restart();
+        }
+    }
+
+    Process {
+        id: titleBarProc
+        command: ["sh", "-c", "hyprctl -j clients; printf '\\n@@OWL@@\\n'; hyprctl -j monitors; printf '\\n@@OWL@@\\n'; hyprctl -j windowslike-frames"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var parts = String(text).split("\n@@OWL@@\n").map(function(p) {
+                    try {
+                        return JSON.parse(p);
+                    } catch (e) {
+                        return null;
+                    }
+                });
+                var addresses = root.titleBarChecks;
+                root.titleBarChecks = [];
+                root.revealTitleBars(addresses, parts[0] || [], (parts[1] || []).map(root.monitorFromIpc), parts[2]);
+            }
+        }
+    }
+
+    function revealTitleBars(addresses, clients, monitors, frames) {
+        var lua = [];
+        for (var i = 0; i < clients.length; i++) {
+            var c = clients[i];
+            if (addresses.indexOf(c.address) === -1 || c.floating !== true || Number(c.fullscreen) > 0 || !c.at || !c.size)
+                continue;
+            var m = null;
+            for (var j = 0; j < monitors.length; j++)
+                if (monitors[j].id === Number(c.monitor))
+                    m = monitors[j];
+            if (!m)
+                continue;
+            var bar = frames && typeof frames[c.address] === "number" ? frames[c.address] : root.titleBarFor(c);
+            // The highest a window's content can sit with its title bar and
+            // border still on the screen, below anything reserved at the top.
+            var top = m.y + m.reserved[1] + root.borderSize + bar;
+            if (c.at[1] >= top)
+                continue;
+            lua.push("hl.dispatch(hl.dsp.window.move({ x = " + Math.round(c.at[0]) + ", y = " + Math.round(top)
+                + ", window = 'address:" + c.address + "' }))");
+        }
+        if (lua.length)
+            root.run(lua);
     }
 
     IpcHandler {
