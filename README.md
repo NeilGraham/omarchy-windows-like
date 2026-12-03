@@ -48,6 +48,14 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
   name or state: Start, the workspaces, pinned apps, the weather's details,
   ^ and each tray icon, and Omarchy's widgets that show none of their own
   ("Volume: 45%", "Wi-Fi: Home", "Bluetooth: AirPods").
+- **Right-click empty space on the taskbar** for what it shows, ticked:
+  the workspaces button, Omarchy's workspace numbers, app names on buttons,
+  the weather, the world clock, and Start and apps on the left (classic);
+  and *Taskbar settings*.
+- Settings' icon is a flat gear in the Omarchy theme's accent color, drawn
+  again when the theme changes, on the taskbar, in Start (and its footer)
+  and in the app launcher. Start's power button is drawn in the menu's text
+  color, so it shows on a dark theme.
 - **Move to this screen:** Shift + right-click an app button for each of its
   windows, wherever it is (another workspace, another screen, a virtual
   display no screen shows), and bring it to the middle of the screen whose

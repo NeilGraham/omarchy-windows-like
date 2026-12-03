@@ -311,6 +311,41 @@ KeyboardPanel {
 
   // ---------- Pieces ----------
 
+  // Settings is the Settings app's own gear, in the theme's colors (the
+  // taskbar draws it); other icons come from the icon theme.
+  function footerIcon(item) {
+    if (item.act === "settings")
+      return root.host ? root.host.iconFor({ icon: "windows-like-settings" }, "windows-like-settings") : Quickshell.iconPath("windows-like-settings", "preferences-system")
+    return Quickshell.iconPath(item.icon, "application-x-executable")
+  }
+
+  // The power symbol, drawn in the menu's text color: the icon theme's is
+  // dark, and all but disappears on a dark theme.
+  component PowerGlyph: Canvas {
+    id: power
+    readonly property color ink: Commons.Color.popups.text
+    readonly property real stroke: Math.max(1.6, width / 11)
+    onInkChanged: requestPaint()
+    onWidthChanged: requestPaint()
+    onPaint: {
+      var ctx = getContext("2d")
+      ctx.reset()
+      ctx.strokeStyle = ink
+      ctx.lineWidth = stroke
+      ctx.lineCap = "round"
+      var c = width / 2
+      var r = width / 2 - stroke
+      // The ring, open at the top, and the line through the opening.
+      ctx.beginPath()
+      ctx.arc(c, c + stroke * 0.3, r, -Math.PI / 2 + 0.75, -Math.PI / 2 - 0.75 + 2 * Math.PI, false)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(c, stroke / 2)
+      ctx.lineTo(c, c)
+      ctx.stroke()
+    }
+  }
+
   component Label: Text {
     textFormat: Text.PlainText
     color: Commons.Color.popups.text
@@ -806,12 +841,19 @@ KeyboardPanel {
           radius: Math.max(Style.cornerRadius, 4)
           color: sideMouse.containsMouse ? Style.hoverFill : "transparent"
           Image {
+            visible: parent.modelData.act !== "power"
             anchors.centerIn: parent
             width: Style.space(22)
             height: width
             sourceSize.width: width * 2
             sourceSize.height: height * 2
-            source: Quickshell.iconPath(parent.modelData.icon, "application-x-executable")
+            source: root.footerIcon(parent.modelData)
+          }
+          PowerGlyph {
+            visible: parent.modelData.act === "power"
+            anchors.centerIn: parent
+            width: Style.space(20)
+            height: width
           }
           MouseArea {
             id: sideMouse
@@ -876,12 +918,19 @@ KeyboardPanel {
             radius: Math.max(Style.cornerRadius, 4)
             color: footMouse.containsMouse ? Style.hoverFill : "transparent"
             Image {
+              visible: parent.modelData.act !== "power"
               anchors.centerIn: parent
               width: Style.space(20)
               height: width
               sourceSize.width: width * 2
               sourceSize.height: height * 2
-              source: Quickshell.iconPath(parent.modelData.icon, "application-x-executable")
+              source: root.footerIcon(parent.modelData)
+            }
+            PowerGlyph {
+              visible: parent.modelData.act === "power"
+              anchors.centerIn: parent
+              width: Style.space(19)
+              height: width
             }
             MouseArea {
               id: footMouse

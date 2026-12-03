@@ -10,6 +10,7 @@ import qs.Commons as Commons
 import qs.Ui
 import "TaskbarModel.js" as Model
 import "Reach.js" as Reach
+import "Glyphs.js" as Glyphs
 
 // The taskbar, as two widgets in Omarchy's bar (bar.layout entries with
 // "part": "start" or "apps"; `omarchy-windows-like apply` places them):
@@ -151,6 +152,8 @@ BarWidget {
 
   function iconFor(entry, appId) {
     var name = entry && entry.icon ? entry.icon : String(appId || "") || "application-x-executable"
+    if (name === "windows-like-settings" && root.settingsIcon !== "")
+      return root.settingsIcon
     if (root.appLibrary)
       return root.appLibrary.iconSource(name)
     return Quickshell.iconPath(name, "application-x-executable")
@@ -328,6 +331,7 @@ BarWidget {
   }
 
   Component.onCompleted: {
+    root.writeSettingsIcon()
     root.widgetHost = root.findWidgetHost()
     root.shownItems = root.arranged
     if (root.part === "apps")
@@ -615,6 +619,228 @@ BarWidget {
       host: root
       view: root.menuView
       recents: root.recents
+    }
+  }
+
+  // ---------- The Settings app's icon, in the theme's colors ----------
+  //
+  // A flat gear in the Omarchy theme's accent color (Glyphs.js), written
+  // again whenever the theme changes: for the taskbar and Start, and over the
+  // package's own icon in the user's icon folder, for the app launcher and
+  // everything else that shows the app.
+
+  function hexOf(c) {
+    var part = function(v) {
+      var s = Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16)
+      return s.length < 2 ? "0" + s : s
+    }
+    return "#" + part(c.r) + part(c.g) + part(c.b)
+  }
+
+  readonly property bool writesIcons: root.part === "start" || root.part === "apps"
+  readonly property string themeAccent: root.hexOf(Commons.Color.accent)
+  property string settingsIcon: ""
+  readonly property string settingsIconPath: Quickshell.env("HOME") + "/.local/state/omarchy-windows-like/settings-icon.svg"
+
+  FileView {
+    id: settingsIconFile
+    path: root.writesIcons ? root.settingsIconPath : ""
+    printErrors: false
+    atomicWrites: true
+    // A query that changes with the color, so the image is read again.
+    onSaved: root.settingsIcon = "file://" + root.settingsIconPath + "?" + root.themeAccent.slice(1)
+  }
+
+  FileView {
+    id: launcherIconFile
+    path: root.writesIcons ? (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/icons/hicolor/scalable/apps/windows-like-settings.svg" : ""
+    printErrors: false
+    atomicWrites: true
+  }
+
+  function writeSettingsIcon() {
+    if (!root.writesIcons)
+      return
+    var svg = Glyphs.settingsSvg(root.themeAccent)
+    settingsIconFile.setText(svg)
+    launcherIconFile.setText(svg)
+  }
+  onThemeAccentChanged: root.writeSettingsIcon()
+
+  // ---------- Right-click on the taskbar ----------
+  //
+  // Right-click empty space on the taskbar for what it shows, as Windows'
+  // taskbar menu leads to its settings: ticked items show. Changing what is
+  // laid out runs `omarchy-windows-like apply`, which lays the bar out again.
+  // One per bar (the apps part's), under every widget of the bar, so only
+  // a right-click no widget takes reaches it.
+
+  property bool barMenuOpen: false
+
+  MouseArea {
+    id: barMenuArea
+    parent: root.part === "apps" && root.QsWindow.contentItem ? root.QsWindow.contentItem : root
+    anchors.fill: parent
+    z: -1
+    enabled: root.part === "apps"
+    acceptedButtons: Qt.RightButton
+    onClicked: function(m) {
+      barMenuAnchor.x = m.x
+      root.closePreview()
+      root.barMenuOpen = true
+    }
+    Item {
+      id: barMenuAnchor
+      width: 1
+      height: parent.height
+    }
+  }
+
+  function leftWidgetsWith(id, shown) {
+    var list = (cfg.get("taskbar.leftWidgets", []) || []).slice()
+    var at = list.indexOf(id)
+    if (shown && at < 0) {
+      // Weather first, as on Windows; the world clock after it.
+      if (id === "omarchy.weather")
+        list.unshift(id)
+      else
+        list.splice(list.indexOf("omarchy.weather") >= 0 ? 1 : 0, 0, id)
+    } else if (!shown && at >= 0) {
+      list.splice(at, 1)
+    }
+    return list
+  }
+
+  readonly property var barMenuRows: {
+    var left = cfg.get("taskbar.leftWidgets", []) || []
+    return [
+      { id: "desktops", text: "Workspaces button", checked: cfg.get("taskbar.showDesktops", true) },
+      { id: "workspaces", text: "Omarchy's workspace numbers", checked: cfg.get("taskbar.showWorkspaces", false) },
+      { id: "labels", text: "App names on buttons", checked: cfg.get("taskbar.showLabels", false) },
+      { id: "weather", text: "Weather", checked: left.indexOf("omarchy.weather") >= 0 },
+      { id: "worldclock", text: "World clock", checked: left.indexOf("omarchy.elsewhen") >= 0 },
+      { id: "classic", text: "Start and apps on the left", checked: cfg.get("taskbar.style", "windows11") === "classic" },
+      { separator: true },
+      { id: "settings", text: "Taskbar settings" }
+    ]
+  }
+
+  function barMenuChoose(id, checked) {
+    root.barMenuOpen = false
+    var relayout = true
+    if (id === "desktops")
+      cfg.set("taskbar.showDesktops", !checked)
+    else if (id === "workspaces")
+      cfg.set("taskbar.showWorkspaces", !checked)
+    else if (id === "labels") {
+      cfg.set("taskbar.showLabels", !checked)
+      relayout = false
+    } else if (id === "weather")
+      cfg.set("taskbar.leftWidgets", root.leftWidgetsWith("omarchy.weather", !checked))
+    else if (id === "worldclock")
+      cfg.set("taskbar.leftWidgets", root.leftWidgetsWith("omarchy.elsewhen", !checked))
+    else if (id === "classic")
+      cfg.set("taskbar.style", checked ? "windows11" : "classic")
+    else if (id === "settings") {
+      Quickshell.execDetached(["sh", "-c", "command -v windows-like-settings >/dev/null && exec uwsm-app -- windows-like-settings || exec omarchy-menu toggle setup"])
+      relayout = false
+    }
+    // Once the setting is written (Settings writes it as it is set).
+    if (relayout)
+      relayoutTimer.restart()
+  }
+
+  Timer {
+    id: relayoutTimer
+    interval: 250
+    onTriggered: Quickshell.execDetached([root.pluginDir + "/bin/omarchy-windows-like", "apply"])
+  }
+
+  QtObject {
+    id: barMenuOwner
+    function close() {
+      root.barMenuOpen = false
+    }
+  }
+
+  Loader {
+    active: root.part === "apps" && (root.barMenuOpen || item !== null)
+    sourceComponent: KeyboardPanel {
+      id: barMenu
+      anchorItem: barMenuAnchor
+      bar: root.bar
+      owner: barMenuOwner
+      open: root.barMenuOpen
+      contentWidth: barMenu.fittedContentWidth(Style.space(330))
+      contentHeight: barMenu.fittedContentHeight(barMenuColumn.implicitHeight)
+
+      Column {
+        id: barMenuColumn
+        width: parent.width
+        spacing: Style.spacing.xxs
+
+        Repeater {
+          model: root.barMenuRows
+
+          Item {
+            id: barRow
+            required property var modelData
+            width: barMenuColumn.width
+            height: modelData.separator ? Style.space(9) : (Style.spacing.popupRowHeight || 32)
+
+            Rectangle {
+              visible: !!barRow.modelData.separator
+              anchors.verticalCenter: parent.verticalCenter
+              x: Style.spacing.rowPaddingX || 10
+              width: parent.width - 2 * x
+              height: 1
+              color: Commons.Color.popups.border
+              opacity: 0.45
+            }
+
+            Rectangle {
+              visible: !barRow.modelData.separator
+              anchors.fill: parent
+              radius: Style.cornerRadius
+              color: barRowMouse.containsMouse ? Style.hoverFill : "transparent"
+            }
+
+            // A tick where it shows.
+            Text {
+              visible: !barRow.modelData.separator && barRow.modelData.checked !== undefined
+              anchors.verticalCenter: parent.verticalCenter
+              x: Style.spacing.rowPaddingX || 10
+              textFormat: Text.PlainText
+              text: barRow.modelData.checked ? "\uf00c" : ""
+              color: Commons.Color.accent
+              font.family: root.bar ? root.bar.fontFamily : Style.font.family
+              font.pixelSize: Style.font.bodySmall
+            }
+
+            Text {
+              visible: !barRow.modelData.separator
+              anchors.verticalCenter: parent.verticalCenter
+              x: (Style.spacing.rowPaddingX || 10) + Style.space(22)
+              width: parent.width - x - (Style.spacing.rowPaddingX || 10)
+              elide: Text.ElideRight
+              textFormat: Text.PlainText
+              text: barRow.modelData.text || ""
+              color: Commons.Color.popups.text
+              font.family: Style.font.menuFamily
+              font.pixelSize: Style.font.body
+            }
+
+            MouseArea {
+              id: barRowMouse
+              anchors.fill: parent
+              enabled: !barRow.modelData.separator
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.barMenuChoose(barRow.modelData.id, !!barRow.modelData.checked)
+            }
+          }
+        }
+      }
     }
   }
 
