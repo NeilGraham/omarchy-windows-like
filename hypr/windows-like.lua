@@ -45,16 +45,72 @@ local function setting(path, fallback)
   return value
 end
 
--- Scrolling reaches the window under the pointer, focused or not, as on
--- Windows. Omarchy's floating mode turns follow_mouse off so a window is
--- focused by a click, not by passing over it; 2 keeps that (a click focuses
--- and raises) but lets the pointer, and with it the wheel, reach any window.
--- Omarchy sets it again on each workspace change, so this follows it; a
--- workspace with a layout of its own keeps whatever follow_mouse it has.
+-- On a floating workspace, windows are focused as on Windows: by a click,
+-- which also raises, never by the pointer passing over them; and scrolling
+-- reaches whatever window is under the pointer, focused or not. That is
+-- follow_mouse = 2. Tiled workspaces keep the user's own follow_mouse.
+--
+-- Which workspaces float is Omarchy's choice (Appearance > Workspace
+-- Layout), saved as calls to o.workspace_mode in its state folder. They are
+-- read here with only that call defined, recording what each one says.
+local function floating_layouts()
+  local found = { default = nil, modes = {} }
+  local dir = (os.getenv("XDG_STATE_HOME") or (home .. "/.local/state")) .. "/omarchy/workspace-layouts"
+  local list = io.popen("ls -1 '" .. dir:gsub("'", "'\\''") .. "' 2>/dev/null")
+  if not list then
+    return found
+  end
+  local sandbox = {
+    tostring = tostring,
+    o = {
+      workspace_mode = function(spec)
+        if type(spec) ~= "table" then
+          return
+        end
+        if spec.default then
+          found.default = spec.default
+        elseif spec.workspace ~= nil then
+          found.modes[tostring(spec.workspace)] = spec.mode
+        end
+      end,
+    },
+  }
+  for name in list:lines() do
+    if name:match("%.lua$") then
+      local chunk = loadfile(dir .. "/" .. name, "t", sandbox)
+      if chunk then
+        pcall(chunk)
+      end
+    end
+  end
+  list:close()
+  return found
+end
+
 if setting("general.scrollUnfocused", true) then
+  local layouts = floating_layouts()
+  local function floats(id)
+    id = tonumber(id)
+    if not id or id < 1 then
+      return false
+    end
+    local mode = layouts.modes[tostring(id)]
+    if mode then
+      return mode == "floating"
+    end
+    return layouts.default == "floating"
+  end
+  -- The user's own follow_mouse, as their config left it, for tiled ones.
+  local own = nil
   local function scroll_unfocused()
-    if hl.get_config("input.follow_mouse") == 0 then
-      hl.config({ input = { follow_mouse = 2 } })
+    local current = hl.get_config("input.follow_mouse")
+    if own == nil and current ~= 2 then
+      own = current
+    end
+    local focused = hl.get_active_workspace()
+    local want = (focused and floats(focused.id)) and 2 or own
+    if want ~= nil and current ~= want then
+      hl.config({ input = { follow_mouse = want } })
     end
   end
   -- After Omarchy's own handler for the same event, whichever runs first.
