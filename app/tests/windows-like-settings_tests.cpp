@@ -222,7 +222,7 @@ private slots:
                                    "compatibility.prefix", "compatibility.folders.programs", "compatibility.folders.data",
                                    "compatibility.folders.saves", "compatibility.folders.temp", "compatibility.handleFiles",
                                    "compatibility.confirm", "compatibility.snapshots", "compatibility.scale",
-                                   "compatibility.log", "compatibility.env"})
+                                   "compatibility.shaderCompiler", "compatibility.log", "compatibility.env"})
             QVERIFY2(!Backend::valueAt(defaults, path).isUndefined(), qPrintable(path));
     }
 

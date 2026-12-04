@@ -16,7 +16,7 @@ another mount (a tmpfs mounted with sudo for the moment, skipped without
 passwordless sudo), opening files through the desktop's own associations
 (in a throwaway XDG_CONFIG_HOME), the Windows version and per-program
 variables, leftovers by group, separate environments, Wayland where the
-layer can, and the setup window's file.
+layer can, the setup window's file, and the DirectX shader compiler.
 
 Everything goes under ~/.cache/owl-compat-e2e (not /tmp: copies should
 share data and files should take marks as they do on the real disk);
@@ -111,6 +111,8 @@ ENV.update({
   'OWL_MIMEAPPS': str(ROOT / 'mimeapps.list'), 'OWL_COMPAT_NOTIFY': '0', 'UMU_ZENITY': '0',
   # No window of the real Settings app unless a test asks for one.
   'OWL_SETTINGS_APP': '',
+  # The shader compiler's download, kept from run to run as the installers are.
+  'OWL_DXC_DIR': str(DL / 'dxc'),
 })
 for name in ('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME'):
   ENV.pop(name, None)

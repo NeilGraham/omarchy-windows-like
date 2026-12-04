@@ -8,6 +8,7 @@ Usage: python -I tests/test_compat_unit.py
 """
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -20,7 +21,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 sys.dont_write_bytecode = True
 
-from compat import associate, journal, layers, lnk, pe, prefix, registry, runner, shortcuts, versions  # noqa: E402
+from compat import associate, dxc, journal, layers, lnk, pe, prefix, registry, runner, shortcuts, versions  # noqa: E402
 from compat.config import Config, merge  # noqa: E402
 
 SYSTEM_REG = r'''WINE REGISTRY Version 2
@@ -610,6 +611,200 @@ class PeTest(Sandbox):
     self.assertFalse(runner.installer_like('/x/putty.exe', {'description': 'SSH client'}))
 
 
+def dxc_zip(machines=None):
+  """A release zip as Microsoft makes it: backslashes in the names, the two
+  DLLs and dxc.exe per architecture, licences and headers."""
+  import io
+  import zipfile
+  machines = machines or {'x64': 0x8664, 'x86': 0x14c, 'arm64': 0xaa64}
+  data = io.BytesIO()
+  with zipfile.ZipFile(data, 'w') as z:
+    for arch, machine in machines.items():
+      for name in ('dxc.exe', 'dxcompiler.dll', 'dxil.dll'):
+        z.writestr(f'bin\\{arch}\\{name}', tiny_exe({'OriginalFilename': name}, machine))
+    z.writestr('inc\\dxcapi.h', '// header')
+    z.writestr('LICENSE-MS.txt', 'licence')
+  return data.getvalue()
+
+
+class FakeDxcRelease:
+  """GitHub, as far as the shader compiler's download asks it: the API's
+  latest release, and the archive. published is the checksum it shows (None:
+  the archive's own, '': none)."""
+  TAG = 'v1.10.2611'
+
+  def __init__(self, archive=None, published=None):
+    self.archive, self.published, self.calls = archive or dxc_zip(), published, []
+
+  def release(self):
+    import hashlib
+    digest = hashlib.sha256(self.archive).hexdigest() if self.published is None else self.published
+    return json.dumps({'tag_name': self.TAG, 'assets': [
+      {'name': 'linux_dxc_2026_11_25.x86_x64.tar.gz', 'browser_download_url': 'https://x/linux.tar.gz', 'size': 1},
+      {'name': 'dxc_2026_11_26.zip', 'browser_download_url': 'https://x/dxc.zip', 'size': len(self.archive),
+       'digest': f'sha256:{digest}' if digest else None},
+      {'name': 'pdb_2026_11_26.zip', 'browser_download_url': 'https://x/pdb.zip', 'size': 1}]}).encode()
+
+  def __call__(self, url, timeout=None):
+    self.calls.append(url)
+    if url.endswith('/releases/latest') and 'api.github.com' in url:
+      return url, self.release()
+    if url == 'https://x/dxc.zip':
+      return url, self.archive
+    raise OSError(f'offline: {url}')
+
+
+class ShaderCompilerTest(Sandbox):
+  TAG = FakeDxcRelease.TAG
+
+  def setUp(self):
+    super().setUp()
+    self.fetcher = FakeDxcRelease()
+
+  def dlls(self, arch):
+    return {name: dxc.folder(self.cfg) / arch / name for name in dxc.NAMES}
+
+  def test_download_keeps_the_dlls_of_each_architecture(self):
+    have = dxc.download(self.cfg, self.fetcher)
+    self.assertEqual((have['name'], have['asset'], have['arches']), (self.TAG, 'dxc_2026_11_26.zip', ['x64', 'x86', 'arm64']))
+    self.assertEqual(dxc.folder(self.cfg), self.home / '.local/share/omarchy-windows-like/dxc')
+    for arch in ('x64', 'x86', 'arm64'):
+      for path in self.dlls(arch).values():
+        self.assertEqual(pe.info(path, with_hash=False)['arch'], arch)
+    self.assertTrue((dxc.folder(self.cfg) / 'LICENSE-MS.txt').is_file())
+    # Only what Windows programs load: no compiler, headers or libraries.
+    self.assertEqual(sorted(p.name for p in dxc.folder(self.cfg).iterdir()),
+                     ['LICENSE-MS.txt', 'arm64', 'release.json', 'x64', 'x86'])
+    self.assertEqual(sorted(p.name for p in (dxc.folder(self.cfg) / 'x64').iterdir()), ['dxcompiler.dll', 'dxil.dll'])
+    # The same release again: asked about, not downloaded.
+    self.fetcher.calls.clear()
+    self.assertEqual(dxc.download(self.cfg, self.fetcher)['name'], self.TAG)
+    self.assertNotIn('https://x/dxc.zip', self.fetcher.calls)
+
+  def test_a_download_that_doesnt_check_out_is_thrown_away(self):
+    with self.assertRaises(OSError):
+      dxc.download(self.cfg, FakeDxcRelease(published='0' * 64))
+    self.assertIsNone(dxc.installed(self.cfg))
+    self.assertFalse(dxc.folder(self.cfg).exists())
+    # A 64-bit DLL where the 32-bit one should be.
+    with self.assertRaises(OSError):
+      dxc.download(self.cfg, FakeDxcRelease(dxc_zip({'x64': 0x8664, 'x86': 0x8664})))
+    self.assertFalse(dxc.folder(self.cfg).exists())
+
+  def test_the_release_page_when_the_api_wont_answer(self):
+    page = f'''<li><a href="/microsoft/DirectXShaderCompiler/releases/download/{self.TAG}/dxc_2026_11_26.zip" rel="nofollow">
+      <span class="text-bold">dxc_2026_11_26.zip</span></a>
+      <span class="Truncate-text">sha256:{'a' * 64}</span></li>
+      <li><a href="/microsoft/DirectXShaderCompiler/releases/download/{self.TAG}/pdb_2026_11_26.zip">pdb</a>
+      <span class="Truncate-text">sha256:{'b' * 64}</span></li>'''
+
+    def web(url, timeout=None):
+      if 'api.github.com' in url:
+        raise OSError('HTTP Error 403: rate limit exceeded')
+      if url.endswith('/releases/latest'):
+        return f'https://github.com/microsoft/DirectXShaderCompiler/releases/tag/{self.TAG}', b'<html>'
+      if url.endswith(f'/releases/expanded_assets/{self.TAG}'):
+        return url, page.encode()
+      raise OSError('offline')
+
+    found = dxc.latest(web)
+    self.assertEqual(found, {'name': self.TAG, 'asset': 'dxc_2026_11_26.zip', 'sha256': 'a' * 64, 'size': 0,
+                             'url': f'https://github.com/microsoft/DirectXShaderCompiler/releases/download/{self.TAG}/dxc_2026_11_26.zip'})
+    # The API answering without a checksum: the page supplies one.
+    def mixed(url, timeout=None):
+      return (url, FakeDxcRelease(published='').release()) if 'api.github.com' in url else web(url)
+    self.assertEqual(dxc.latest(mixed)['sha256'], 'a' * 64)
+    # Nobody answering at all.
+    with self.assertRaises(OSError):
+      dxc.latest(lambda url, timeout=None: web('https://offline'))
+
+  def linked_prefix(self):
+    self.fake_prefix()
+    (self.cfg.drive_c / 'windows/syswow64').mkdir()
+    dxc.download(self.cfg, self.fetcher)
+    return self.cfg.drive_c / 'windows/system32', self.cfg.drive_c / 'windows/syswow64'
+
+  def test_linked_into_windows_own_system_folders(self):
+    system32, syswow64 = self.linked_prefix()
+    # A program put its own 32-bit dxil.dll in syswow64: it stays as it is.
+    (syswow64 / 'DXIL.dll').write_text('theirs')
+    made = dxc.link(self.cfg)
+    self.assertEqual(sorted(made), sorted([str(system32 / 'dxcompiler.dll'), str(system32 / 'dxil.dll'),
+                                           str(syswow64 / 'dxcompiler.dll')]))
+    self.assertEqual(os.readlink(system32 / 'dxcompiler.dll'), str(self.dlls('x64')['dxcompiler.dll']))
+    self.assertEqual(os.readlink(syswow64 / 'dxcompiler.dll'), str(self.dlls('x86')['dxcompiler.dll']))
+    self.assertEqual((syswow64 / 'DXIL.dll').read_text(), 'theirs')
+    self.assertFalse(os.path.lexists(syswow64 / 'dxil.dll'))
+    self.assertEqual(dxc.link(self.cfg), [])
+    self.assertEqual(len(dxc.linked(self.cfg)), 3)
+    self.assertEqual(sorted(os.listdir(system32)), ['dxcompiler.dll', 'dxil.dll'])
+    # A link left leading nowhere is put right.
+    (system32 / 'dxil.dll').unlink()
+    (system32 / 'dxil.dll').symlink_to('/nowhere/dxil.dll')
+    self.assertEqual(dxc.link(self.cfg), [str(system32 / 'dxil.dll')])
+    # Taken out again: only the links.
+    self.assertEqual(len(dxc.withdraw(self.cfg)), 3)
+    self.assertEqual(os.listdir(system32), [])
+    self.assertEqual(os.listdir(syswow64), ['DXIL.dll'])
+
+  def test_a_32_bit_windows_gets_the_32_bit_ones(self):
+    self.linked_prefix()
+    (self.cfg.prefix / 'system.reg').write_text(SYSTEM_REG.replace('#arch=win64', '#arch=win32'))
+    self.assertEqual(dxc.targets(self.cfg), [(self.cfg.drive_c / 'windows/system32', 'x86')])
+    dxc.link(self.cfg)
+    self.assertEqual(os.readlink(self.cfg.drive_c / 'windows/system32/dxil.dll'), str(self.dlls('x86')['dxil.dll']))
+
+  def test_before_a_launch(self):
+    system32, _ = self.linked_prefix()
+    shutil.rmtree(dxc.folder(self.cfg))
+    # Downloaded the first time, with the setup window saying so.
+    said = []
+    class Window:
+      def begin(self, *args, **kwargs):
+        said.append(args[0])
+    self.assertTrue(dxc.provide(self.cfg, Window(), fetcher=self.fetcher))
+    self.assertEqual(said, ['downloading'])
+    self.assertTrue((system32 / 'dxcompiler.dll').exists())
+    # Turned off, the links go.
+    self.settings(shaderCompiler=False)
+    self.assertFalse(dxc.provide(self.cfg, fetcher=self.fetcher))
+    self.assertFalse(os.path.lexists(system32 / 'dxcompiler.dll'))
+    self.assertEqual(dxc.status(self.cfg)['enabled'], False)
+
+  def test_a_failed_download_lets_runs_go_on_and_waits_to_try_again(self):
+    self.fake_prefix()
+    tried = []
+
+    def offline(url, timeout=None):
+      tried.append(url)
+      raise OSError('offline')
+
+    notes = []
+    self.assertFalse(dxc.provide(self.cfg, say=notes.append, fetcher=offline))
+    self.assertTrue(notes and 'offline' in notes[0])
+    asked = len(tried)
+    self.assertFalse(dxc.provide(self.cfg, fetcher=offline))
+    self.assertEqual(len(tried), asked)
+    self.assertIn('offline', dxc.status(self.cfg)['error'])
+    # An hour on, it is tried again; and a download that works clears the note.
+    failed = self.cfg.shared_state / 'dxc-failed.json'
+    failed.write_text(json.dumps({'time': time.time() - dxc.RETRY_AFTER - 1, 'error': 'offline'}))
+    self.assertTrue(dxc.provide(self.cfg, fetcher=self.fetcher))
+    self.assertFalse(failed.exists())
+    self.assertEqual(dxc.status(self.cfg)['error'], '')
+
+  def test_the_links_are_no_programs_own(self):
+    system32, _ = self.linked_prefix()
+    prefix.ensure_links(self.cfg)
+    watched = journal.roots(self.cfg)
+    before = journal.scan_all(self.cfg, watched)
+    since = time.time_ns()
+    dxc.link(self.cfg)
+    (system32 / 'app.dll').write_text('dll')
+    files, _, _ = journal.run_difference(self.cfg, watched, before, since)
+    self.assertEqual([os.path.basename(p) for p in files], ['app.dll'])
+
+
 class JournalTest(Sandbox):
   def setUp(self):
     super().setUp()
@@ -1058,6 +1253,22 @@ class CommandLineTest(Sandbox):
     self.assertRegex(snaps[0]['date'], r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$')
     self.assertEqual(self.owl('compat', 'restore', snaps[0]['id']).returncode, 0)
     self.assertEqual(json.loads(self.owl('compat', 'versions', '--json', '--installed').stdout)[-1:][0]['installed'], True)
+
+  def test_shader_compiler(self):
+    self.fake_prefix()
+    (self.cfg.drive_c / 'windows/syswow64').mkdir()
+    dxc.download(self.cfg, FakeDxcRelease())
+    status = json.loads(self.owl('compat', 'status', '--json').stdout)['shaderCompiler']
+    self.assertEqual(set(status), {'enabled', 'version', 'folder', 'linked', 'error'})
+    self.assertEqual((status['enabled'], status['version'], status['linked']), (True, FakeDxcRelease.TAG, []))
+    dxc.link(self.cfg)
+    listed = json.loads(self.owl('compat', 'shader-compiler', '--json').stdout)
+    self.assertEqual([(w['environment'], len(w['linked'])) for w in listed['windows']], [('', 4)])
+    self.assertIn('system32, syswow64', self.owl('compat', 'shader-compiler').stdout)
+    off = json.loads(self.owl('compat', 'shader-compiler', 'off', '--json').stdout)
+    self.assertEqual((off['enabled'], off['windows'][0]['linked']), (False, []))
+    self.assertEqual(json.loads(self.cfg.settings_file.read_text())['compatibility']['shaderCompiler'], False)
+    self.assertEqual(self.owl('compat', 'shader-compiler', 'sideways').returncode, 1)
 
   def test_moving_a_folder(self):
     self.fake_prefix()

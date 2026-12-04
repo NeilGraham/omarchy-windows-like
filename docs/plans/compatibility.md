@@ -110,6 +110,32 @@ Everything in the phases below exists, with these differences:
   past the runner.
 - **Making or updating the Windows system under Wine runs unseen**, so
   Wine's own "being updated" dialog doesn't stand beside the setup window.
+- **The DirectX Shader Compiler for programs that draw nothing**
+  (`compat/dxc.py`, `compatibility.shaderCompiler`, on by default). DirectX 12
+  programs that compile shaders as they run load `dxcompiler.dll` (and older
+  builds of it `dxil.dll`, to sign) by name; neither Wine nor Proton ships
+  them, and without them such a program opens an empty window. Before each
+  launch the runner makes sure the latest release of
+  microsoft/DirectXShaderCompiler is downloaded once into
+  `<data>/dxc/{x64,x86,arm64}/` (`OWL_DXC_DIR`), checked against the sha256
+  GitHub publishes for the asset (from the API, or from the release page
+  when the API's 60 questions an hour are spent), each DLL checked to be a
+  PE of its folder's architecture, and links the two into the prefix's
+  `system32` (64-bit; 32-bit in a `#arch=win32` prefix) and `syswow64`.
+  Not beside programs: Windows looks beside a program first, so one that
+  ships its own keeps it, and a file of that name a program put in
+  `system32` is left alone. The links are nobody's in the journal, follow
+  the download when `compat shader-compiler update` replaces it, and go when
+  the setting is off. A failed download is noted and the program runs
+  without; the next try is an hour on. Run for real under GE-Proton 11-16,
+  UMU-Proton 11.0-2e and Wine 11.23 with DXC v1.10.2611: `dxc.exe` alone in
+  a folder starts (`+loaddll`: `C:\windows\system32\dxcompiler.dll`, native,
+  for the 64-bit and the 32-bit build alike) and compiles a signed shader;
+  `regsvr32 dxil.dll` loads `dxil.dll` by name from `system32` and
+  `syswow64`; with the setting off `dxc.exe` exits 126 (*dxcompiler.dll
+  failed to load*). DXC 1.10 itself validates and signs with its own
+  validator and no longer loads `dxil.dll`; it is there for the programs
+  that ship an older `dxcompiler.dll`.
 - **Not built:** a letter per mounted drive (the layers already make them);
   per-program *layer* overrides on the shared Windows (a separate
   environment is the way to give a program its own layer).
@@ -127,7 +153,7 @@ Notepad++ installer and portable, Inno Setup) in a throwaway prefix, and in
 its second part (`--part more`) exercises `compat install`, winetricks, the
 custom layer, a program on another mount, the desktop's file associations,
 the Windows version, per-program variables, leftovers, separate
-environments, Wayland and the setup window.
+environments, Wayland, the setup window and the DirectX shader compiler.
 
 ## Phase 0 findings (2026-12-04)
 
@@ -176,6 +202,7 @@ value on stdout and nothing else.
 | `compat environments --json` | `[{name, path, size, layer, version, programs: [id…], running}]`; `compat environment set <name> layer <id>\|version <v>`, `compat environment remove <name> --yes` |
 | `compat leftovers <id> --json` | `{groups: [{key, label, path, count, size, removable, files: [{path, size}]}]}`; `compat leftovers <id> remove --groups <key,…>` |
 | `compat kill`, `compat reset --yes`, `compat associate on\|off` | Stop every Windows program; a new prefix; the file associations. |
+| `compat shader-compiler --json` | `{enabled, version, folder, linked: [path…], error, windows: [{environment, linked}]}`; `compat shader-compiler on\|off\|update` downloads it (when not the latest) and links it into, or takes it out of, every Windows. `compat status --json` carries the first five as `shaderCompiler`. |
 
 ## Design
 

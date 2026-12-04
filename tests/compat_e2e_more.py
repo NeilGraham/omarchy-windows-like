@@ -426,6 +426,44 @@ def protonfix():
   settings(programs={})
 
 
+def shader_compiler():
+  """dxc.exe from Microsoft's release, alone in a folder: it starts only
+  when it finds dxcompiler.dll in system32 (64-bit) or syswow64 (32-bit),
+  which is the runner's doing, and stops starting when it is turned off."""
+  import sys
+  sys.path.insert(0, str(e2e.REPO))
+  from compat import dxc
+  archive = DL / 'dxc-release.zip'
+  if not archive.exists():
+    try:
+      e2e.fetch(dxc.latest()['url'], archive)
+    except OSError as error:
+      skip('shader compiler', f'the release could not be downloaded: {error}')
+      return
+  import zipfile
+  folder = ROOT / 'dxc-test'
+  with zipfile.ZipFile(archive) as z:
+    for arch in ('x64', 'x86'):
+      (folder / arch).mkdir(parents=True, exist_ok=True)
+      (folder / arch / 'dxc.exe').write_bytes(z.read(f'bin\\{arch}\\dxc.exe'))
+  for name in [l for l in ('proton', 'wine') if have(l)]:
+    under(name, shaderCompiler=True)
+    for arch in ('x64', 'x86'):
+      result = owl('run', folder / arch / 'dxc.exe', '--version')
+      check(f'shader compiler: {arch} dxc.exe finds dxcompiler.dll in Windows', 'dxcompiler.dll: 1.' in result.stdout,
+            result.stdout + result.stderr[-300:])
+    linked = ask('shader-compiler')['windows'][0]['linked']
+    check('shader compiler: linked into system32 and syswow64', {Path(p).parent.name for p in linked} == {'system32', 'syswow64'}, str(linked))
+    check('shader compiler: and the runs that found it own none of it', not any('dxcompiler' in f['path'] or 'dxil' in f['path']
+                                                                                for g in ask('files')['groups'] for f in g['files']))
+    owl('compat', 'shader-compiler', 'off')
+    result = owl('run', folder / 'x64' / 'dxc.exe', '--version')
+    check('shader compiler: turned off, dxc.exe has nothing to load', result.returncode != 0 and 'dxcompiler.dll: 1.' not in result.stdout,
+          result.stdout)
+    owl('compat', 'shader-compiler', 'on')
+    settings(shaderCompiler=True)
+
+
 def download_stage():
   """The setup window while umu really downloads: only when asked for
   (--only download_stage), since it fetches UMU-Proton again (about 500 MB
@@ -470,8 +508,11 @@ def download_stage():
     listing = subprocess.run(['hyprctl', 'clients', '-j'], capture_output=True, text=True).stdout
     window_gone = not any('Setting up Windows' in c.get('title', '') for c in json.loads(listing or '[]'))
     stages = [s[1] for s in seen]
+    order = [s for s in stages if s in ('downloading', 'creating', 'done')]
+    # The shader compiler's own download (dxc.py) may follow, the first time.
     check('downloading stage: the file went downloading, then creating, then done',
-          [s for s in stages if s in ('downloading', 'creating', 'done')] == ['downloading', 'creating', 'done'], str(seen))
+          order[:2] == ['downloading', 'creating'] and order[-1:] == ['done'] and set(order[2:-1]) <= {'downloading'},
+          str(seen))
     check('downloading stage: the window was there, and closed by itself', window_seen and window_gone)
     check('downloading stage: and the program ran once Windows was ready', proc.returncode == 0 and 'Windows' in out, err[-300:])
     check('downloading stage: umu brought a UMU-Proton back', bool(list(tools.glob('UMU-Proton-*'))))
@@ -505,3 +546,4 @@ def run():
   separate()
   wayland()
   setup_window()
+  shader_compiler()

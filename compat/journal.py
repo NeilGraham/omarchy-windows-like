@@ -6,7 +6,7 @@ import re
 import time
 from pathlib import Path
 
-from . import prefix, registry
+from . import dxc, prefix, registry
 from .config import USER_DIRS, read_json, write_json
 
 MARK = 'user.windows-like.program'
@@ -143,8 +143,9 @@ def run_difference(cfg, watched, before, since_ns):
       changed += [p for p, _ in touched]
   # Not the temporary folder, and not the cache Proton keeps per program in
   # its stand-in for Steam.
+  # Nor the shader compiler's links, which are put in place beside a run.
   ignored = (os.path.realpath(cfg.folders['temp']), os.path.join(os.path.realpath(cfg.programs_x86), 'Steam', 'appcache'))
-  keep = lambda paths: sorted({p for p in paths if not any(_within(p, i) for i in ignored)})
+  keep = lambda paths: sorted({p for p in paths if not any(_within(p, i) for i in ignored) and not dxc.ours(cfg, p)})
   return keep(files), keep(folders), keep(changed)
 
 

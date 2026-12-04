@@ -555,6 +555,14 @@ SettingsPage {
         }
     }
     SettingSwitch {
+        readonly property string version: (page.status.shaderCompiler || {}).version || ""
+        path: "compatibility.shaderCompiler"
+        title: qsTr("DirectX shader compiler")
+        description: qsTr("Microsoft's dxcompiler.dll and dxil.dll in Windows' own system folders, for DirectX 12 programs that otherwise open to an empty window. Downloaded once from Microsoft; a program that brings its own keeps using it.")
+                     + (version ? " " + qsTr("Version %1.").arg(version.replace(/^v/, "")) : "")
+        keywords: "dxc dxcompiler dxil directx 12 d3d12 shader compiler blank black empty window draw"
+    }
+    SettingSwitch {
         path: "compatibility.log"
         title: qsTr("Verbose logging")
         description: qsTr("Write everything the compatibility layer says to the logs. Slower; for finding out why something doesn't run.")

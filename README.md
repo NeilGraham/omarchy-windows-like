@@ -279,6 +279,17 @@ More settings, in `~/.config/omarchy-windows-like/settings.json` under
 - `wayland`: draw through Wayland instead of XWayland. Wine and Proton-GE
   can; UMU-Proton and Steam's Proton are built without Wine's Wayland driver
   and stay on XWayland (`compat status` says which).
+- `shaderCompiler` (on by default): Microsoft's DirectX Shader Compiler
+  for DirectX 12 programs that compile shaders as they run and otherwise open
+  to an empty window. `dxcompiler.dll` and `dxil.dll` from
+  [microsoft/DirectXShaderCompiler](https://github.com/microsoft/DirectXShaderCompiler/releases)
+  are downloaded once (about 30 MB, checked against the sha256 GitHub
+  publishes) into `~/.local/share/omarchy-windows-like/dxc`, and linked into
+  each Windows system's own `system32` (64-bit) and `syswow64` (32-bit):
+  nothing is put beside a program, and one that brings its own copy keeps
+  using it. `compat shader-compiler` says which release is in use;
+  `compat shader-compiler on|off|update` puts it in or takes it out of every
+  Windows at once, or gets the latest release.
 - `programs.<id>`: a program's own extras on the shared Windows,
   `{"env": {"NAME": "value"}, "gameId": "umu-…"}`.
 - `env`: variables for every Windows program.
@@ -405,7 +416,8 @@ rest: `compat install`, winetricks, the custom layer, a program on another
 mount (a tmpfs it mounts with `sudo` for the moment, skipped without
 passwordless sudo), the desktop's file associations in a throwaway
 `XDG_CONFIG_HOME`, the Windows version, per-program variables, leftovers,
-separate environments, Wayland and the setup window. It needs `umu-launcher` and `wine`; the
+separate environments, Wayland, the setup window and the DirectX shader
+compiler. It needs `umu-launcher` and `wine`; the
 variables that point the runner at throwaway folders are listed at the top
 of `compat/__init__.py`.
 

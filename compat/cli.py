@@ -7,8 +7,9 @@ import shutil
 import subprocess
 import sys
 import time
+import zipfile
 
-from . import associate, journal, layers, pe, prefix, runner, shortcuts, versions
+from . import associate, dxc, journal, layers, pe, prefix, runner, shortcuts, versions
 from .config import Config
 
 USAGE = '''Usage: omarchy-windows-like run [--no-confirm] [--program <id>] <file> [arguments...]
@@ -43,13 +44,18 @@ USAGE = '''Usage: omarchy-windows-like run [--no-confirm] [--program <id>] <file
   kill                       Close every Windows program
   reset --yes                A new Windows system (programs' folders and your files stay)
   associate on|off           Open .exe, .msi and .lnk files from Files
+  shader-compiler [--json]   Whether DirectX 12 programs get Microsoft's dxcompiler.dll and dxil.dll
+  shader-compiler on|off|update
+                             Put them in every Windows (downloading them once) or take them out,
+                             or get the latest release
   environments [--json]      The separate Windows environments
   environment set <name> layer <id> | version <v>
   environment remove <name> --yes
                              Remove one: its Windows, its programs' records and entries
 
-sync, snapshots, snapshot, restore, reset and kill take --environment <name>
-for a separate environment; kill and sync without it cover them all.
+sync, snapshots, snapshot, restore, reset, kill and shader-compiler take
+--environment <name> for a separate environment; kill, sync and
+shader-compiler without it cover them all.
 '''
 
 
@@ -115,6 +121,7 @@ def status(cfg):
     'handlesFiles': associate.handles_files(cfg),
     'scale': prefix.display_scale(cfg),
     'wayland': {'supported': supported, 'reason': why},
+    'shaderCompiler': dxc.status(cfg),
   }
 
 
@@ -240,6 +247,43 @@ def install(cfg, args):
   return subprocess.run(command, check=False).returncode
 
 
+def shader_compiler(cfg, args, where, as_json):
+  """compat shader-compiler: on downloads the release the first time, update
+  gets the latest; on, off and update bring every Windows (or the one named)
+  in line at once rather than at its next run."""
+  choice = args[0] if args else ''
+  if choice not in ('', 'on', 'off', 'update') or len(args) > 1:
+    raise runner.Refused('Usage: compat shader-compiler [on|off|update]')
+  if choice in ('on', 'off') and dxc.enabled(cfg) != (choice == 'on'):
+    cfg.set_setting('compatibility.shaderCompiler', choice == 'on')
+  if choice == 'update' or (choice == 'on' and not dxc.installed(cfg)):
+    try:
+      have = dxc.download(cfg, say=runner.say)
+    except (OSError, LookupError, ValueError, zipfile.BadZipFile) as error:
+      raise runner.Refused(f'The DirectX shader compiler could not be downloaded: {error}')
+    if choice == 'update':
+      runner.say(f'{have["name"]} is the latest.')
+  every = [cfg] if where else [each for each in cfg.everywhere() if prefix.exists(each)]
+  for each in every:
+    if choice in ('on', 'update') and dxc.enabled(each):
+      dxc.link(each)
+    elif choice == 'off':
+      dxc.withdraw(each)
+  s = dxc.status(cfg)
+  s['windows'] = [{'environment': each.environment, 'linked': dxc.linked(each)} for each in every]
+  if as_json:
+    out(s)
+    return 0
+  print('shader compiler: ' + ('on' if s['enabled'] else 'off') + (f', {s["version"]}' if s['version'] else ', not downloaded yet')
+        + (f' ({s["folder"]})' if s['version'] else ''))
+  if s['error']:
+    print(f'last download:   {s["error"]}')
+  for each in s['windows']:
+    places = sorted({os.path.basename(os.path.dirname(p)) for p in each['linked']})
+    print(f'{(each["environment"] or "Windows") + ":":<17}' + (', '.join(places) if places else 'not in it'))
+  return 0
+
+
 def compat(cfg, args):
   if not args or args[0] in ('-h', '--help', 'help'):
     print(USAGE, end='')
@@ -265,6 +309,14 @@ def compat(cfg, args):
       for key in ('programs', 'data', 'saves', 'temp'):
         print(f'{key + ":":<10}{s["folders"][key]["path"]}')
       print('files:    ' + ('opened from Files' if s['handlesFiles'] else 'not opened from Files'))
+      shaders = s['shaderCompiler']
+      if not shaders['enabled']:
+        said = 'no shader compiler'
+      elif not shaders['version']:
+        said = 'shader compiler downloaded at the next run'
+      else:
+        said = f'shader compiler {shaders["version"]}' + ('' if shaders['linked'] else ', put in at the next run')
+      print('dx12:     ' + said)
       print('running:  ' + (', '.join(p['exe'].rsplit('\\', 1)[-1] for p in s['running']) or 'nothing'))
   elif command == 'layers':
     listed = layers.describe(cfg)
@@ -459,6 +511,8 @@ def compat(cfg, args):
           prefix.snapshot(cfg, 'Before resetting Windows', automatic=True)
         prefix.remove(cfg)
     print('Windows will be set up anew the next time a program runs.')
+  elif command == 'shader-compiler':
+    return shader_compiler(cfg, args, where, as_json)
   elif command == 'associate':
     choice = args[0] if args else ''
     if choice in ('on', 'off'):

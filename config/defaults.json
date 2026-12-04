@@ -66,6 +66,7 @@
     "scale": "auto",
     "windowsVersion": "",
     "wayland": false,
+    "shaderCompiler": true,
     "log": false,
     "env": {},
     "programs": {}

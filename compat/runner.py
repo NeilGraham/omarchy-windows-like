@@ -11,7 +11,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import journal, layers, lnk, pe, prefix, registry, shortcuts
+from . import dxc, journal, layers, lnk, pe, prefix, registry, shortcuts
 from .config import read_json, write_json
 
 # compatibility.windowsVersion, as winecfg names them.
@@ -227,7 +227,7 @@ def spawn(cfg, resolved, args, cwd, log, number=layers.GAMEID_BASE, busy=None, s
   """Runs Windows arguments under the layer and waits. Returns the exit code."""
   busy = in_use(cfg) if busy is None else busy
   env = layers.build_env(cfg, resolved, number=number, in_use=busy, extras=extras,
-                         show=[*show, cwd, cfg.prefix, *cfg.folders.values()])
+                         show=[*show, cwd, cfg.prefix, *cfg.folders.values(), dxc.folder(cfg)])
   umu_progress(env, bool(progress and progress.shown), sys.stdout.isatty())
   if unseen and resolved.kind == 'wine':
     # Wine shows a dialog of its own while it makes or updates a prefix. With
@@ -397,8 +397,8 @@ def set_windows_version(cfg, resolved, log, live, again=False):
 def prepare(cfg, resolved, log, snapshot_label=None, progress=None):
   """Everything before a launch, one runner at a time: a snapshot when the
   layer changed (or one was asked for), the prefix made on first use, the
-  linked folders checked, the scale and Windows version set. Returns whether
-  the prefix is already in use."""
+  linked folders checked, the scale and Windows version set, the shader
+  compiler in place. Returns whether the prefix is already in use."""
   try:
     return _prepare(cfg, resolved, log, snapshot_label, progress)
   except Refused as refusal:
@@ -450,6 +450,8 @@ def _prepare(cfg, resolved, log, snapshot_label, progress):
     prefix.ensure_links(cfg)
   set_scale(cfg, resolved, log, live)
   set_windows_version(cfg, resolved, log, live, again=bool(changed))
+  # DirectX 12 programs that compile shaders as they run (dxc.py).
+  dxc.provide(cfg, progress, log, say)
   prefix.write_marker(cfg, layers.resolve(cfg, resolved.layer) if resolved.kind == 'proton' else resolved)
   if progress:
     progress.done()

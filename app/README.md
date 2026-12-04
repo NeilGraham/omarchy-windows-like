@@ -101,7 +101,9 @@ after. What is there and what can be done comes from
   display's scale, or 100 % to 300 %), the Windows version programs are told
   they run on (as the layer sets it, or Windows 11, 10, 8.1 or 7), Wine's
   Wayland driver instead of XWayland (off and saying why where the layer
-  can't), verbose logging, environment variables and *Open logs*.
+  can't), the DirectX shader compiler (`dxcompiler.dll` and `dxil.dll` in
+  Windows' system folders, for DirectX 12 programs), verbose logging,
+  environment variables and *Open logs*.
 
 Anything that can't be taken back (reset, going back to a snapshot,
 uninstalling, removing leftovers, undoing an install, removing a separate
