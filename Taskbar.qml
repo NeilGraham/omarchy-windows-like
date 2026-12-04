@@ -960,7 +960,9 @@ BarWidget {
             layer.enabled: button.stacked
           }
 
-          // The front tile, a gap wider: what is cut from the one behind.
+          // The front tile grown by the gap all round (its corners' radius
+          // too, so the gap is as wide around them as down the side): what
+          // is cut from the one behind.
           Item {
             id: frontCut
             visible: false
@@ -968,9 +970,11 @@ BarWidget {
             height: parent.height
             layer.enabled: button.stacked
             Rectangle {
-              width: highlight.frontWidth + root.stackGap
-              height: parent.height
-              radius: button.radius
+              x: -root.stackGap
+              y: -root.stackGap
+              width: highlight.frontWidth + 2 * root.stackGap
+              height: parent.height + 2 * root.stackGap
+              radius: button.radius + root.stackGap
               color: "black"
             }
           }
