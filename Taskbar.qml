@@ -216,7 +216,12 @@ BarWidget {
     return Model.collapseTabs(windows)
   }
 
-  readonly property var items: Model.buildItems(root.pinned, root.allWindows, root.workspaceId)
+  // Unread counts on the buttons (taskbar.badges), from the windows' titles.
+  readonly property bool badges: cfg.get("taskbar.badges", true)
+  readonly property var items: Model.buildItems(root.pinned, root.allWindows, root.workspaceId, root.badges)
+  // The badge: Omarchy's urgent color, with whichever of black and white reads on it.
+  readonly property color badgeColor: Commons.Color.urgent !== undefined ? Commons.Color.urgent : Commons.Color.accent
+  readonly property color badgeTextColor: 0.2126 * badgeColor.r + 0.7152 * badgeColor.g + 0.0722 * badgeColor.b > 0.6 ? "black" : "white"
 
   // A virtual display other than this taskbar's own screen. A screen's make,
   // model and serial come with Hyprland's monitor list: until that is read,
@@ -1061,6 +1066,30 @@ BarWidget {
           font.pixelSize: Style.font.body
         }
 
+        // How many messages the app says are unread, on the icon's corner,
+        // as Windows badges an app.
+        Rectangle {
+          id: badge
+          readonly property string count: root.badges ? Model.badgeText(Model.unreadFor(button.modelData)) : ""
+          visible: count !== ""
+          height: Math.max(12, Math.round(root.slot * 0.38))
+          width: Math.max(height, badgeLabel.implicitWidth + Math.round(height * 0.5))
+          radius: height / 2
+          x: Math.min(button.width - width, Math.round(icon.x + icon.width - width * 0.55))
+          y: Math.max(0, Math.round(icon.y - height * 0.3))
+          color: root.badgeColor
+          Text {
+            id: badgeLabel
+            anchors.centerIn: parent
+            textFormat: Text.PlainText
+            text: badge.count
+            color: root.badgeTextColor
+            font.family: Style.font.family
+            font.pixelSize: Math.round(badge.height * 0.68)
+            font.bold: true
+          }
+        }
+
         // Windows 11: a short line under a running app, a longer accent line
         // under the focused one.
         Rectangle {
@@ -1164,6 +1193,33 @@ BarWidget {
             radius: width / 2
             color: root.bar ? root.bar.foreground : Commons.Color.foreground
           }
+        }
+      }
+
+      // Something unread among the apps behind it.
+      Rectangle {
+        readonly property int count: {
+          var n = 0
+          for (var i = 0; root.badges && i < root.overflowItems.length; i++)
+            n += Model.unreadFor(root.overflowItems[i])
+          return n
+        }
+        visible: count > 0
+        height: Math.max(12, Math.round(root.slot * 0.38))
+        width: Math.max(height, moreBadgeLabel.implicitWidth + Math.round(height * 0.5))
+        radius: height / 2
+        anchors.right: parent.right
+        anchors.top: parent.top
+        color: root.badgeColor
+        Text {
+          id: moreBadgeLabel
+          anchors.centerIn: parent
+          textFormat: Text.PlainText
+          text: Model.badgeText(parent.count)
+          color: root.badgeTextColor
+          font.family: Style.font.family
+          font.pixelSize: Math.round(parent.height * 0.68)
+          font.bold: true
         }
       }
 

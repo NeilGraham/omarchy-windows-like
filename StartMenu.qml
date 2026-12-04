@@ -241,7 +241,64 @@ KeyboardPanel {
     Quickshell.execDetached(["sh", "-c", "command -v windows-like-settings >/dev/null && exec uwsm-app -- windows-like-settings || exec omarchy-menu toggle setup"])
   }
 
-  // ---------- Pin menu (right-click on an app) ----------
+  // ---------- App menu (right-click on an app) ----------
+  //
+  // As on Windows 11: Open, pin or unpin from Start and the taskbar, Open
+  // file location, and for a Windows program Uninstall, which opens
+  // Settings on the installed programs.
+
+  function appMenuRows(e) {
+    if (!e || !root.settings)
+      return []
+    var start = (root.settings.get("start.pinned", []) || []).indexOf(e.id) >= 0
+    var bar = (root.settings.get("taskbar.pinned", []) || []).indexOf(e.id) >= 0
+    var rows = [
+      { id: "open", text: "Open" },
+      { separator: true },
+      { id: "pin", list: "start.pinned", text: start ? "Unpin from Start" : "Pin to Start" },
+      { id: "pin", list: "taskbar.pinned", text: bar ? "Unpin from taskbar" : "Pin to taskbar" },
+      { separator: true },
+      { id: "location", text: "Open file location" }
+    ]
+    if (String(e.id).indexOf("windows-like-app-") === 0)
+      rows.push({ id: "uninstall", text: "Uninstall" })
+    return rows
+  }
+
+  function appMenuChoose(row, entry) {
+    if (!entry)
+      return
+    if (row.id === "open")
+      root.launch(entry)
+    else if (row.id === "pin")
+      root.togglePin(row.list, entry)
+    else if (row.id === "location")
+      root.openFileLocation(entry)
+    else if (row.id === "uninstall") {
+      root.close()
+      Quickshell.execDetached(["sh", "-c", "command -v windows-like-settings >/dev/null && exec uwsm-app -- windows-like-settings --page compatibility/programs"])
+    }
+  }
+
+  // The folder the app's program is in (a Windows program's shortcut, a
+  // script, the program itself), in Files; for an app that is only a
+  // launcher's entry (a web app), the folder its desktop entry is in.
+  function openFileLocation(entry) {
+    var home = Quickshell.env("HOME")
+    var script = 'id=$1; shift\n'
+      + 'for c in "$@"; do\n'
+      + '  case $c in /*) p=$c ;; *) p=$(command -v -- "$c") || continue ;; esac\n'
+      + '  [ -e "$p" ] || continue\n'
+      + '  p=$(readlink -f -- "$p")\n'
+      + '  [ -d "$p" ] || p=$(dirname -- "$p")\n'
+      + '  exec xdg-open "$p"\n'
+      + 'done\n'
+      + 'for d in "${XDG_DATA_HOME:-$HOME/.local/share}/applications" /usr/local/share/applications /usr/share/applications; do\n'
+      + '  [ -e "$d/$id.desktop" ] && exec xdg-open "$d"\n'
+      + 'done\n'
+    root.close()
+    Quickshell.execDetached(["sh", "-c", script, "sh", String(entry.id)].concat(Model.fileLocations(entry.command || [], home)))
+  }
 
   property var pinTarget: null
   property point pinAt: Qt.point(0, 0)
@@ -1015,7 +1072,7 @@ KeyboardPanel {
       visible: root.pinTarget !== null
       x: Math.min(root.pinAt.x, card.width - width)
       y: Math.min(root.pinAt.y, card.height - height)
-      width: Style.space(200)
+      width: Style.space(220)
       height: pinColumn.implicitHeight + Style.space(12)
       radius: Math.max(Style.cornerRadius, 6)
       color: Commons.Color.popups.background
@@ -1027,36 +1084,38 @@ KeyboardPanel {
         anchors.centerIn: parent
         width: parent.width - Style.space(12)
         Repeater {
-          model: {
-            var e = root.pinTarget
-            if (!e || !root.settings)
-              return []
-            var start = (root.settings.get("start.pinned", []) || []).indexOf(e.id) >= 0
-            var bar = (root.settings.get("taskbar.pinned", []) || []).indexOf(e.id) >= 0
-            return [
-              { list: "start.pinned", text: start ? "Unpin from Start" : "Pin to Start" },
-              { list: "taskbar.pinned", text: bar ? "Unpin from taskbar" : "Pin to taskbar" }
-            ]
-          }
+          model: root.appMenuRows(root.pinTarget)
           Rectangle {
             required property var modelData
+            readonly property bool separator: modelData.separator === true
             width: pinColumn.width
-            height: Style.space(34)
+            height: separator ? Style.space(9) : Style.space(34)
             radius: Math.max(Style.cornerRadius, 4)
-            color: pinMouse.containsMouse ? Style.hoverFill : "transparent"
+            color: !separator && pinMouse.containsMouse ? Style.hoverFill : "transparent"
+            Rectangle {
+              visible: parent.separator
+              anchors.verticalCenter: parent.verticalCenter
+              width: parent.width
+              height: 1
+              color: Commons.Color.popups.text
+              opacity: 0.15
+            }
             Label {
+              visible: !parent.separator
               anchors.verticalCenter: parent.verticalCenter
               x: Style.space(10)
-              text: parent.modelData.text
+              text: parent.modelData.text || ""
             }
             MouseArea {
               id: pinMouse
               anchors.fill: parent
+              enabled: !parent.separator
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
               onClicked: {
-                root.togglePin(parent.modelData.list, root.pinTarget)
+                var entry = root.pinTarget
                 root.pinTarget = null
+                root.appMenuChoose(parent.modelData, entry)
               }
             }
           }

@@ -10,7 +10,8 @@
     "richWeather": true,
     "trayFlyout": true,
     "largeIcons": true,
-    "showLabels": false
+    "showLabels": false,
+    "badges": true
   },
   "start": {
     "superOpens": true,

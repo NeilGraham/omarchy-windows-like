@@ -14,7 +14,10 @@ ItemDelegate {
     readonly property color tint: Material.foreground
 
     Layout.fillWidth: true
-    implicitHeight: 40
+    // Taller for a name that takes two lines in the fixed width.
+    implicitHeight: Math.max(40, implicitContentHeight + 16)
+    topPadding: 8
+    bottomPadding: 8
     Accessible.name: label
     leftPadding: 16
     rightPadding: 12
@@ -48,6 +51,8 @@ ItemDelegate {
             Layout.fillWidth: true
             text: item.label
             font.pixelSize: 14
+            wrapMode: Text.WordWrap
+            maximumLineCount: 2
             elide: Text.ElideRight
         }
     }

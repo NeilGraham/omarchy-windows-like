@@ -222,7 +222,10 @@ ApplicationWindow {
 
             // Navigation
             ColumnLayout {
-                Layout.preferredWidth: 288
+                // Wide enough for the names; a longer one (in another
+                // language) wraps to a second line.
+                Layout.preferredWidth: 208
+                Layout.maximumWidth: 208
                 Layout.fillHeight: true
                 Layout.margins: 12
                 Layout.rightMargin: 4

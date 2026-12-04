@@ -127,8 +127,8 @@ ApplicationWindow {
 
             // The pages
             ColumnLayout {
-                Layout.preferredWidth: win.navWide ? 220 : 50
-                Layout.maximumWidth: win.navWide ? 220 : 50
+                Layout.preferredWidth: win.navWide ? 168 : 50
+                Layout.maximumWidth: win.navWide ? 168 : 50
                 Layout.fillHeight: true
                 Layout.margins: 8
                 Layout.rightMargin: 4
@@ -179,8 +179,10 @@ ApplicationWindow {
                     Layout.alignment: Qt.AlignHCenter
                     Layout.preferredWidth: Math.min(480, win.width * 0.5)
                     implicitHeight: 34
+                    // Nothing to search on Performance: gone, its room kept
+                    // so the page doesn't jump.
                     enabled: win.searchable
-                    opacity: enabled ? 1 : 0.4
+                    opacity: enabled ? 1 : 0
                     leftPadding: 36
                     rightPadding: 12
                     topPadding: 0

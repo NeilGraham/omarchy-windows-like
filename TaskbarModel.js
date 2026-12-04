@@ -163,6 +163,26 @@ function programOf(command) {
   return i < c.length ? c[i] : ""
 }
 
+// Where an app's files are, for Open file location: paths worth trying, the
+// likeliest first. A file the app is started on comes first (a Windows
+// program's shortcut or .exe, a script), then the program itself; Omarchy's
+// own launchers (a web app's, the Windows program runner) are left out, as
+// they are not the app. Whoever asks takes the first that exists.
+function fileLocations(command, home) {
+  var c = (command || []).map(function(arg) {
+    arg = String(arg)
+    return home && (arg === "~" || arg.indexOf("~/") === 0) ? home + arg.slice(1) : arg
+  })
+  var out = []
+  for (var i = c.length - 1; i > 0; i--)
+    if (c[i].charAt(0) === "/" && out.indexOf(c[i]) < 0)
+      out.push(c[i])
+  var program = programOf(c)
+  if (program && baseName(program).indexOf("omarchy-") !== 0 && out.indexOf(program) < 0)
+    out.push(program)
+  return out
+}
+
 function entryForProcess(proc, entries, title, home) {
   var list = (entries || []).map(function(e) {
     return { id: e.id, name: e.name, program: programOf(e.command), workingDirectory: e.workingDirectory }
@@ -224,7 +244,9 @@ function entryForProcess(proc, entries, title, home) {
 // in the order their first window appears. Windows of one app share a button.
 //   pinned:  ["firefox.desktop", ...]  (desktop ids)
 //   windows: [{ key, address, workspaceId, minimized, activated }]
-function buildItems(pinned, windows, workspaceId) {
+// With `badges`, a window with something unread shows wherever it is, so
+// its count is seen from every workspace and a click goes to it.
+function buildItems(pinned, windows, workspaceId, badges) {
   var items = []
   var byKey = {}
   function itemFor(key, isPinned) {
@@ -239,7 +261,7 @@ function buildItems(pinned, windows, workspaceId) {
       itemFor(pinned[i], true)
   for (var j = 0; j < (windows || []).length; j++) {
     var w = windows[j]
-    if (w && w.key && visibleWindow(w, workspaceId))
+    if (w && w.key && (visibleWindow(w, workspaceId) || (badges && unreadOf(w) > 0)))
       itemFor(w.key, false).windows.push(w)
   }
   return items
@@ -383,6 +405,42 @@ function clickAction(item, workspaceId) {
   // A stranded window comes to this screen rather than taking the pointer and
   // keyboard to a display no one can see.
   return { action: list[best].stranded ? "bring" : "focus", index: best }
+}
+
+// ---------- Unread counts ----------
+
+// How many messages a window says are unread, the way chat and mail apps
+// (Teams, Slack, Gmail, WhatsApp, Discord, Outlook…) say it: a count in
+// brackets at the start of the title, "(3) Chat | Microsoft Teams". Nothing
+// else counts: not "(Untitled)", not a count further along.
+function unreadIn(title) {
+  var m = /^\s*\((\d{1,5})\+?\)(\s|$)/.exec(String(title || ""))
+  return m ? parseInt(m[1], 10) : 0
+}
+
+// A window's count: every tab's, for a tabbed one.
+function unreadOf(window) {
+  if (!window)
+    return 0
+  var tabs = window.members && window.members.length ? window.members : [window]
+  var n = 0
+  for (var i = 0; i < tabs.length; i++)
+    n += unreadIn(tabs[i].title)
+  return n
+}
+
+// A button's count: all its windows'.
+function unreadFor(item) {
+  var list = (item && item.windows) || []
+  var n = 0
+  for (var i = 0; i < list.length; i++)
+    n += unreadOf(list[i])
+  return n
+}
+
+// What the badge says: the count, "99+" past two figures, nothing for none.
+function badgeText(count) {
+  return count > 99 ? "99+" : count > 0 ? String(count) : ""
 }
 
 // Indicator under a button: "none", "running" (short line) or "active"
@@ -568,6 +626,7 @@ if (typeof module !== "undefined")
     collapseTabs: collapseTabs,
     entryForProcess: entryForProcess,
     programOf: programOf,
+    fileLocations: fileLocations,
     claimingEntryId: claimingEntryId,
     visibleWindow: visibleWindow,
     buildItems: buildItems,
@@ -583,6 +642,10 @@ if (typeof module !== "undefined")
     fitCount: fitCount,
     clickAction: clickAction,
     indicator: indicator,
+    unreadIn: unreadIn,
+    unreadOf: unreadOf,
+    unreadFor: unreadFor,
+    badgeText: badgeText,
     pushRecent: pushRecent,
     recentlyInstalled: recentlyInstalled,
     recommendations: recommendations,

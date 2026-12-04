@@ -44,6 +44,13 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
   is no ^. Click, right-click and scroll do what each app asks, with
   Omarchy's tray menus. Widgets that were in Omarchy's tray drawer sit on the
   bar beside it. `taskbar.trayFlyout = false` keeps Omarchy's tray.
+- **Badges:** an app that says how many messages are unread at the start of
+  its window's title ("(3) Chat | Microsoft Teams", as Teams, Slack, Gmail,
+  WhatsApp, Discord and Outlook do) gets that number on its button, in
+  Omarchy's urgent color, until they are read. While something is unread the
+  app's button shows on every workspace, and a click goes to its window.
+  With such an app behind **•••**, the number is on that. `taskbar.badges`,
+  *Show badges on taskbar apps* in Settings.
 - **Labels everywhere:** rest the pointer on anything on the taskbar for its
   name or state: Start, the workspaces, pinned apps, the weather's details,
   ^ and each tray icon, and Omarchy's widgets that show none of their own
@@ -70,7 +77,11 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
 - **Start** (tap **Super** on its own, or click the mark): search, pinned
   apps, All apps A–Z, and Recommended — apps you used and installed recently,
   leaving out the ones pinned to Start — with your name and power options.
-  **Super + Alt + Space** opens All apps.
+  **Super + Alt + Space** opens All apps. Right-click an app, as on Windows
+  11: *Open*, pin to or unpin from Start and the taskbar, *Open file
+  location* (the folder its program is in; a Windows program's shortcut; for
+  a web app, the folder its launcher entry is in) and, for a Windows program,
+  *Uninstall*, which opens Settings on the installed programs.
 - The bar reserves its space, so snapped, stretched and maximized windows
   never end up behind it. Omarchy's dock steps aside while the taskbar is on.
 

@@ -80,6 +80,41 @@ test("a minimized window that was focused is brought back, not minimized again",
   assert.equal(M.clickAction({ windows: [win("a", { minimized: true, activated: true })] }, 1).action, "focus")
 })
 
+test("open file location: the file an app is started on, then its program; never Omarchy's launchers", () => {
+  assert.deepEqual(M.fileLocations(["/repo/bin/omarchy-windows-like", "run", "--no-confirm", "/win/Start Menu/GOG GALAXY.lnk"]), ["/win/Start Menu/GOG GALAXY.lnk"])
+  assert.deepEqual(M.fileLocations(["omarchy-launch-webapp", "https://teams.cloud.microsoft/"]), [])
+  assert.deepEqual(M.fileLocations(["firefox"]), ["firefox"])
+  assert.deepEqual(M.fileLocations(["env", "A=b", "/opt/app/run", "--flag"]), ["/opt/app/run"])
+  assert.deepEqual(M.fileLocations(["python3", "~/tools/thing.py", "/data/file"], "/home/me"), ["/data/file", "/home/me/tools/thing.py"])
+  assert.deepEqual(M.fileLocations([]), [])
+})
+
+test("unread counts come from the start of a window's title", () => {
+  assert.equal(M.unreadIn("(3) Chat | Irina | Microsoft Teams"), 3)
+  assert.equal(M.unreadIn("(12) Inbox - Gmail"), 12)
+  assert.equal(M.unreadIn("(99+) Slack"), 99)
+  assert.equal(M.unreadIn("  (1)"), 1)
+  for (const title of ["Chat | Microsoft Teams", "(Untitled) - Editor", "Report (3).pdf", "(3)rd draft", "(2024-12) Budget", "", undefined])
+    assert.equal(M.unreadIn(title), 0, String(title))
+  // A tabbed window counts every tab; a button all its windows.
+  const tabbed = win("t", { title: "Docs", members: [{ title: "(2) Mail" }, { title: "Docs" }, { title: "(1) Chat" }] })
+  assert.equal(M.unreadOf(tabbed), 3)
+  assert.equal(M.unreadFor({ windows: [tabbed, win("t", { title: "(4) More" })] }), 7)
+  assert.equal(M.unreadFor({ windows: [] }), 0)
+  assert.deepEqual([0, 5, 99, 100].map(M.badgeText), ["", "5", "99", "99+"])
+})
+
+test("with badges, an app with something unread shows from every workspace, and a click goes to it", () => {
+  const windows = [win("teams", { workspaceId: 3, title: "(3) Chat | Microsoft Teams" }), win("quiet", { workspaceId: 3, title: "Notes" }), win("here")]
+  assert.deepEqual(M.buildItems([], windows, 1).map(i => i.key), ["here"])
+  const items = M.buildItems(["teams"], windows, 1, true)
+  assert.deepEqual(items.map(i => [i.key, i.windows.length]), [["teams", 1], ["here", 1]])
+  assert.deepEqual(M.clickAction(items[0], 1), { action: "focus", index: 0 })
+  // Read: it is on its own workspace's taskbar only again.
+  windows[0].title = "Chat | Microsoft Teams"
+  assert.deepEqual(M.buildItems([], windows, 1, true).map(i => i.key), ["here"])
+})
+
 test("indicators", () => {
   assert.equal(M.indicator({ windows: [] }), "none")
   assert.equal(M.indicator({ windows: [win("a")] }), "running")

@@ -48,6 +48,12 @@ SettingsPage {
         path: "taskbar.showLabels"
         title: qsTr("Show window titles on taskbar buttons")
     }
+    SettingSwitch {
+        path: "taskbar.badges"
+        title: qsTr("Show badges on taskbar apps")
+        description: qsTr("The number of unread messages an app puts at the start of its window's title, like (3) in Teams, Slack or Gmail. An app with unread messages on another workspace shows on the taskbar too: click it to go there.")
+        keywords: "badge unread count notifications messages teams slack"
+    }
 
     SectionHeader { text: qsTr("Start") }
     SettingSwitch {
