@@ -413,12 +413,11 @@ Item {
         if (root.bar)
           root.bar.hideTooltip(button)
       }
+      // The wheel does nothing here, as over Windows' Task View: scrolling a
+      // window near the bottom of the screen could carry the pointer onto
+      // the button and flick through workspaces.
       onWheel: function(wheel) {
-        // A wheel notch steps through the workspaces, as on Omarchy's row.
-        var step = wheel.angleDelta.y < 0 || wheel.angleDelta.x < 0 ? 1 : -1
-        var next = Math.max(1, Math.min(root.workspaceCount, root.activeNumber + step))
-        if (next !== root.activeNumber)
-          root.focusWorkspace(next)
+        wheel.accepted = true
       }
       onContainsMouseChanged: {
         if (containsMouse)

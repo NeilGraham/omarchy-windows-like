@@ -34,7 +34,7 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
   workspace to go there, or a window in one to go straight to that window;
   drag a window onto another workspace (or onto **+**) to move it there;
   **+** for a new workspace, and click a name (or right-click a workspace) to
-  rename it, as on Windows. The wheel steps through them. Names are kept in
+  rename it, as on Windows. Names are kept in
   settings.json (`desktops.names`) and apply to that workspace on every
   monitor.
 - **Notification area**, first on the right, as on Windows: **^** opens a
