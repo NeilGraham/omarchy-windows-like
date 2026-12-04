@@ -643,6 +643,8 @@ BarWidget {
 
   readonly property bool writesIcons: root.part === "start" || root.part === "apps"
   readonly property string themeAccent: root.hexOf(Commons.Color.accent)
+  readonly property string themeText: root.hexOf(Commons.Color.foreground)
+  readonly property string iconColors: root.themeAccent.slice(1) + root.themeText.slice(1)
   property string settingsIcon: ""
   readonly property string settingsIconPath: Quickshell.env("HOME") + "/.local/state/omarchy-windows-like/settings-icon.svg"
 
@@ -652,7 +654,7 @@ BarWidget {
     printErrors: false
     atomicWrites: true
     // A query that changes with the color, so the image is read again.
-    onSaved: root.settingsIcon = "file://" + root.settingsIconPath + "?" + root.themeAccent.slice(1)
+    onSaved: root.settingsIcon = "file://" + root.settingsIconPath + "?" + root.iconColors
   }
 
   FileView {
@@ -665,11 +667,11 @@ BarWidget {
   function writeSettingsIcon() {
     if (!root.writesIcons)
       return
-    var svg = Glyphs.settingsSvg(root.themeAccent)
+    var svg = Glyphs.settingsSvg(root.themeAccent, root.themeText)
     settingsIconFile.setText(svg)
     launcherIconFile.setText(svg)
   }
-  onThemeAccentChanged: root.writeSettingsIcon()
+  onIconColorsChanged: root.writeSettingsIcon()
 
   // ---------- Right-click on the taskbar ----------
   //

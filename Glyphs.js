@@ -1,9 +1,10 @@
 // Icons drawn for omarchy-windows-like in the colors of the Omarchy theme.
 //
-// Settings: a flat gear with a round hole, in the theme's accent color, as
-// simple as Windows 11's own Settings glyph. One path, used as an SVG file
-// (the app's icon, written by Taskbar.qml whenever the theme changes) and by
-// QML's PathSvg alike, in a 64x64 box.
+// Settings: a gear in the manner of Omarchy's own app icons (flat, in two or
+// three tones, with one simple detail): the theme's accent, lit from above
+// (its upper half lighter), a darker hub, and a ring in the theme's text
+// color round a see-through middle. Written as the app's icon by
+// Taskbar.qml whenever the theme changes, in a 64x64 box.
 
 // Eight teeth: each a trapezoid from the gear's rim (r) out to its tips (R),
 // joined along the rim; the hole cut out by the even-odd rule.
@@ -30,16 +31,48 @@ function gearPath() {
   return d
 }
 
-function settingsSvg(color) {
+// "#rrggbb" `hex` moved `t` of the way to `other`.
+function mix(hex, other, t) {
+  var part = function(h, i) {
+    return parseInt(h.slice(i, i + 2), 16)
+  }
+  var out = "#"
+  for (var i = 1; i < 7; i += 2) {
+    var v = Math.round(part(hex, i) + (part(other, i) - part(hex, i)) * t)
+    out += (v < 16 ? "0" : "") + v.toString(16)
+  }
+  return out
+}
+
+// A ring from radius `inner` to `outer` round the middle, as one path.
+function ring(outer, inner) {
+  var c = 32
+  var circle = function(r) {
+    return "M " + (c + r) + " " + c + " A " + r + " " + r + " 0 1 0 " + (c - r) + " " + c
+      + " A " + r + " " + r + " 0 1 0 " + (c + r) + " " + c + " Z"
+  }
+  return circle(outer) + " " + circle(inner)
+}
+
+// `accent` and `text`: the theme's, as "#rrggbb".
+function settingsSvg(accent, text) {
+  var gear = gearPath()
+  var light = mix(accent, "#ffffff", 0.3)
+  var dark = mix(accent, "#000000", 0.35)
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">\n'
-    + '  <!-- Settings (omarchy-windows-like), in the Omarchy theme\'s accent color. -->\n'
-    + '  <path fill="' + color + '" fill-rule="evenodd" d="' + gearPath() + '"/>\n'
+    + '  <!-- Settings (omarchy-windows-like), in the Omarchy theme\'s colors. -->\n'
+    + '  <defs><clipPath id="upper"><rect x="0" y="0" width="64" height="32"/></clipPath></defs>\n'
+    + '  <path fill="' + accent + '" fill-rule="evenodd" d="' + gear + '"/>\n'
+    + '  <path fill="' + light + '" fill-rule="evenodd" clip-path="url(#upper)" d="' + gear + '"/>\n'
+    + '  <path fill="' + dark + '" fill-rule="evenodd" d="' + ring(14.5, 5) + '"/>\n'
+    + '  <path fill="' + (text || "#f5f5f7") + '" fill-rule="evenodd" d="' + ring(11.5, 8.5) + '"/>\n'
     + '</svg>\n'
 }
 
 if (typeof module !== "undefined") {
   module.exports = {
     gearPath: gearPath,
+    mix: mix,
     settingsSvg: settingsSvg
   }
 }
