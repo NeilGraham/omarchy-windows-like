@@ -34,8 +34,9 @@ public:
     QString danger() const { return color("red"); }
     int radius() const { return m_radius; }
 
-    // A color from colors.toml, else the dark fallback the app has always had.
-    QString color(const QString &key) const;
+    // A color from colors.toml, else the dark fallback the app has always had
+    // (nothing for a color that has none: blue, green, …).
+    Q_INVOKABLE QString color(const QString &key) const;
 
     static QString readAccent(const QString &path);
     static QHash<QString, QString> readColors(const QString &path);

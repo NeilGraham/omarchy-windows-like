@@ -82,7 +82,16 @@ refresh rate, variable refresh rate, HDR and color, with *Keep these display
 settings?* for anything that could leave a screen blank.
 **This PC** shows your folders, drives and network locations with the space
 free on each, like Windows' This PC, and opens them in Files (which gets a
-*This PC* item in its right-click menu). Both come in one package (see
+*This PC* item in its right-click menu).
+**Task Manager** (**Ctrl + Shift + Esc**, or right-click the taskbar) is
+Windows 11's: **Processes** as Windows groups them (Apps, each with what it
+started inside it; Background processes; System processes) with CPU, memory
+and disk for each and for the whole computer above the columns, *End task*
+and *Run new task*; **Performance** with a graph of the last minute for the
+processor (as one, or each logical processor), memory, every disk, network
+connection and graphics card (utilization, dedicated memory, temperature);
+**Details**, every process on its own line; and **Services** (systemd's, with
+Start, Stop and Restart). All three come in one package (see
 [app/README.md](app/README.md)). Settings live in
 `~/.config/omarchy-windows-like/settings.json`; `omarchy-windows-like apply`
 applies them, and turning the taskbar off brings back Omarchy's bar exactly as
@@ -176,6 +185,11 @@ folder while the shell waits, the program (`nvim README.md`, `ssh server`,
 `claude`) while one runs, or the title the program sets itself.
 
 **Super + Z** opens the layout picker for the focused window, like Win + Z.
+
+**Ctrl + Shift + Esc** opens Task Manager, and brings it forward when it is
+already open (`general.taskManager`, *Ctrl + Shift + Esc opens Task Manager*
+in Settings). Until the app is installed the key opens Omarchy's Activity
+(btop) instead.
 
 **Floating by default:** setup (and `apply`) makes floating the default
 layout for every workspace, as windows behave on Windows. Super + L still

@@ -3,7 +3,7 @@ Files (Folio) with this package's plugin, inside a disposable nested Hyprland
 (tests/nested.py) and takes screenshots with grim. This is how the pages are
 checked by eye; bin/test checks what they do.
 
-Usage: python -I app/tests/onscreen.py [pages|files|all] [output-folder]
+Usage: python -I app/tests/onscreen.py [pages|files|taskmanager|all] [output-folder]
 
   pages   the Compatibility page (top and further down), Installed programs,
           the list of what a program left behind, Separate Windows, a
@@ -14,6 +14,9 @@ Usage: python -I app/tests/onscreen.py [pages|files|all] [output-folder]
           section, and a .bat opened from Files with Enter, which goes through
           the real runner (the Wine layer; needs wine) into a throwaway
           Windows
+  taskmanager  Task Manager on what is really running: Processes (and a group
+          opened, and a search), Performance (the processor both ways, memory,
+          a disk, the network, a graphics card), Details and Services
 
 Screenshots go to the output folder (~/.cache/owl-verify/onscreen unless
 given). Needs app/bin/build to have run, and Hyprland, grim and wtype. Nothing
@@ -58,6 +61,7 @@ EXTRA = f'''
 hl.monitor({{ output = "{OUTPUT}", mode = "1280x800@60", position = "1280x0", scale = 1 }})
 hl.window_rule({{ name = "settings-size", match = {{ class = "windows-like-settings", title = "Settings" }}, float = true, size = {{ 1040, 720 }}, center = true }})
 hl.window_rule({{ name = "setup-size", match = {{ class = "windows-like-settings", title = "Setting up Windows" }}, float = true, size = {{ 460, 260 }}, center = true }})
+hl.window_rule({{ name = "task-manager-size", match = {{ class = "windows-like-task-manager" }}, float = true, size = {{ 1120, 740 }}, center = true }})
 hl.window_rule({{ name = "files-size", match = {{ class = "folio" }}, float = true, size = {{ 1100, 720 }}, center = true }})
 '''
 
@@ -203,6 +207,43 @@ def pages(screen):
                                   'detail': 'UMU-Proton-11.0-2e', 'pid': os.getpid(), 'log': str(work / 'run.log')}))
   time.sleep(1.2)
   screen.capture('setup-failed')
+  screen.stop(proc)
+
+
+def task_manager(screen):
+  """Task Manager, page by page, on the processes and devices there really are."""
+  home = scratch_home('task-manager-home')
+  env = dict(screen.n.env, HOME=str(home), QT_QPA_PLATFORM='wayland')
+  for name in ('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'DISPLAY'):
+    env.pop(name, None)
+  # Something with a window and something under it, for Apps.
+  screen.n.open_window(title='A terminal', app_id='foot', command=('sh', '-c', 'sleep 300 & sleep 300'))
+  proc = screen.start([str(settings_app), '--task-manager'], env, settle=5)
+  screen.capture('task-manager-processes')
+  # Onto the first app, and open it.
+  screen.key('Down')
+  screen.key('Right', wait=1)
+  screen.capture('task-manager-group-open')
+  screen.key('ctrl', 'f')
+  screen.type('sleep', wait=1.5)
+  screen.capture('task-manager-search')
+  screen.key('Escape')
+  screen.key('ctrl', '2', wait=4)
+  screen.capture('task-manager-cpu')
+  # Down the devices: memory, then each disk, connection and graphics card.
+  screen.key('Tab')
+  for shot in range(1, int(os.environ.get('OWL_DEVICES', '10'))):
+    screen.key('Down', wait=1.5)
+    screen.capture(f'task-manager-device-{shot}')
+  screen.key('ctrl', '3', wait=1.5)
+  screen.capture('task-manager-details')
+  screen.key('ctrl', '4', wait=2.5)
+  screen.capture('task-manager-services')
+  screen.key('ctrl', 'n', wait=1)
+  screen.capture('task-manager-run')
+  screen.key('Escape')
+  screen.key('question', wait=1)
+  screen.capture('task-manager-shortcuts')
   screen.stop(proc)
 
 
@@ -363,6 +404,8 @@ try:
     screen = Screen(n)
     if what in ('pages', 'all'):
       pages(screen)
+    if what in ('taskmanager', 'all'):
+      task_manager(screen)
     if what in ('files', 'all'):
       files(screen)
     screen.log.close()

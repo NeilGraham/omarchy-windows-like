@@ -136,6 +136,20 @@ if setting("general.superZ", true) then
   o.bind("SUPER + Z", "Snap layouts", hl.dsp.event("windows-like-toggle"))
 end
 
+-- Ctrl + Shift + Esc: Task Manager, as on Windows. It comes with Settings
+-- and This PC (omarchy-windows-like install-app); until that package has it,
+-- the key opens Omarchy's Activity instead. Pressed again, it brings the Task
+-- Manager already open to the front.
+if setting("general.taskManager", true) then
+  o.bind(
+    "CTRL + SHIFT + ESCAPE",
+    "Task Manager",
+    hl.dsp.exec_cmd(
+      "test -e /usr/share/applications/windows-like-task-manager.desktop && exec uwsm-app -- windows-like-settings --task-manager || exec omarchy-launch-tui btop"
+    )
+  )
+end
+
 -- ---------- Start menu ----------
 
 if setting("taskbar.enabled", true) then

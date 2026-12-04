@@ -24,6 +24,13 @@ SettingsPage {
         description: qsTr("Windows side by side (or one above another) share the edge between them: drag it and both resize. The cursor shows a split arrow there.")
     }
 
+    SettingSwitch {
+        path: "general.taskManager"
+        title: qsTr("Ctrl + Shift + Esc opens Task Manager")
+        description: qsTr("As on Windows: what is running, and how busy the processor, memory, disks, network and graphics cards are.")
+        keywords: "task manager processes performance activity monitor shortcut key"
+    }
+
     SectionHeader { text: qsTr("Tabs") }
     SettingSwitch {
         path: "tabs.enabled"

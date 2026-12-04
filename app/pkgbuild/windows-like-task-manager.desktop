@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Task Manager
+Comment=What is running, and how busy the processor, memory, disks, network and graphics cards are
+Exec=windows-like-settings --task-manager
+Icon=windows-like-task-manager
+Terminal=false
+Categories=System;Monitor;Utility;
+Keywords=task;manager;processes;performance;cpu;memory;ram;gpu;vram;disk;network;kill;end;activity;monitor;services;
+StartupWMClass=windows-like-task-manager
