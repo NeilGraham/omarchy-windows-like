@@ -40,6 +40,10 @@ BarWidget {
   readonly property bool classic: cfg.get("taskbar.style", "windows11") === "classic"
   readonly property int slot: Math.round(barSize * 0.9)
   readonly property int iconSize: Math.round(barSize * 0.56)
+  // An app button's second tile, for more than one window: how far it shows
+  // past the first, and how much shorter it is at each end.
+  readonly property int stackOffset: Math.max(3, Math.round(slot * 0.09))
+  readonly property int stackInset: Math.max(2, Math.round(slot * 0.08))
 
   Settings {
     id: cfg
@@ -925,9 +929,41 @@ BarWidget {
           }
         }
         radius: Math.max(Style.cornerRadius, 4)
-        color: buttonMouse.pressed ? Style.pressedFill
+        color: "transparent"
+        readonly property color fill: buttonMouse.pressed ? Style.pressedFill
              : buttonMouse.containsMouse ? Style.hoverFill
              : indicator === "active" ? Commons.Util.alpha(Commons.Color.foreground, 0.08) : "transparent"
+        // More than one window (a tabbed one counts once): as on Windows 11,
+        // the highlight is a tile with a second one behind it to the right,
+        // in the room one tile takes.
+        readonly property bool stacked: modelData.windows.length > 1
+
+        // Drawn opaque in a layer, then faded as the highlight is, so the
+        // tile behind doesn't show through the one in front.
+        Item {
+          anchors.fill: parent
+          visible: button.fill.a > 0
+          opacity: button.fill.a
+          layer.enabled: visible
+
+          Rectangle {
+            visible: button.stacked
+            x: root.stackOffset
+            y: root.stackInset
+            width: parent.width - root.stackOffset
+            height: parent.height - 2 * root.stackInset
+            radius: button.radius
+            color: Qt.rgba(button.fill.r, button.fill.g, button.fill.b, 1)
+            opacity: 0.5
+          }
+
+          Rectangle {
+            width: parent.width - (button.stacked ? root.stackOffset : 0)
+            height: parent.height
+            radius: button.radius
+            color: Qt.rgba(button.fill.r, button.fill.g, button.fill.b, 1)
+          }
+        }
 
         Image {
           id: icon

@@ -240,8 +240,9 @@ edit_shell_json() {
 
 # The bar thickness lives in Omarchy's machine-wide shell.toml, and so do its
 # icon sizes: with taskbar.largeIcons, the icons on the left and right of the
-# taskbar are drawn larger (16px, as Windows draws its tray icons) than
-# Omarchy's slim bar draws them. A size the user set there themselves (a line
+# taskbar are drawn a little larger than Omarchy's slim bar draws them, and
+# the left's (indicators, world clock, updates: Omarchy's status slot) get the
+# same room as the right's, so both sides are spaced alike. A size the user set there themselves (a line
 # without our mark) is left alone. No height: all of ours come out.
 set_bar_height() {
   local large=false
@@ -269,7 +270,7 @@ entries = []
 if height:
     entries.append(f"size-horizontal = {int(height)} {marks[0]}")
     if large:
-        for key, value in (("icon-slot", 32), ("icon-canvas", 19), ("icon-font", 16), ("icon-size", 16)):
+        for key, value in (("icon-slot", 30), ("status-slot", 30), ("icon-canvas", 17), ("icon-font", 14), ("icon-size", 14)):
             if not own(key):
                 entries.append(f"{key} = {value} {marks[1]}")
 if entries:

@@ -190,6 +190,34 @@ local function theme_colors()
   return colors
 end
 
+-- How much of the title bar's right end the tabs leave to Omarchy's title
+-- bar buttons: each `size` px wide, `bar_button_padding` apart,
+-- `bar_padding` in from the edge, and 8 px of bar to drag the window by.
+-- The titlebars plugin can't be asked how many buttons it has, so they are
+-- counted where Omarchy lists them (its workspace-modes.lua), and the sizes
+-- read from there too; 4.6 added a fourth (tile). Four if it can't be read.
+local function titlebar_buttons_width()
+  local count, size, gap, pad = 4, 20, 8, 10
+  local file = io.open((os.getenv("OMARCHY_PATH") or "/usr/share/omarchy") .. "/default/hypr/workspace-modes.lua", "r")
+  if file then
+    local text = file:read("*a") or ""
+    file:close()
+    local list = text:match("for _, button in ipairs%(%{(.-)%}%) do")
+    if list then
+      local _, shapes = list:gsub("shape%s*=", "")
+      local _, icons = list:gsub("icon%s*=", "")
+      local n = math.max(shapes, icons)
+      if n > 0 then
+        count = n
+      end
+    end
+    size = tonumber(text:match("add_button%(%{.-size%s*=%s*(%d+)")) or size
+    gap = tonumber(text:match("bar_button_padding%s*=%s*(%d+)")) or gap
+    pad = tonumber(text:match("[^_]bar_padding%s*=%s*(%d+)")) or pad
+  end
+  return count * size + (count - 1) * gap + pad + 8
+end
+
 if hl.plugin.windows_like then
   local c = theme_colors()
   local function rgb(name, fallback)
@@ -206,8 +234,8 @@ if hl.plugin.windows_like then
         tab_height = 28,
         tab_font = "monospace",
         tab_font_size = 12,
-        -- Omarchy's title bar buttons (−, □, ×): 20 px each, 8 px apart, 10 px in.
-        tab_buttons_width = 94,
+        -- Room for Omarchy's title bar buttons (titlebar_buttons_width).
+        tab_buttons_width = titlebar_buttons_width(),
         ["col.titlebar"] = "rgb(" .. (titlebar or "2c2c2e") .. ")",
         ["col.bar"] = "rgb(" .. (titlebar or "2c2c2e") .. ")",
         ["col.active"] = rgb("background", "1c1c1e"),

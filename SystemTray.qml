@@ -35,9 +35,10 @@ Item {
   // Apps' tray icons are drawn edge to edge, so they look larger than the
   // bar's glyphs at the same size: a little smaller here.
   readonly property int iconSize: Math.max(12, Math.round(Style.bar.iconSize * 0.85))
-  // In the flyout, a little larger than on the bar, as on Windows.
-  readonly property int flyoutCell: cell + 2
+  // In the flyout, a little larger than on the bar, as on Windows, in cells
+  // just big enough to point at.
   readonly property int flyoutIconSize: iconSize + 2
+  readonly property int flyoutCell: flyoutIconSize + 14
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
@@ -381,7 +382,7 @@ Item {
       open: root.flyoutOpen
       // Just the icons, edge to edge (or the note, while empty), with a
       // narrow margin, as Windows' flyout holds its icons.
-      padding: Style.space(6)
+      padding: Style.space(4)
       contentWidth: flyout.fittedContentWidth(root.shownHidden.length > 0 ? flyoutGrid.implicitWidth : emptyNote.implicitWidth + Style.space(16))
       contentHeight: flyout.fittedContentHeight(flyoutColumn.implicitHeight)
 
