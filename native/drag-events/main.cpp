@@ -552,6 +552,19 @@ IPC::Socket1::SResponse framesJson(const IPC::Socket1::SRequest &) {
 }
 SP<IPC::Socket1::SCommand> g_framesCommand;
 
+// The modifiers held now, on any keyboard. The shell's bar never has the
+// keyboard, so Qt can't tell it Shift is down: the taskbar asks here for
+// Shift + right-click on an app's button.
+IPC::Socket1::SResponse modsJson(const IPC::Socket1::SRequest &) {
+  if (!g_pInputManager)
+    return "{}";
+  const auto mods = g_pInputManager->getModsFromAllKBs();
+  const auto held = [&](Input::ModifierMask m) { return static_cast<bool>(mods & m) ? "true" : "false"; };
+  return std::format("{{\"shift\":{},\"ctrl\":{},\"alt\":{},\"super\":{}}}", held(Input::HL_MODIFIER_SHIFT), held(Input::HL_MODIFIER_CTRL),
+                     held(Input::HL_MODIFIER_ALT), held(Input::HL_MODIFIER_META));
+}
+SP<IPC::Socket1::SCommand> g_modsCommand;
+
 } // namespace
 
 void reportDragSoon() { checkSoon(); }
@@ -581,6 +594,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
   Tabs::init(handle);
   g_framesCommand = HyprlandAPI::registerHyprCtlCommand(
       handle, IPC::Socket1::SCommand{.name = "windowslike-frames", .match = IPC::Socket1::COMMAND_MATCH_EXACT, .handler = framesJson});
+  g_modsCommand = HyprlandAPI::registerHyprCtlCommand(
+      handle, IPC::Socket1::SCommand{.name = "windowslike-mods", .match = IPC::Socket1::COMMAND_MATCH_EXACT, .handler = modsJson});
   // The Lua side styles the tab bar through plugin:windows_like:*, which only
   // exist from here on: read the config again so it finds them.
   HyprlandAPI::reloadConfig();
@@ -592,6 +607,9 @@ APICALL EXPORT void PLUGIN_EXIT() {
   if (g_framesCommand)
     HyprlandAPI::unregisterHyprCtlCommand(PHANDLE, g_framesCommand);
   g_framesCommand.reset();
+  if (g_modsCommand)
+    HyprlandAPI::unregisterHyprCtlCommand(PHANDLE, g_modsCommand);
+  g_modsCommand.reset();
   Tabs::exit();
   if (g_cursorSet)
     Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_WINDOW_EDGE);

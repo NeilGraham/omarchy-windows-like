@@ -1093,7 +1093,7 @@ BarWidget {
             }
             root.closePreview()
             if (mouse.button === Qt.RightButton)
-              root.openContext(button, button.modelData, (mouse.modifiers & Qt.ShiftModifier) !== 0)
+              root.openContextAskingShift(button, button.modelData, (mouse.modifiers & Qt.ShiftModifier) !== 0)
             else if (mouse.button === Qt.MiddleButton)
               root.launch(button.modelData.key)
             else
@@ -1489,7 +1489,7 @@ BarWidget {
                 var item = cell.modelData
                 root.overflowOpen = false
                 if (mouse.button === Qt.RightButton)
-                  root.openContext(moreButton, item, (mouse.modifiers & Qt.ShiftModifier) !== 0)
+                  root.openContextAskingShift(moreButton, item, (mouse.modifiers & Qt.ShiftModifier) !== 0)
                 else if (mouse.button === Qt.MiddleButton)
                   root.launch(item.key)
                 else
@@ -1518,6 +1518,41 @@ BarWidget {
     root.contextItem = item
     root.contextWindows = !!windowRows
     root.contextOpen = true
+  }
+
+  // Whether Shift is held, Qt can't tell: the bar never has the keyboard, and
+  // a Wayland client learns the modifiers only with it. Hyprland knows, and
+  // the drag-events plugin says (hyprctl windowslike-mods); without it, only
+  // what Qt saw counts.
+  property var pendingContext: null
+
+  function openContextAskingShift(anchor, item, shiftSeen) {
+    if (shiftSeen) {
+      root.openContext(anchor, item, true)
+      return
+    }
+    root.pendingContext = { anchor: anchor, item: item }
+    if (!modsProc.running)
+      modsProc.running = true
+  }
+
+  Process {
+    id: modsProc
+    command: ["hyprctl", "-j", "windowslike-mods"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var shift = false
+        try {
+          shift = JSON.parse(String(text)).shift === true
+        } catch (e) {
+          shift = false
+        }
+        var pending = root.pendingContext
+        root.pendingContext = null
+        if (pending)
+          root.openContext(pending.anchor, pending.item, shift)
+      }
+    }
   }
 
   // ---------- Move to this screen ----------
@@ -1651,7 +1686,7 @@ BarWidget {
               rows.push({ id: "here", text: "Move to this screen", windows: everywhere })
             } else if (root.contextWindows && everywhere.length > 1) {
               for (var w = 0; w < everywhere.length; w++)
-                rows.push({ id: "here", text: "Move \u201c" + (everywhere[w].title || "window") + "\u201d to this screen", windows: [everywhere[w]] })
+                rows.push({ id: "here", text: "Move to this screen: " + (everywhere[w].title || "window"), windows: [everywhere[w]] })
               rows.push({ id: "here", text: "Move all to this screen", windows: everywhere })
             } else {
               var stranded = item.windows.filter(function(x) {
