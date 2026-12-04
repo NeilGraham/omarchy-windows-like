@@ -8,3 +8,9 @@ cd "$ROOT/build/tests"
 qmake6 "$ROOT/tests/windows-like-settings_tests.pro"
 make -j"$(nproc)"
 QT_QPA_PLATFORM=offscreen ./windows-like-settings_tests
+
+# The Files extension, loaded as Files loads it, on real files that carry the mark.
+python3 -I "$ROOT/tests/test_nautilus_extension.py"
+
+# The Folio plugin, each command run as Folio runs it.
+python3 -I "$ROOT/tests/test_folio_plugin.py"

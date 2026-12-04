@@ -13,8 +13,10 @@
 #include <QtQml>
 
 #include "backend.h"
+#include "compat.h"
 #include "drives.h"
 #include "monitors.h"
+#include "setup.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -214,7 +216,13 @@ private slots:
                                    "start.showRecentlyInstalled", "snapping.edges", "snapping.corners", "snapping.fillSpace", "snapping.topMaximizes",
                                    "snapping.picker", "snapping.assist", "snapping.stretch", "snapping.restoreSize", "snapping.gaps",
                                    "resizing.sides", "resizing.joint", "tabs.enabled", "tabs.terminalShortcuts", "tabs.terminalNames",
-                                   "general.floatingDefault", "general.superZ", "animations.enabled"})
+                                   "general.floatingDefault", "general.superZ", "animations.enabled",
+                                   // Compatibility: the settings its page changes, and the ones a reset keeps.
+                                   "compatibility.layer", "compatibility.version", "compatibility.customPath",
+                                   "compatibility.prefix", "compatibility.folders.programs", "compatibility.folders.data",
+                                   "compatibility.folders.saves", "compatibility.folders.temp", "compatibility.handleFiles",
+                                   "compatibility.confirm", "compatibility.snapshots", "compatibility.scale",
+                                   "compatibility.log", "compatibility.env"})
             QVERIFY2(!Backend::valueAt(defaults, path).isUndefined(), qPrintable(path));
     }
 
@@ -523,11 +531,15 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
         Backend backend(dir.path() + "/settings.json", dir.path() + "/defaults.json", fakeApply(dir));
         Monitors monitors(script(dir, "hyprctl", "echo '[{\"name\": \"DP-1\", \"width\": 1920, \"height\": 1080}]'\n"),
                           dir.filePath("monitors.lua"));
+        // No omarchy-windows-like to ask: Compatibility says so and the rest works.
+        Compat compat{Compat::Tools{}};
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("monitors", &monitors);
+        engine.rootContext()->setContextProperty("compat", &compat);
+        engine.rootContext()->setContextProperty("startPage", QString());
         engine.load(QUrl("qrc:/Main.qml"));
         QCOMPARE(engine.rootObjects().size(), 1);
         QObject *window = engine.rootObjects().first();
@@ -560,6 +572,756 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
         QCOMPARE(eval("search('refresh rate')[0].item.title").toString(), QString("Choose a refresh rate"));
         // One display: nothing to duplicate or extend to.
         QCOMPARE(eval("search('duplicate').length").toInt(), 0);
+    }
+
+// ---------- Compatibility ----------
+
+    void keepingWhereWindowsProgramsLiveOnReset()
+    {
+        QTemporaryDir dir;
+        write(dir.path() + "/defaults.json", R"({"compatibility": {"layer": "proton", "version": "latest", "customPath": "",
+            "prefix": "", "folders": {"programs": "~/Programs", "saves": "~/Games/Saves"}, "handleFiles": true, "log": false}})");
+        write(dir.path() + "/settings.json", R"({"compatibility": {"layer": "wine", "version": "GE-Proton11-16",
+            "customPath": "/opt/proton", "prefix": "/data/windows", "folders": {"programs": "/data/Programs"},
+            "handleFiles": false, "log": true}})");
+        Backend backend(dir.path() + "/settings.json", dir.path() + "/defaults.json", fakeApply(dir));
+        backend.resetToDefaults();
+        // The switches go back.
+        QCOMPARE(backend.value("compatibility.handleFiles"), QVariant(true));
+        QCOMPARE(backend.value("compatibility.log"), QVariant(false));
+        // What's installed stays where it is, under the layer that runs it.
+        QCOMPARE(backend.value("compatibility.layer"), QVariant("wine"));
+        QCOMPARE(backend.value("compatibility.version"), QVariant("GE-Proton11-16"));
+        QCOMPARE(backend.value("compatibility.customPath"), QVariant("/opt/proton"));
+        QCOMPARE(backend.value("compatibility.prefix"), QVariant("/data/windows"));
+        QCOMPARE(backend.value("compatibility.folders.programs"), QVariant("/data/Programs"));
+        QCOMPARE(backend.value("compatibility.folders.saves"), QVariant("~/Games/Saves"));
+        const QJsonObject saved = read(dir.path() + "/settings.json").value("compatibility").toObject();
+        QCOMPARE(saved.keys(), QStringList({"customPath", "folders", "layer", "prefix", "version"}));
+    }
+
+    void compatReadsWhatTheCommandSays()
+    {
+        QTemporaryDir dir;
+        Compat compat(fakeCompat(dir));
+        QVERIFY(compat.available());
+        QVERIFY(!compat.loaded());
+        QSignalSpy changed(&compat, &Compat::changed);
+        compat.refresh();
+        QTRY_VERIFY(compat.loaded());
+        QTRY_COMPARE(compat.snapshots().size(), 2);
+        QTRY_COMPARE(compat.programs().size(), 3);
+        QTRY_COMPARE(compat.versions().size(), 3);
+        QTRY_COMPARE(compat.layers().size(), 3);
+        QVERIFY(compat.problem().isEmpty());
+
+        // status: {ready, layer, version, resolved, missing, prefix, folders, running, handlesFiles}
+        const QVariantMap status = compat.status();
+        QCOMPARE(status.value("ready").toBool(), true);
+        QCOMPARE(status.value("layer").toString(), QString("proton"));
+        QCOMPARE(status.value("resolved").toMap().value("name").toString(), QString("UMU-Proton-11.0-2e"));
+        QVERIFY(status.value("missing").toList().isEmpty());
+        QCOMPARE(status.value("prefix").toMap().value("path").toString(), dir.filePath("windows"));
+        QCOMPARE(status.value("prefix").toMap().value("sizeText").toString(), QString("257 MB"));
+        QCOMPARE(status.value("folders").toMap().value("programs").toMap().value("sizeText").toString(), QString("1.5 KB"));
+        QCOMPARE(status.value("running").toList().size(), 1);
+        QCOMPARE(status.value("handlesFiles").toBool(), true);
+        // layers: [{id, label, kind, available, reason}]
+        QCOMPARE(compat.layers()[2].toMap().value("id").toString(), QString("wine"));
+        QCOMPARE(compat.layers()[2].toMap().value("available").toBool(), false);
+        QCOMPARE(compat.layers()[2].toMap().value("reason").toString(), QString("wine isn't installed"));
+        // versions: [{name, layer, kind, path, size, source, installed, current}]
+        QCOMPARE(compat.versions()[0].toMap().value("sizeText").toString(), QString("1.4 GB"));
+        QCOMPARE(compat.versions()[1].toMap().value("installed").toBool(), false);
+        // programs: [{id, name, publisher, version, installDir, size, installed, entries, canUninstall, files}]
+        QCOMPARE(compat.programs()[0].toMap().value("name").toString(), QString("7-Zip"));
+        QCOMPARE(compat.programs()[0].toMap().value("sizeText").toString(), QString("5 MB"));
+        QCOMPARE(compat.programs()[0].toMap().value("entries").toStringList(), QStringList{"windows-like-app-7-zip"});
+        QCOMPARE(compat.programName("7zip"), QString("7-Zip"));
+        QCOMPARE(compat.programName("unheard-of"), QString());
+        QCOMPARE(compat.snapshots()[0].toMap().value("id").toString(), QString("20261204-070000"));
+
+        // files: {groups: [{key, label, path, count, size, files: [{path, size}]}], registry: [key…]}
+        QSignalSpy filesChanged(&compat, &Compat::filesChanged);
+        compat.loadFiles("7zip");
+        QCOMPARE(compat.filesProgram(), QString("7zip"));
+        QVERIFY(compat.filesLoading());
+        QTRY_VERIFY(!compat.filesLoading());
+        const QVariantList groups = compat.files().value("groups").toList();
+        QCOMPARE(groups.size(), 2);
+        QCOMPARE(groups[0].toMap().value("count").toInt(), 2);
+        QCOMPARE(groups[0].toMap().value("files").toList()[0].toMap().value("sizeText").toString(), QString("1.5 KB"));
+        QCOMPARE(compat.files().value("registry").toStringList().size(), 1);
+        // Another program: the first one's files aren't shown as its own meanwhile.
+        compat.loadFiles("notepad");
+        QVERIFY(compat.files().isEmpty());
+        QTRY_VERIFY(!compat.filesLoading());
+        QVERIFY(compat.files().value("groups").toList().isEmpty());
+
+        // Checking for updates asks the releases, not what was last heard.
+        compat.checkForUpdates();
+        QTRY_VERIFY(lines(dir.filePath("compat.log")).contains("compat versions --json --refresh"));
+
+        // The same answers again change nothing on the page.
+        QTRY_VERIFY(lines(dir.filePath("compat.log")).contains("compat snapshots --json"));
+        changed.clear();
+        const int asked = lines(dir.filePath("compat.log")).count("compat status --json");
+        compat.poll();
+        QTRY_COMPARE(lines(dir.filePath("compat.log")).count("compat status --json"), asked + 1);
+        QTest::qWait(50);
+        QCOMPARE(changed.count(), 0);
+        QVERIFY(lines(dir.filePath("compat.log")).contains("compat layers --json"));
+        QVERIFY(lines(dir.filePath("compat.log")).contains("compat versions --json"));
+        QVERIFY(lines(dir.filePath("compat.log")).contains("compat programs --json"));
+        QVERIFY(lines(dir.filePath("compat.log")).contains("compat files 7zip --json"));
+    }
+
+    void compatToleratesOddAnswers()
+    {
+        // Fields missing, more than were agreed, and a list where an object belongs.
+        QTemporaryDir dir;
+        Compat::Tools tools;
+        tools.command = script(dir, "omarchy-windows-like",
+                               "case \"$*\" in\n"
+                               "  'compat status --json') echo '{\"ready\": false, \"extra\": {\"size\": \"big\"}}' ;;\n"
+                               "  'compat layers --json') echo '{\"not\": \"a list\"}' ;;\n"
+                               "  'compat programs --json') echo '[{\"id\": \"x\"}, 7]' ;;\n"
+                               "  *) echo 'null' ;;\n"
+                               "esac\n");
+        Compat compat(tools);
+        compat.refresh();
+        QTRY_VERIFY(compat.loaded());
+        QTRY_COMPARE(compat.programs().size(), 2);
+        QVERIFY(compat.problem().isEmpty());
+        QCOMPARE(compat.status().value("ready").toBool(), false);
+        QVERIFY(compat.status().value("missing").toList().isEmpty());
+        // A size that isn't a number gets no text made up for it.
+        QVERIFY(!compat.status().value("extra").toMap().contains("sizeText"));
+        QVERIFY(compat.layers().isEmpty());
+        QVERIFY(compat.snapshots().isEmpty());
+        QVERIFY(!compat.programs()[0].toMap().contains("sizeText"));
+    }
+
+    void compatSaysWhenItCantAsk()
+    {
+        QTemporaryDir dir;
+        // Not installed at all.
+        Compat missing{Compat::Tools{}};
+        QVERIFY(!missing.available());
+        QVERIFY(!missing.problem().isEmpty());
+        missing.refresh();
+        missing.kill();
+        QVERIFY(!missing.busy());
+        QCOMPARE(missing.error(), missing.problem());
+        missing.install();
+        missing.run("/tmp/setup.exe");
+        missing.tool("winecfg");
+
+        // An older omarchy-windows-like that has no compat command.
+        Compat::Tools tools;
+        tools.command = script(dir, "old", "echo 'Usage: omarchy-windows-like <command>' >&2\necho 'Unknown command: compat' >&2\nexit 2\n");
+        Compat old(tools);
+        old.poll();
+        QTRY_VERIFY(old.loaded());
+        QCOMPARE(old.problem(), QString("Usage: omarchy-windows-like <command>\nUnknown command: compat"));
+        QVERIFY(old.status().isEmpty());
+
+        // Something that isn't JSON, and a command that can't be run.
+        tools.command = script(dir, "noise", "echo 'Traceback (most recent call last)'\n");
+        Compat noise(tools);
+        noise.poll();
+        QTRY_VERIFY(noise.loaded());
+        QVERIFY(!noise.problem().isEmpty());
+        tools.command = dir.filePath("gone");
+        Compat gone(tools);
+        gone.poll();
+        QTRY_VERIFY(gone.loaded());
+        QCOMPARE(gone.problem(), QString("Couldn't run %1.").arg(dir.filePath("gone")));
+        gone.sync();
+        QTRY_COMPARE(gone.error(), QString("Couldn't run %1.").arg(dir.filePath("gone")));
+        QVERIFY(!gone.busy());
+    }
+
+    void compatDoesThingsOneAfterAnother()
+    {
+        QTemporaryDir dir;
+        const QString log = dir.filePath("compat.log");
+        Compat compat(fakeCompat(dir));
+        QSignalSpy finished(&compat, &Compat::finished);
+        compat.refresh();
+        QTRY_COMPARE(compat.programs().size(), 3);
+        auto done = [&](const QStringList &arguments) {
+            QFile::remove(log);
+            finished.clear();
+            return arguments;
+        };
+        // What was asked of the command since the log was cleared, without the questions.
+        auto asked = [&] {
+            QStringList out;
+            for (const auto &line : lines(log))
+                if (!line.endsWith("--json"))
+                    out << line;
+            return out;
+        };
+
+        // A download takes a while: busy, and saying what it's doing.
+        done({});
+        compat.downloadVersion("GE-Proton11-16");
+        QVERIFY(compat.busy());
+        QCOMPARE(compat.doing(), QString("Downloading GE-Proton11-16…"));
+        // Asked for meanwhile, it waits its turn.
+        compat.removeVersion("GE-Proton11-15");
+        QTRY_COMPARE(finished.count(), 2);
+        QVERIFY(!compat.busy());
+        QVERIFY(compat.doing().isEmpty());
+        QVERIFY(compat.error().isEmpty());
+        QCOMPARE(asked(), QStringList({"compat versions download GE-Proton11-16", "compat versions remove GE-Proton11-15"}));
+        QCOMPARE(finished[0][0].toStringList(), QStringList({"compat", "versions", "download", "GE-Proton11-16"}));
+        QCOMPARE(finished[0][1].toBool(), true);
+        // And the page is brought up to date afterwards.
+        QTRY_VERIFY(lines(log).contains("compat versions --json"));
+        QTRY_VERIFY(lines(log).contains("compat snapshots --json"));
+
+        const QList<QPair<std::function<void()>, QString>> actions{
+            {[&] { compat.kill(); }, "compat kill"},
+            {[&] { compat.sync(); }, "compat sync"},
+            {[&] { compat.uninstall("7zip", false); }, "compat uninstall 7zip"},
+            {[&] { compat.uninstall("7zip", true); }, "compat uninstall 7zip --leftovers"},
+            {[&] { compat.undo("notepad"); }, "compat undo notepad"},
+            {[&] { compat.snapshot(); }, "compat snapshot"},
+            {[&] { compat.snapshot("Before changing to Wine"); }, "compat snapshot Before changing to Wine"},
+            {[&] { compat.restore("20261204-070000"); }, "compat restore 20261204-070000"},
+            {[&] { compat.reset(); }, "compat reset --yes"},
+            {[&] { compat.moveFolder("programs", "/data/Programs"); }, "compat folders move programs /data/Programs"},
+            {[&] { compat.moveFolder("saves", "file:///data/My%20Saves"); }, "compat folders move saves /data/My Saves"},
+            {[&] { compat.associate(true); }, "compat associate on"},
+            {[&] { compat.associate(false); }, "compat associate off"}};
+        for (const auto &[action, expected] : actions) {
+            done({});
+            action();
+            QTRY_COMPARE(finished.count(), 1);
+            QCOMPARE(asked(), QStringList{expected});
+            QVERIFY2(finished[0][1].toBool(), qPrintable(expected));
+        }
+        // The label is one argument, however many words.
+        QCOMPARE(compat.doing(), QString());
+        done({});
+        compat.snapshot("two words");
+        QTRY_COMPARE(finished.count(), 1);
+        QCOMPARE(finished[0][0].toStringList(), QStringList({"compat", "snapshot", "two words"}));
+
+        // One that fails says why, and what was to follow it isn't done.
+        done({});
+        compat.removeVersion("in-use");
+        compat.reset();
+        QTRY_COMPARE(finished.count(), 1);
+        QCOMPARE(finished[0][1].toBool(), false);
+        // The end of what it wrote, which is where it says why.
+        QCOMPARE(compat.error(), QString("Checking…\nin-use is the version in use."));
+        QVERIFY(!compat.busy());
+        QCOMPARE(asked(), QStringList{"compat versions remove in-use"});
+        compat.clearError();
+        QVERIFY(compat.error().isEmpty());
+
+        // Programs and tools are started and left to themselves.
+        done({});
+        compat.run("file:///home/me/Downloads/7z%20setup.exe");
+        compat.run("/home/me/Downloads/app.msi");
+        compat.tool("winecfg");
+        compat.tool("regedit");
+        QTRY_COMPARE(asked().size(), 4);
+        QStringList started = asked();
+        started.sort();
+        QCOMPARE(started, QStringList({"run --tool regedit", "run --tool winecfg", "run /home/me/Downloads/7z setup.exe",
+                                       "run /home/me/Downloads/app.msi"}));
+        QVERIFY(!compat.busy());
+
+        // Install: a terminal running the command, with the layer asked for.
+        compat.install();
+        QTRY_COMPARE(lines(dir.filePath("terminal.log")).size(), 1);
+        QCOMPARE(lines(dir.filePath("terminal.log"))[0], "'" + dir.filePath("omarchy-windows-like") + "' 'compat' 'install'");
+        compat.install("wine-staging");
+        QTRY_COMPARE(lines(dir.filePath("terminal.log")).size(), 2);
+        QVERIFY(lines(dir.filePath("terminal.log"))[1].endsWith("'compat' 'install' '--layer' 'wine-staging'"));
+
+        // Folders open in Files; one that isn't there says so instead.
+        compat.open(dir.path());
+        QTRY_COMPARE(lines(dir.filePath("opened.log")), QStringList{dir.path()});
+        compat.open(dir.filePath("nowhere"));
+        QCOMPARE(compat.error(), QString("%1 isn't there yet.").arg(dir.filePath("nowhere")));
+        QDir().mkpath(dir.filePath("logs"));
+        compat.openLogs();
+        QTRY_COMPARE(lines(dir.filePath("opened.log")).size(), 2);
+        QCOMPARE(lines(dir.filePath("opened.log"))[1], dir.filePath("logs"));
+        QVERIFY(compat.error().isEmpty());
+    }
+
+    void compatNeedsATerminalToInstall()
+    {
+        QTemporaryDir dir;
+        Compat::Tools tools = fakeCompat(dir);
+        tools.terminal.clear();
+        Compat compat(tools);
+        compat.install("wine");
+        // Nothing to open it in: the command to run by hand.
+        QVERIFY(compat.error().contains("'compat' 'install' '--layer' 'wine'"));
+        QCOMPARE(Compat::shellQuoted({"it's", "a b"}), QString("'it'\\''s' 'a b'"));
+        QCOMPARE(Compat::localPath("file:///a/b%20c.exe"), QString("/a/b c.exe"));
+        QCOMPARE(Compat::localPath("/a/b c.exe"), QString("/a/b c.exe"));
+    }
+
+    void compatFindsACheckoutFirst()
+    {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("bin");
+        script(dir, "bin/omarchy-windows-like", "exit 0\n");
+        const QByteArray root = qgetenv("OMARCHY_WINDOWS_LIKE_ROOT");
+        qputenv("OMARCHY_WINDOWS_LIKE_ROOT", dir.path().toUtf8());
+        const QString found = Compat::findCommand();
+        root.isNull() ? qunsetenv("OMARCHY_WINDOWS_LIKE_ROOT") : qputenv("OMARCHY_WINDOWS_LIKE_ROOT", root);
+        QCOMPARE(found, dir.filePath("bin/omarchy-windows-like"));
+    }
+
+    void theCompatibilityPagesLoad()
+    {
+        QTemporaryDir dir;
+        write(dir.path() + "/defaults.json", readBytes(QStringLiteral(SRCDIR "/../../config/defaults.json")));
+        Translator translator(dir.path() + "/language", ":/i18n");
+        Theme theme(dir.path());
+        Backend backend(dir.path() + "/settings.json", dir.path() + "/defaults.json", fakeApply(dir));
+        Monitors monitors(script(dir, "hyprctl", "echo '[{\"name\": \"DP-1\", \"width\": 1920, \"height\": 1080}]'\n"),
+                          dir.filePath("monitors.lua"));
+        Compat compat(fakeCompat(dir));
+        const QString log = dir.filePath("compat.log");
+
+        // Nothing the pages say as they load and fill may be a warning.
+        warnings.clear();
+        const QtMessageHandler before = qInstallMessageHandler(collectWarnings);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("monitors", &monitors);
+        engine.rootContext()->setContextProperty("compat", &compat);
+        // As Files' right-click menu opens it: on what 7-Zip created.
+        engine.rootContext()->setContextProperty("startPage", "compatibility/files/7zip");
+        engine.load(QUrl("qrc:/Main.qml"));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        QObject *window = engine.rootObjects().first();
+        auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
+
+        QCOMPARE(window->property("pageId").toString(), QString("compatibility/files"));
+        QCOMPARE(window->property("categoryId").toString(), QString("compatibility"));
+        QCOMPARE(eval("currentPage.program").toString(), QString("7zip"));
+        compat.refresh();
+        QTRY_COMPARE(eval("currentPage.groups.length").toInt(), 2);
+        QTRY_COMPARE(eval("currentPage.title").toString(), QString("7-Zip"));
+        QCOMPARE(eval("currentPage.registry.length").toInt(), 1);
+        // Back goes up: Installed programs, then Compatibility.
+        eval("back()");
+        QCOMPARE(window->property("pageId").toString(), QString("compatibility/programs"));
+        eval("back()");
+        QCOMPARE(window->property("pageId").toString(), QString("compatibility"));
+        for (const QString page : {"compatibility/versions", "compatibility/programs", "compatibility"}) {
+            eval("go('" + page + "')");
+            QCOMPARE(window->property("pageId").toString(), page);
+            QCOMPARE(window->property("categoryId").toString(), QString("compatibility"));
+        }
+        // Ctrl + 3 is the third category.
+        QCOMPARE(eval("categories[2].id").toString(), QString("compatibility"));
+
+        // The page says what the command said.
+        QTRY_COMPARE(eval("currentPage.layerOptions.map(o => o.value).join()").toString(), QString("proton,proton-ge,wine"));
+        QCOMPARE(eval("currentPage.status.ready").toBool(), true);
+        QCOMPARE(eval("currentPage.running.length").toInt(), 1);
+        QCOMPARE(eval("currentPage.folderList.map(f => f.key).join()").toString(), QString("programs,data"));
+        QCOMPARE(eval("currentPage.folderList[0].sizeText").toString(), QString("1.5 KB"));
+        QCOMPARE(eval("findPage('compatibility/versions').list.map(v => v.name).join()").toString(),
+                 QString("UMU-Proton-11.0-2e"));
+        QCOMPARE(eval("findPage('compatibility/versions').choices.map(c => c.value).join()").toString(),
+                 QString("latest,UMU-Proton-11.0-2e"));
+
+        // Search finds its cards, on the page and under it.
+        QCOMPARE(eval("search('proton')[0].page.pageId").toString(), QString("compatibility"));
+        QCOMPARE(eval("search('registry editor')[0].item.title").toString(), QString("Tools"));
+        QCOMPARE(eval("search('snapshot').map(r => r.page.pageId).join()").toString(), QString("compatibility,compatibility"));
+        QCOMPARE(eval("search('uninstall').map(r => r.page.pageId).join()").toString(),
+                 QString("compatibility,compatibility/programs"));
+        QCOMPARE(eval("search('Compatibility')[0].item === null").toBool(), true);
+
+        // A setting the plugin's defaults may not have yet reads as its fallback, and is saved by its path.
+        QCOMPARE(eval("currentPage.setting('nothing.like.it', 'fallback')").toString(), QString("fallback"));
+        eval("search('ask before')[0].item.clicked()");
+        QVERIFY(backend.value("compatibility.confirm").isValid());
+        eval("currentPage.saveEnv('DXVK_HUD=fps\\n\\nbroken line\\n WINEDEBUG = -all ')");
+        QCOMPARE(backend.value("compatibility.env").toMap(), QVariantMap({{"DXVK_HUD", "fps"}, {"WINEDEBUG", "-all"}}));
+        QCOMPARE(eval("currentPage.envText").toString(), QString("DXVK_HUD=fps\nWINEDEBUG=-all"));
+
+        // Changing the layer while a Windows program runs asks first: nothing changes yet.
+        QFile::remove(log);
+        eval("currentPage.chooseLayer('wine')");
+        QVERIFY(backend.value("compatibility.layer").toString() != "wine");
+        QTest::qWait(100);
+        QVERIFY(!lines(log).contains("compat kill"));
+        // With nothing running it's a snapshot of the Windows system, then the change.
+        write(dir.filePath("status.json"), readBytes(dir.filePath("status.json")).replace("{\"pid\": 4242, \"exe\": \"notepad++.exe\"}", ""));
+        compat.poll();
+        QTRY_COMPARE(eval("currentPage.running.length").toInt(), 0);
+        eval("currentPage.chooseLayer('wine')");
+        QCOMPARE(backend.value("compatibility.layer"), QVariant("wine"));
+        QCOMPARE(backend.value("compatibility.version"), QVariant("latest"));
+        QTRY_VERIFY(lines(log).contains("compat snapshot Before changing to Wine"));
+        QTRY_VERIFY(!compat.busy());
+        // A layer that isn't installed says what it needs.
+        QTRY_COMPARE(eval("currentPage.currentLayer.reason").toString(), QString("wine isn't installed"));
+
+        // Let what was asked for settle, so nothing outlives the window.
+        QTest::qWait(200);
+        qInstallMessageHandler(before);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join("\n")));
+    }
+
+    void compatKnowsSeparateWindowsAndLeftovers()
+    {
+        QTemporaryDir dir;
+        const QString log = dir.filePath("compat.log");
+        Compat compat(fakeCompat(dir));
+        QSignalSpy finished(&compat, &Compat::finished);
+        compat.refresh();
+        // environments: [{name, path, size, layer, version, programs: [id…], running}]
+        QTRY_COMPARE(compat.environments().size(), 2);
+        QTRY_COMPARE(compat.programs().size(), 3);
+        QVERIFY(lines(log).contains("compat environments --json"));
+        const QVariantMap own = compat.environments()[0].toMap();
+        QCOMPARE(own.value("name").toString(), QString("old-game"));
+        QCOMPARE(own.value("layer").toString(), QString("wine"));
+        QCOMPARE(own.value("sizeText").toString(), QString("257 MB"));
+        QCOMPARE(own.value("programs").toStringList(), QStringList{"oldgame"});
+        QCOMPARE(own.value("running").toBool(), false);
+        QCOMPARE(compat.environments()[1].toMap().value("running").toBool(), true);
+        // programs rows say which Windows they are in ("" is the shared one).
+        QCOMPARE(compat.programs()[0].toMap().value("environment").toString(), QString());
+        QCOMPARE(compat.programs()[2].toMap().value("environment").toString(), QString("old-game"));
+        QTRY_VERIFY(lines(log).contains("compat snapshots --json"));
+        QTest::qWait(100);
+
+        auto asked = [&] {
+            QStringList out;
+            for (const auto &line : lines(log))
+                if (!line.endsWith("--json"))
+                    out << line;
+            return out;
+        };
+        const QList<QPair<std::function<void()>, QString>> actions{
+            {[&] { compat.setEnvironment("old-game", "layer", "proton-ge"); }, "compat environment set old-game layer proton-ge"},
+            {[&] { compat.setEnvironment("old-game", "version", "GE-Proton11-15"); }, "compat environment set old-game version GE-Proton11-15"},
+            {[&] { compat.removeEnvironment("old-game"); }, "compat environment remove old-game --yes"},
+            {[&] { compat.removeLeftovers("notepad", {"data", "programs"}); }, "compat leftovers notepad remove --groups data,programs"}};
+        for (const auto &[action, expected] : actions) {
+            QFile::remove(log);
+            finished.clear();
+            action();
+            QTRY_COMPARE(finished.count(), 1);
+            QCOMPARE(asked(), QStringList{expected});
+        }
+        // Nothing ticked is nothing to do.
+        QTRY_VERIFY(lines(log).contains("compat snapshots --json"));
+        QTest::qWait(100);
+        QFile::remove(log);
+        compat.removeLeftovers("notepad", {});
+        QVERIFY(!compat.busy());
+
+        // An installer into a Windows of its own, and tools inside one.
+        compat.runSeparate("file:///home/me/Downloads/old%20game.exe");
+        compat.runSeparate("/home/me/Downloads/setup.exe", "Old Game");
+        compat.tool("winecfg", "old-game");
+        compat.tool("regedit");
+        QTRY_COMPARE(asked().size(), 4);
+        QStringList started = asked();
+        started.sort();
+        QCOMPARE(started, QStringList({"run --environment old-game --tool winecfg", "run --separate /home/me/Downloads/old game.exe",
+                                       "run --separate=Old Game /home/me/Downloads/setup.exe", "run --tool regedit"}));
+
+        // leftovers: {groups: [{key, label, path, count, size, removable, files: [{path, size}]}]}
+        QSignalSpy loaded(&compat, &Compat::leftoversLoaded);
+        compat.loadLeftovers("notepad");
+        QVERIFY(compat.leftoversLoading());
+        QCOMPARE(compat.leftoversProgram(), QString("notepad"));
+        QTRY_COMPARE(loaded.count(), 1);
+        QCOMPARE(loaded[0][0].toString(), QString("notepad"));
+        QVERIFY(!compat.leftoversLoading());
+        const QVariantList groups = compat.leftovers().value("groups").toList();
+        QCOMPARE(groups.size(), 5);
+        QCOMPARE(groups[0].toMap().value("removable").toBool(), true);
+        QCOMPARE(groups[0].toMap().value("sizeText").toString(), QString("2 KB"));
+        QCOMPARE(groups[3].toMap().value("key").toString(), QString("saves"));
+        QCOMPARE(groups[3].toMap().value("removable").toBool(), false);
+        QVERIFY(lines(log).contains("compat leftovers notepad --json"));
+        // Nothing left: said too, with nothing in it.
+        compat.loadLeftovers("oldgame");
+        QTRY_COMPARE(loaded.count(), 2);
+        QVERIFY(compat.leftovers().value("groups").toList().isEmpty());
+    }
+
+    void programsHaveOptionsAndLeftoversAreTicked()
+    {
+        QTemporaryDir dir;
+        write(dir.path() + "/defaults.json", readBytes(QStringLiteral(SRCDIR "/../../config/defaults.json")));
+        Translator translator(dir.path() + "/language", ":/i18n");
+        Theme theme(dir.path());
+        Backend backend(dir.path() + "/settings.json", dir.path() + "/defaults.json", fakeApply(dir));
+        Monitors monitors(script(dir, "hyprctl", "echo '[{\"name\": \"DP-1\", \"width\": 1920, \"height\": 1080}]'\n"),
+                          dir.filePath("monitors.lua"));
+        Compat compat(fakeCompat(dir));
+        const QString log = dir.filePath("compat.log");
+        warnings.clear();
+        const QtMessageHandler before = qInstallMessageHandler(collectWarnings);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("monitors", &monitors);
+        engine.rootContext()->setContextProperty("compat", &compat);
+        engine.rootContext()->setContextProperty("startPage", "compatibility/programs");
+        engine.load(QUrl("qrc:/Main.qml"));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        QObject *window = engine.rootObjects().first();
+        auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
+        compat.refresh();
+        QTRY_COMPARE(compat.programs().size(), 3);
+        QTRY_COMPARE(compat.environments().size(), 2);
+
+        // Uninstall: the uninstaller runs (no --leftovers), then what it left is listed, ticked where it may go.
+        QSignalSpy finished(&compat, &Compat::finished);
+        compat.uninstall("7zip", false);
+        QTRY_COMPARE(finished.count(), 1);
+        QVERIFY(lines(log).contains("compat uninstall 7zip"));
+        QTRY_VERIFY(eval("currentPage.leftoversDialog.opened").toBool());
+        QVERIFY(lines(log).contains("compat leftovers 7zip --json"));
+        QCOMPARE(eval("currentPage.leftoversDialog.program").toString(), QString("7zip"));
+        QCOMPARE(eval("currentPage.leftoversDialog.name").toString(), QString("7-Zip"));
+        QCOMPARE(eval("currentPage.leftoversDialog.groups.length").toInt(), 5);
+        // Saves and documents are shown, never ticked; the rest are, by key.
+        QCOMPARE(eval("currentPage.leftoversDialog.chosen.join()").toString(), QString("data,programs"));
+        QCOMPARE(eval("currentPage.leftoversDialog.chosenSize").toInt(), 2048 + 1024 + 512);
+        eval("currentPage.leftoversDialog.tick('saves', true)");
+        QCOMPARE(eval("currentPage.leftoversDialog.chosen.join()").toString(), QString("data,programs"));
+        eval("currentPage.leftoversDialog.tick('programs', false)");
+        QCOMPARE(eval("currentPage.leftoversDialog.chosen.join()").toString(), QString("data"));
+        eval("currentPage.leftoversDialog.toggle(0)");
+        QCOMPARE(eval("currentPage.leftoversDialog.expanded[0]").toBool(), true);
+        finished.clear();
+        eval("currentPage.leftoversDialog.accept()");
+        QTRY_COMPARE(finished.count(), 1);
+        QVERIFY(lines(log).contains("compat leftovers 7zip remove --groups data"));
+        QVERIFY(!eval("currentPage.leftoversDialog.opened").toBool());
+        // One already uninstalled goes straight to the list; keeping everything removes nothing.
+        QTRY_VERIFY(!compat.busy());
+        eval("currentPage.showLeftovers(compat.programs[1])");
+        QTRY_VERIFY(eval("currentPage.leftoversDialog.opened").toBool());
+        QCOMPARE(eval("currentPage.leftoversDialog.name").toString(), QString("Notepad++"));
+        eval("currentPage.leftoversDialog.reject()");
+        QTest::qWait(100);
+        QVERIFY(!lines(log).contains("compat leftovers notepad remove --groups data,programs"));
+
+        // A program's own page: its extras are saved under compatibility.programs.<id>.
+        eval("open('compatibility/program/7zip')");
+        QCOMPARE(window->property("pageId").toString(), QString("compatibility/program"));
+        QCOMPARE(window->property("categoryId").toString(), QString("compatibility"));
+        QCOMPARE(eval("currentPage.title").toString(), QString("7-Zip"));
+        QCOMPARE(eval("currentPage.environmentName").toString(), QString());
+        QVERIFY(eval("currentPage.environment === null").toBool());
+        eval("currentPage.saveEnv('WINEDLLOVERRIDES=d3d9=n\\nnonsense')");
+        eval("currentPage.save({ gameId: 'umu-1234' })");
+        QCOMPARE(backend.value("compatibility.programs").toMap().value("7zip").toMap(),
+                 QVariantMap({{"env", QVariantMap{{"WINEDLLOVERRIDES", "d3d9=n"}}}, {"gameId", "umu-1234"}}));
+        QCOMPARE(eval("currentPage.envText").toString(), QString("WINEDLLOVERRIDES=d3d9=n"));
+        QCOMPARE(eval("currentPage.extras.gameId").toString(), QString("umu-1234"));
+        // Emptied again, nothing of it stays in the settings.
+        eval("currentPage.saveEnv('')");
+        eval("currentPage.save({ gameId: '' })");
+        QVERIFY(!backend.value("compatibility.programs").toMap().contains("7zip"));
+        // One in a Windows of its own shows that Windows instead.
+        eval("open('compatibility/program/oldgame')");
+        QCOMPARE(eval("currentPage.environmentName").toString(), QString("old-game"));
+        QCOMPARE(eval("currentPage.environment.layer").toString(), QString("wine"));
+
+        // Separate Windows, and what the main page says about the new settings.
+        eval("go('compatibility/environments')");
+        QCOMPARE(window->property("categoryId").toString(), QString("compatibility"));
+        // Found as a page of its own and from the cards that lead to it.
+        const QStringList found = eval("search('separate windows').map(r => r.page.pageId).join()").toString().split(',');
+        QVERIFY(found.contains("compatibility/environments"));
+        QVERIFY(found.contains("compatibility"));
+        eval("go('compatibility')");
+        QCOMPARE(eval("search('wayland')[0].item.supported").toBool(), false);
+        QCOMPARE(eval("search('wayland')[0].item.description").toString(), QString("Wine's Wayland driver needs Wine 10 or newer."));
+        eval("search('wayland')[0].item.clicked()");
+        QVERIFY(backend.value("compatibility.wayland").toBool() == false);
+        eval("search('version reported')[0].item.chosen('win10')");
+        QCOMPARE(backend.value("compatibility.windowsVersion"), QVariant("win10"));
+
+        QTRY_VERIFY(!compat.busy());
+        QTest::qWait(200);
+        qInstallMessageHandler(before);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join("\n")));
+    }
+
+    // ---------- Setting up Windows ----------
+
+    void theSetupWindowFollowsTheFile()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.filePath("progress.json"), opened = dir.filePath("opened.log");
+        const QStringList opener{script(dir, "open", "echo \"$1\" >> '" + opened + "'\n")};
+        const QByteArray me = QByteArray::number(QCoreApplication::applicationPid());
+        Theme theme(dir.path());
+
+        // Downloading, creating, done: the window says each, then closes itself.
+        {
+            write(file, "{\"stage\": \"downloading\", \"text\": \"Downloading Proton (1.4 GB)\", \"detail\": \"UMU-Proton-11.0-2e\", "
+                        "\"pid\": " + me + ", \"log\": \"" + dir.filePath("run.log").toUtf8() + "\"}");
+            SetupProgress setup(file, opener);
+            warnings.clear();
+            const QtMessageHandler before = qInstallMessageHandler(collectWarnings);
+            QQmlApplicationEngine engine;
+            engine.rootContext()->setContextProperty("theme", &theme);
+            engine.rootContext()->setContextProperty("setup", &setup);
+            engine.load(QUrl("qrc:/SetupProgress.qml"));
+            QCOMPARE(engine.rootObjects().size(), 1);
+            QObject *window = engine.rootObjects().first();
+            QCOMPARE(window->property("title").toString(), QString("Setting up Windows"));
+            QVERIFY(window->property("visible").toBool());
+            QCOMPARE(setup.stage(), QString("downloading"));
+            QCOMPARE(setup.text(), QString("Downloading Proton (1.4 GB)"));
+            QCOMPARE(setup.detail(), QString("UMU-Proton-11.0-2e"));
+            QVERIFY(!setup.failed());
+            QVERIFY(!setup.finished());
+            write(file, "{\"stage\": \"creating\", \"text\": \"Making the Windows system\", \"pid\": " + me + "}");
+            QTRY_COMPARE(setup.text(), QString("Making the Windows system"));
+            QCOMPARE(setup.detail(), QString());
+            QVERIFY(window->property("visible").toBool());
+            write(file, "{\"stage\": \"done\", \"text\": \"Ready\", \"pid\": " + me + "}");
+            QTRY_VERIFY(setup.finished());
+            QTRY_VERIFY(!window->property("visible").toBool());
+            qInstallMessageHandler(before);
+            QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join("\n")));
+        }
+
+        // Failed: it stays, says what went wrong, and opens the log.
+        {
+            write(file, "{\"stage\": \"downloading\", \"text\": \"Downloading the runtime\", \"pid\": " + me + "}");
+            SetupProgress setup(file, opener);
+            QQmlApplicationEngine engine;
+            engine.rootContext()->setContextProperty("theme", &theme);
+            engine.rootContext()->setContextProperty("setup", &setup);
+            engine.load(QUrl("qrc:/SetupProgress.qml"));
+            QCOMPARE(engine.rootObjects().size(), 1);
+            QObject *window = engine.rootObjects().first();
+            write(file, "{\"stage\": \"failed\", \"text\": \"The download stopped: no connection.\", \"pid\": 1, \"log\": \""
+                        + dir.filePath("run.log").toUtf8() + "\"}");
+            QTRY_VERIFY(setup.failed());
+            QCOMPARE(setup.text(), QString("The download stopped: no connection."));
+            QTest::qWait(600);
+            QVERIFY(!setup.finished());
+            QVERIFY(window->property("visible").toBool());
+            setup.openLog();
+            QTRY_COMPARE(lines(opened), QStringList{dir.filePath("run.log")});
+        }
+
+        // The runner gone without a word is the end too; so is a file that never comes.
+        {
+            QProcess gone;
+            gone.start("true");
+            QVERIFY(gone.waitForStarted());
+            const QByteArray pid = QByteArray::number(gone.processId());
+            QVERIFY(gone.waitForFinished());
+            write(file, "{\"stage\": \"updating\", \"text\": \"Updating Windows\", \"pid\": " + pid + "}");
+            SetupProgress setup(file, opener);
+            QTRY_VERIFY(setup.finished());
+            QCOMPARE(setup.text(), QString("Updating Windows"));
+
+            SetupProgress never(dir.filePath("never.json"), opener);
+            never.patience = 500;
+            QVERIFY(!never.finished());
+            QTRY_VERIFY(never.finished());
+        }
+    }
+
+    void thisPcKnowsWhereWindowsProgramsAre()
+    {
+        QTemporaryDir dir;
+        const QByteArray status = fakeStatus(dir);
+        // The folders aren't there yet: nothing to show.
+        QVERIFY(Drives::compatFolders(status).isEmpty());
+        QVERIFY(Drives::compatDrives(status).isEmpty());
+        QDir(dir.path()).mkpath("Programs");
+        QDir(dir.path()).mkpath("windows/drive_c");
+
+        const QVariantList folders = Drives::compatFolders(status);
+        QCOMPARE(folders.size(), 1);
+        QCOMPARE(folders[0].toMap().value("title").toString(), QString("Programs"));
+        QCOMPARE(folders[0].toMap().value("kind").toString(), QString("folder"));
+        QCOMPARE(folders[0].toMap().value("folder").toString(), QString("programs"));
+        QCOMPARE(folders[0].toMap().value("path").toString(), dir.filePath("Programs"));
+        const QVariantList windows = Drives::compatDrives(status);
+        QCOMPARE(windows.size(), 1);
+        QCOMPARE(windows[0].toMap().value("title").toString(), QString("Windows (C:)"));
+        QCOMPARE(windows[0].toMap().value("kind").toString(), QString("windows"));
+        QCOMPARE(windows[0].toMap().value("path").toString(), dir.filePath("windows/drive_c"));
+        QCOMPARE(windows[0].toMap().value("sizeText").toString(), QString("257 MB"));
+        QVERIFY(windows[0].toMap().value("mounted").toBool());
+        QVERIFY(!windows[0].toMap().value("hasUsage").toBool());
+
+        // No compat, an old one, or nonsense: This PC as it always was.
+        for (const QByteArray &answer : {QByteArray(), QByteArray("null"), QByteArray("[]"), QByteArray("{}"),
+                                        QByteArray("{\"prefix\": 3, \"folders\": []}"), QByteArray("garbage")}) {
+            QVERIFY(Drives::compatFolders(answer).isEmpty());
+            QVERIFY(Drives::compatDrives(answer).isEmpty());
+        }
+    }
+
+    void thisPcShowsProgramsAndWindows()
+    {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("Programs");
+        QDir(dir.path()).mkpath("windows/drive_c");
+        Drives::Tools tools;
+        tools.lsblk = script(dir, "lsblk", "cat '" SRCDIR "/data/lsblk.json'\n");
+        tools.compat = fakeCompat(dir).command;
+        tools.compatCache = dir.filePath("cache/compat-status.json");
+        tools.opener = {script(dir, "open", "echo \"$1\" >> '" + dir.filePath("opened.log") + "'\n")};
+        tools.watch = false;
+        auto titles = [](const QVariantList &items) {
+            QStringList out;
+            for (const auto &item : items)
+                out << item.toMap().value("title").toString();
+            return out;
+        };
+        {
+            Drives drives(tools);
+            // The drives come first, as ever; then what compat said.
+            QTRY_COMPARE(drives.drives().size(), 9);
+            QCOMPARE(titles(drives.drives()).mid(0, 2), QStringList({"System (/)", "Windows (C:)"}));
+            QVERIFY(titles(drives.folders()).contains("Programs"));
+            QCOMPARE(lines(dir.filePath("compat.log")), QStringList{"compat status --json"});
+            // It opens in Files like any folder.
+            drives.open(drives.drives()[1].toMap());
+            QTRY_COMPARE(lines(dir.filePath("opened.log")), QStringList{dir.filePath("windows/drive_c")});
+            // And the answer is kept for next time.
+            QCOMPARE(readBytes(tools.compatCache), fakeStatus(dir));
+        }
+        // Next time it's there from the first moment, before anything answers.
+        tools.compat = script(dir, "slow", "sleep 5\n");
+        Drives again(tools);
+        QTRY_COMPARE(again.drives().size(), 9);
+        QCOMPARE(titles(again.drives())[1], QString("Windows (C:)"));
+        // Without compat at all, This PC is as it was.
+        tools.compat.clear();
+        tools.compatCache.clear();
+        Drives without(tools);
+        QTRY_COMPARE(without.drives().size(), 8);
+        QVERIFY(!titles(without.folders()).contains("Programs"));
     }
 
     // ---------- This PC ----------
@@ -766,6 +1528,47 @@ private:
         write(path, ("#!/bin/sh\n" + body).toUtf8());
         QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
         return path;
+    }
+
+    static inline QStringList warnings;
+    static void collectWarnings(QtMsgType type, const QMessageLogContext &, const QString &message)
+    {
+        // The offscreen platform says this of any window with a smallest size; a real one doesn't.
+        if (type != QtDebugMsg && type != QtInfoMsg && !message.contains("propagateSizeHints"))
+            warnings << message;
+    }
+
+    static QStringList lines(const QString &path)
+    {
+        return QString::fromUtf8(readBytes(path)).trimmed().split('\n', Qt::SkipEmptyParts);
+    }
+
+    // What `compat status --json` prints, for folders under dir.
+    static QByteArray fakeStatus(const QTemporaryDir &dir)
+    {
+        return ("{\"ready\": true, \"layer\": \"proton\", \"version\": \"latest\",\n"
+                " \"resolved\": {\"kind\": \"proton\", \"name\": \"UMU-Proton-11.0-2e\", \"path\": \"/steam/UMU-Proton-11.0-2e\"},\n"
+                " \"missing\": [],\n"
+                " \"prefix\": {\"path\": \"" + dir.filePath("windows") + "\", \"exists\": true, \"size\": 269484032, \"layer\": \"proton\"},\n"
+                " \"folders\": {\"data\": {\"path\": \"" + dir.filePath("data") + "\", \"size\": 0, \"exists\": false},\n"
+                "             \"programs\": {\"path\": \"" + dir.filePath("Programs") + "\", \"size\": 1536, \"exists\": true}},\n"
+                " \"running\": [{\"pid\": 4242, \"exe\": \"notepad++.exe\"}],\n"
+                " \"wayland\": {\"supported\": false, \"reason\": \"Wine's Wayland driver needs Wine 10 or newer.\"},\n"
+                " \"handlesFiles\": true}\n").toUtf8();
+    }
+
+    // A stand-in for `omarchy-windows-like`: answers each question with the
+    // shape the real one prints, and writes down everything it's asked. No
+    // Wine, no downloads, nothing outside dir.
+    static Compat::Tools fakeCompat(const QTemporaryDir &dir)
+    {
+        write(dir.filePath("status.json"), fakeStatus(dir));
+        Compat::Tools tools;
+        tools.command = script(dir, "omarchy-windows-like", QString::fromUtf8(readBytes(QStringLiteral(SRCDIR "/data/fake-compat.sh"))).replace("@DIR@", dir.path()));
+        tools.opener = {script(dir, "open", "echo \"$1\" >> '" + dir.filePath("opened.log") + "'\n")};
+        tools.terminal = {script(dir, "terminal", "echo \"$1\" >> '" + dir.filePath("terminal.log") + "'\n"), "{}"};
+        tools.logs = dir.filePath("logs");
+        return tools;
     }
 
     static QByteArray readBytes(const QString &path)

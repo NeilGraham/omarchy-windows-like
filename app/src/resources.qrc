@@ -1,15 +1,25 @@
 <RCC>
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
+        <file alias="CompatEnvironmentsPage.qml">CompatEnvironmentsPage.qml</file>
+        <file alias="CompatFilesPage.qml">CompatFilesPage.qml</file>
+        <file alias="CompatProgramPage.qml">CompatProgramPage.qml</file>
+        <file alias="CompatProgramsPage.qml">CompatProgramsPage.qml</file>
+        <file alias="CompatVersionsPage.qml">CompatVersionsPage.qml</file>
+        <file alias="CompatibilityPage.qml">CompatibilityPage.qml</file>
+        <file alias="ConfirmDialog.qml">ConfirmDialog.qml</file>
         <file alias="DisplayPage.qml">DisplayPage.qml</file>
         <file alias="DisplayLayout.js">DisplayLayout.js</file>
+        <file alias="EnvironmentCard.qml">EnvironmentCard.qml</file>
         <file alias="Icon.qml">Icon.qml</file>
         <file alias="Icons.js">Icons.js</file>
+        <file alias="LeftoversDialog.qml">LeftoversDialog.qml</file>
         <file alias="LinkCard.qml">LinkCard.qml</file>
         <file alias="NavItem.qml">NavItem.qml</file>
         <file alias="PackagePage.qml">PackagePage.qml</file>
         <file alias="PinnedList.qml">PinnedList.qml</file>
         <file alias="SectionHeader.qml">SectionHeader.qml</file>
+        <file alias="SetupProgress.qml">SetupProgress.qml</file>
         <file alias="SettingChoice.qml">SettingChoice.qml</file>
         <file alias="SettingSlider.qml">SettingSlider.qml</file>
         <file alias="SettingSwitch.qml">SettingSwitch.qml</file>

@@ -6,7 +6,14 @@ arch=('x86_64' 'aarch64')
 license=('MIT')
 depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'hicolor-icon-theme' 'jq')
 optdepends=('udisks2: mount and eject drives from This PC'
-            'python-nautilus: a This PC item in the Files right-click menu')
+            'folio: This PC in the sidebar of Files, and which Windows program made a file (its plugin is installed either way)'
+            'nautilus-python: the same from the right-click menu of GNOME Files (Nautilus)'
+            'umu-launcher: run Windows programs with Proton (Settings > Compatibility)'
+            'wine: run Windows programs with Wine instead of Proton'
+            'wine-mono: .NET for the Wine layers, so their first run does not stop to ask'
+            'wine-gecko: HTML for the Wine layers, so their first run does not stop to ask'
+            'winetricks: Winetricks among the Compatibility tools'
+            'icoutils: icons for installed Windows programs, taken from their .exe')
 makedepends=('gcc' 'make')
 # No separate -debug package: the binary is built without debug symbols.
 options=('!debug')
@@ -29,6 +36,14 @@ package() {
   install -Dm644 "$startdir/windows-like-this-pc.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/windows-like-this-pc.svg"
   install -Dm644 "$startdir/windows-like-this-pc.desktop" "$pkgdir/usr/share/applications/windows-like-this-pc.desktop"
   install -Dm644 nautilus/windows-like-this-pc.py "$pkgdir/usr/share/nautilus-python/extensions/windows-like-this-pc.py"
+  # Files (Folio) reads plugins from here: This PC in its sidebar, and which
+  # Windows program made a file. Folio skips one anybody but its owner can write to.
+  install -Dm644 folio/windows-like/manifest.json "$pkgdir/usr/share/folio/plugins/windows-like/manifest.json"
+  install -Dm755 folio/windows-like/windows-like "$pkgdir/usr/share/folio/plugins/windows-like/windows-like"
+  install -Dm644 folio/windows-like/this-pc.svg "$pkgdir/usr/share/folio/plugins/windows-like/this-pc.svg"
+  install -Dm644 folio/windows-like/i18n/en.json "$pkgdir/usr/share/folio/plugins/windows-like/i18n/en.json"
+  # On a file a Windows program created: which program, and what else it made.
+  install -Dm644 nautilus/windows-like-program.py "$pkgdir/usr/share/nautilus-python/extensions/windows-like-program.py"
   # The plugin's defaults, so the app can say what each setting is even
   # before the plugin is set up.
   install -Dm644 ../config/defaults.json "$pkgdir/usr/share/windows-like-settings/defaults.json"

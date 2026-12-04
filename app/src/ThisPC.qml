@@ -108,7 +108,7 @@ ApplicationWindow {
 
     function kindName(item) {
         return ({ folder: qsTr("Folder"), system: qsTr("System drive"), drive: qsTr("Local disk"),
-                  usb: qsTr("USB drive"), sdcard: qsTr("SD card"), optical: qsTr("Disc drive"),
+                  windows: qsTr("Windows system"), usb: qsTr("USB drive"), sdcard: qsTr("SD card"), optical: qsTr("Disc drive"),
                   phone: qsTr("Portable device"), network: qsTr("Network location") })[item.kind] || ""
     }
 

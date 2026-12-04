@@ -2,7 +2,8 @@
 
 Settings laid out like Windows 11's: a search box and the categories down the
 left, the current page on the right under a large title, its settings in
-cards.
+cards. Three categories: **Display**, **Package** and **Compatibility**
+(running Windows programs, [below](#compatibility)).
 
 - **Display** is Windows' display settings, with everything on one page (no
   advanced settings behind another):
@@ -50,16 +51,93 @@ Every change is saved to `~/.config/omarchy-windows-like/settings.json` as you
 make it and applied right away with `omarchy-windows-like apply`. The shell
 picks up the file live; pins made from the Start menu show up here too.
 
+## Compatibility
+
+**Compatibility** is where running Windows programs is set up and looked
+after. What is there and what can be done comes from
+`omarchy-windows-like compat …`; the choices are settings like the rest
+(`compatibility.*`).
+
+- **Status**: whether Windows programs can run, with what, and which are
+  running. When packages are missing, *Install* opens a terminal running
+  `omarchy-windows-like compat install`, so the password prompt is the usual
+  one.
+- **Compatibility layer**: Proton (latest stable), Proton-GE, Proton from
+  Steam, Wine, Wine Staging or a build of your own (a Proton folder or a wine
+  program). A layer that can't run yet says what it needs. Changing the layer
+  while Windows programs run says so and offers to close them; a snapshot of
+  the Windows system is taken first.
+- **Version** (its own page): *Latest, kept up to date* or one version to
+  stay on, and the versions there are with their size, *Download*, *Remove*
+  and *Check now*.
+- **Open Windows programs from Files**: the file associations for `.exe`,
+  `.msi` and Windows shortcuts, and **Ask before running something new**.
+- **Folders**: where programs, program data, saves and temporary files go,
+  each with its size, *Open* and *Change…*, which moves what's there.
+- **Installed programs** (its own page): each program with what it takes up
+  across all its folders and, when it isn't in the shared Windows, which
+  Windows it is in. *Files* shows what it created, folder by folder, and its
+  registry keys. *Options* is the program's own page: extra environment
+  variables and the id Proton looks its fixes up by (saved under
+  `compatibility.programs.<id>`), or, for a program in a Windows of its own,
+  that Windows' layer and version; and *Undo install*, which takes back
+  exactly what was recorded. *Uninstall* runs the program's own uninstaller
+  and then lists what it left behind, to tick from: settings, caches and its
+  own folders are ticked, saves and what is in your own folders are shown but
+  can't be ticked, each with its size and its files to look at. *Remove
+  leftovers* opens the same list for a program already uninstalled.
+- **Separate Windows** (its own page): Windows systems of their own, for a
+  program that needs another layer or would upset the rest. Each with its
+  size, its programs, whether it is running, its own layer and version, and
+  *Remove* (not while it runs). *Install a program…* runs an installer into a
+  new one, named after the installer.
+- **Windows system**: its size, *Open in Files*, snapshots (*Take a
+  snapshot*, *Go back*, how many are kept) and *Reset Windows*. Programs'
+  folders and your files are outside it and stay.
+- **Tools**: *Run a program…*, *Install into its own separate Windows…*, Wine configuration, Control Panel, Registry
+  Editor, Task Manager, Winetricks, *Update Start's shortcuts* and *Close all
+  Windows programs*.
+- **Advanced**: the size Windows programs draw at (Automatic follows the
+  display's scale, or 100 % to 300 %), the Windows version programs are told
+  they run on (as the layer sets it, or Windows 11, 10, 8.1 or 7), Wine's
+  Wayland driver instead of XWayland (off and saying why where the layer
+  can't), verbose logging, environment variables and *Open logs*.
+
+Anything that can't be taken back (reset, going back to a snapshot,
+uninstalling, removing leftovers, undoing an install, removing a separate
+Windows) asks first, naming what
+goes and what stays. Things that take a while (a download, an uninstall) run
+one after another and show beside the page's title; a failure stays at the
+top of the page until dismissed. *Reset to defaults* on the Package page
+leaves the layer, its version, the Windows system and the folders alone:
+they hold what's installed.
+
+**Setting up Windows.** The first Windows program has to wait for the runtime
+and Proton to download and the Windows system to be made. Unless it was
+started from a terminal, the runner shows a small window meanwhile:
+`windows-like-settings --setup-progress <file>`, where `<file>` is JSON the
+runner keeps current (`stage`: downloading, creating, updating, done or
+failed; `text`, `detail`, its `pid`, and the `log`). The window says what is
+happening over a bar that keeps moving, and closes by itself when the stage
+is done or the runner is gone. A failure stays, with *Open log*. Closing the
+window stops nothing.
+
+`windows-like-settings --page compatibility` opens Settings on that page, and
+`--page compatibility/files/<program>` on what one program created.
+
 ## This PC
 
 **This PC** (`windows-like-settings --this-pc`, its own launcher entry) is
 Windows 11's This PC for Files:
 
 - **Folders**: Desktop, Documents, Downloads, Music, Pictures and Videos, as
-  your XDG user dirs name them (one that is just your home folder is left out).
+  your XDG user dirs name them (one that is just your home folder is left out),
+  and **Programs**, where Windows programs are installed, once it exists.
 - **Devices and drives**: each filesystem worth opening, with a bar of the
   space used (red once it's 90 % full) and "X free of Y". The system drive
-  shows once as *System (/)*, however many subvolumes it's mounted as; other
+  shows once as *System (/)*, however many subvolumes it's mounted as, and
+  after it **Windows (C:)**, the Windows system's own drive with what it
+  takes up, once Windows programs have been set up. Other
   drives show their label and where they're mounted. USB drives, SD cards,
   discs and phones (from gvfs) have icons of their own. Drives that aren't
   mounted show their size without a bar, and are mounted when opened. Left
@@ -77,11 +155,42 @@ password where it needs one, and any failure shows at the top of the window.
 The list follows drives being plugged in, mounted and unmounted as it happens,
 and the space used every few seconds.
 
+**In Files.** Omarchy's file manager, Files (Folio), takes plugins, and the
+package ships one (`folio/windows-like/`, installed to
+`/usr/share/folio/plugins/windows-like/`; Files reads it when it starts and
+on F5):
+
+- a **This PC** section in the sidebar: This PC itself and, once Windows
+  programs are set up, Programs and Windows (C:), from
+  `omarchy-windows-like compat status --json`;
+- for a file a Windows program created, a **Windows program** row in the
+  details column naming it, from the mark the file carries
+  (`user.windows-like.program`) and the record of its install;
+- a **Windows Program** entry in the right-click menu of files under
+  `~/Programs`, `~/.local/share/windows` and `~/Games/Saves`, which opens
+  what that program created in Settings (`--page compatibility/files/<id>`).
+  A plugin's entries can't depend on the file itself, only on where it is, so
+  it shows for every file there and says so when no Windows program made the
+  one chosen.
+
+Where GNOME's Files (Nautilus) is used instead, with `nautilus-python`, two
+extensions do the same job from its right-click menu, as follows.
+
 Files (Nautilus) has no way for an extension to add a place to its sidebar or
 a view of its own, so the package adds a *This PC* item to Files' right-click
 menu on a folder's background instead (`nautilus/windows-like-this-pc.py`; it
-needs `python-nautilus`, and Files picks it up the next time it starts:
+needs `nautilus-python`, and Files picks it up the next time it starts:
 `nautilus -q`).
+
+Where Programs and Windows (C:) are comes from
+`omarchy-windows-like compat status --json`, asked now and then and kept in
+`~/.cache/windows-like-settings/compat-status.json`, so This PC opens at once
+and is the same as ever when Windows programs were never set up.
+
+On a file that a Windows program created, Files' right-click menu also says
+which (*Windows program: 7-Zip*), from the mark the file carries
+(`user.windows-like.program`), and opens what that program created in
+Settings (`nautilus/windows-like-program.py`).
 
 Both windows follow the Omarchy theme live: its accent and colors (light
 themes too) and Hyprland's rounding.
@@ -103,7 +212,7 @@ working; This PC is `windows-like-this-pc`.
 | Key | Action |
 |---|---|
 | Ctrl + F | Find a setting (↑ ↓ to choose, Enter to open, Esc to clear) |
-| Ctrl + 1, 2 | Go to a category |
+| Ctrl + 1, 2, 3 | Go to a category (Display, Package, Compatibility) |
 | Ctrl + Tab, Ctrl + Shift + Tab | Next / previous category |
 | Alt + ← | Back |
 | Space | Toggle the focused setting |
@@ -126,7 +235,10 @@ In This PC:
 
 ```sh
 bin/build    # build/windows-like-settings
-bin/test     # Qt tests, offscreen (fake hyprctl, lsblk, udisksctl and the rest: no real display or drive is touched)
+bin/test     # Qt tests, offscreen (fake hyprctl, lsblk, udisksctl, omarchy-windows-like and the rest: no real display, drive or Windows program is touched)
+python -I tests/test_nautilus_extension.py   # the Nautilus extension alone (bin/test runs it too)
+python -I tests/test_folio_plugin.py         # the Folio plugin alone (bin/test runs it too)
+python -I tests/onscreen.py [pages|files|all] [folder]   # screenshots from a real compositor, see below
 ```
 
 C++ reads and writes the settings and runs `apply` (`src/backend.*`), asks
@@ -137,11 +249,36 @@ tests run too), and finds
 This PC's drives (`src/drives.*`: `lsblk -J` for the drives, which gives the
 whole disk, partition, LUKS and LVM tree with labels, partition types, mount
 points and space in one call and is easy to test against canned output in
-`tests/data/`; `findmnt` and gvfs's FUSE folder for network locations). QML
+`tests/data/`; `findmnt` and gvfs's FUSE folder for network locations), and
+asks `omarchy-windows-like compat` about Windows programs and has it do
+things (`src/compat.*`: questions side by side, things that change something
+one after another, programs and the install terminal started and left alone;
+the tests run it against `tests/data/fake-compat.sh`). The window that shows
+while Windows is set up is `src/setup.*` and `src/SetupProgress.qml`. The
+Files extension's test loads it as Files does and gives it real files with
+the mark, in a temporary folder under `~/.cache`. With
+`OMARCHY_WINDOWS_LIKE_ROOT` set to a checkout, its `bin/omarchy-windows-like`
+is the one asked. QML
 is the window (`src/Main.qml`), a page per file (`src/*Page.qml`) built from
 cards (`src/SettingsCard.qml` and the switch, choice, slider and link cards
 on it); This PC is `src/ThisPC.qml` and its `src/Tile.qml`. The theme and language handling follow Omarchy's own apps (Omacut,
 Monologue).
+
+**Seeing it on a screen.** `tests/onscreen.py` runs the built app, and Files
+with the plugin, inside a disposable nested Hyprland (the repository's
+`tests/nested.py`) and takes screenshots with grim, into
+`~/.cache/owl-verify/onscreen` unless told otherwise. `pages` is the
+Compatibility page top to bottom, Installed programs, the list of what a
+program left behind, Separate Windows, a program's options and the Setting up
+Windows window, against the stand-in command. `files` is Files itself: a
+file a Windows program made (the details row, the right-click entry, which
+it then chooses and checks how Settings was started), the This PC section,
+and an `.exe` opened with Enter, which goes through the real runner and the
+Wine layer into a throwaway Windows (the prompt, then Setting up Windows).
+The nested compositor runs headless, so nothing opens on the screen in use;
+the home is a temporary folder under `~/.cache`, Files runs on a session bus
+of its own, and no X display is passed on. It needs `bin/build` to have run,
+and Hyprland, grim, wtype and (for `files`) folio and wine.
 
 To add a category, add it to `categories` in `Main.qml` and add its page to
 `pages` there with the same `pageId`; a page under it names it as its

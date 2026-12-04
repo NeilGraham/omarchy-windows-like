@@ -15,6 +15,11 @@ Usage: omarchy-windows-like <command>
              (asks for your password)
   build      Rebuild the drag-events plugin for the running Hyprland, reload it,
              and restart the shell so it runs the current WindowsLike.qml
+  run        Run a Windows program (.exe, .msi, .bat, .lnk) where it is:
+             omarchy-windows-like run <file> [arguments...]
+             omarchy-windows-like run --tool winecfg|regedit|control|taskmgr|...
+  compat     Windows programs: status, layers, versions, install, programs,
+             files, uninstall, undo, snapshots, kill... (compat --help lists them)
   status     Show what is installed
   uninstall  Undo everything setup did (the default layout is left as it is)
 USAGE
@@ -45,6 +50,9 @@ STATE_DIR="$HOME/.local/state/omarchy-windows-like"
 BAR_BACKUP="$STATE_DIR/bar-backup.json"
 SHELL_JSON="$HOME/.config/omarchy/shell.json"
 SHELL_TOML="$HOME/.config/omarchy/shell.toml"
+
+# Windows programs are run by the Python runner beside this script.
+COMPAT="$REPO/bin/windows-like-compat"
 
 say() { printf '%s\n' "$*"; }
 fail() { printf 'omarchy-windows-like: %s\n' "$*" >&2; exit 1; }
@@ -409,12 +417,22 @@ apply_floating_default() {
   fi
 }
 
+# Opening .exe and .msi files from Files follows compatibility.enabled and
+# .handleFiles, and Start's entries for Windows programs follow the layer
+# (their windows are named differently under Proton and Wine).
+apply_compatibility() {
+  [[ -x $COMPAT ]] && command -v python3 >/dev/null || return 0
+  "$COMPAT" compat associate auto || true
+  "$COMPAT" compat sync >/dev/null 2>&1 || true
+}
+
 cmd_apply() {
   command -v jq >/dev/null || fail "jq is required"
   seed_settings
   write_settings_lua
   apply_taskbar
   apply_floating_default
+  apply_compatibility
   if command -v hyprctl >/dev/null && hyprctl version >/dev/null 2>&1; then
     hyprctl reload >/dev/null
   fi
@@ -450,6 +468,10 @@ cmd_status() {
   say "hyprland.lua: $(grep -qxF "$REQUIRE_LINE" "$HYPR_MAIN" 2>/dev/null && echo "requires hypr.windows-like" || echo "not hooked up")"
   say "update hook: $([[ -x $HOOK_FILE ]] && echo installed || echo "not installed")"
   say "default layout: $(omarchy hyprland workspace layout default 2>/dev/null || echo unknown)"
+  say "windows programs: $("$COMPAT" compat status --json 2>/dev/null | jq -r '
+    (if .ready then "ready" elif (.missing | length) > 0 then "needs " + (.missing | join(", ")) else (.reason // "not ready") end)
+    + ", " + .layer + (if .resolved.name != "" then " (" + .resolved.name + ")" else "" end)
+    + (if .handlesFiles then ", opens .exe and .msi from Files" else "" end)' 2>/dev/null || echo unknown)"
 }
 
 cmd_uninstall() {
@@ -463,6 +485,8 @@ cmd_uninstall() {
   if ! dock_enabled; then
     omarchy plugin enable omarchy.dock >/dev/null 2>&1 || true
   fi
+  # The .exe and .msi association; Windows programs and their entries stay.
+  "$COMPAT" compat associate remove 2>/dev/null || true
   remove_require
   remove_fzf_binding
   rm -f "$HYPR_STUB" "$HOOK_FILE"
@@ -482,6 +506,7 @@ case ${1:-} in
   # (it can't be, when run without a terminal to answer in).
   install-app) shift; exec "$REPO/app/bin/install" --noconfirm "$@" ;;
   build) cmd_build ;;
+  run | compat) exec "$COMPAT" "$@" ;;
   status) cmd_status ;;
   uninstall) cmd_uninstall ;;
   -h | --help | help) usage ;;

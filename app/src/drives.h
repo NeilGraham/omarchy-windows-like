@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QFileSystemWatcher>
 #include <QJsonObject>
 #include <QObject>
@@ -18,6 +19,9 @@
 // Network shares come from `findmnt` (kernel mounts such as cifs and nfs) and
 // from gvfs's FUSE folder (shares, phones and cameras opened in Files).
 // Mounting, ejecting and powering off go through `udisksctl`, as Files does.
+// Where Windows programs live (Programs, and the Windows system as a drive)
+// comes from `omarchy-windows-like compat status`, asked now and then and
+// remembered between runs, so This PC never waits for it.
 class Drives : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList folders READ folders NOTIFY changed)
@@ -31,6 +35,8 @@ public:
         QString lsblk, findmnt, udisksctl;
         QStringList opener;  // run with the path to open after it
         QString gvfs;        // gvfs's FUSE folder, $XDG_RUNTIME_DIR/gvfs
+        QString compat;      // omarchy-windows-like, for where Windows programs live
+        QString compatCache; // its last answer, so the tiles are there at once
         bool watch = true;   // follow mounts and plugged devices live
     };
     // Tests pass fakes for every tool; the defaults are the real ones.
@@ -63,6 +69,12 @@ public:
     // Desktop, Documents, … from the XDG user dirs, skipping any that are
     // just the home folder or missing.
     static QVariantList userFolders();
+    // From `omarchy-windows-like compat status --json`: Programs, where
+    // Windows programs are installed, among the folders; and the Windows
+    // system's own drive as Windows (C:), with its size. Nothing for a folder
+    // that isn't there (or when Windows programs were never set up).
+    static QVariantList compatFolders(const QByteArray &statusJson);
+    static QVariantList compatDrives(const QByteArray &statusJson);
     // The mount point `udisksctl mount` reports.
     static QString mountedAt(const QString &udisksOutput);
     static Tools defaultTools();
@@ -85,7 +97,9 @@ private:
     QVariantList m_kernelNetwork;
     QString m_error;
     QList<QProcess *> m_pending;
-    QProcess m_lsblk, m_findmnt;
+    QProcess m_lsblk, m_findmnt, m_compat;
+    QByteArray m_compatStatus;
+    QElapsedTimer m_compatAsked;
     QTimer m_poll, m_debounce, m_findmntTimeout;
     QFileSystemWatcher m_watcher;
     QSocketNotifier *m_mounts = nullptr;

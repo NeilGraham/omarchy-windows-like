@@ -102,6 +102,8 @@ ItemDelegate {
                 text: tile.entry.locked ? qsTr("Locked · %1").arg(tile.entry.sizeText)
                     : tile.entry.hasUsage ? qsTr("%1 free of %2").arg(tile.entry.freeText).arg(tile.entry.sizeText)
                     : !tile.entry.mounted ? qsTr("Not mounted · %1").arg(tile.entry.sizeText)
+                    // The Windows system: what it takes up on the disk it's on.
+                    : tile.entry.kind === "windows" ? tile.entry.sizeText
                     : tile.entry.kind === "phone" ? qsTr("Portable device")
                     : qsTr("Network share")
                 font.pixelSize: 12

@@ -10,6 +10,7 @@ var search = "M10.5 4a6.5 6.5 0 1 1 0 13a6.5 6.5 0 1 1 0-13z M15.5 15.5l5 5"
 var chevron = "M9 5l7 7-7 7"
 var back = "M20 12H4 M10 6l-6 6 6 6"
 var external = "M14 4h6v6 M20 4l-9 9 M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4"
+var compatibility = "M4 5.2l7-1v7.3H4z M13 3.9l7-1v8.6h-7z M4 13.5h7v7.3l-7-1z M13 13.5h7v8.6l-7-1z"
 var info = "M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z M12 11v6 M12 7.5v.5"
 
 // This PC
@@ -26,6 +27,7 @@ var downloads = "M12 3v12 M7 10l5 5 5-5 M4 17v3h16v-3"
 var music = "M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0z M20 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0z"
 var pictures = "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M3 16l5-5 5 5 3-3 5 5 M15.5 8.5h.01"
 var videos = "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M10 9v6l5-3z"
+var programs = "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z"
 var refresh = "M20 12a8 8 0 1 1-2.3-5.7 M20 4v4.5h-4.5"
 var close = "M6 6l12 12 M18 6L6 18"
 
@@ -33,7 +35,7 @@ var close = "M6 6l12 12 M18 6L6 18"
 function forItem(item) {
     if (item.kind === "folder")
         return { desktop: display, documents: documents, downloads: downloads, music: music,
-                 pictures: pictures, videos: videos }[item.folder] || folder
-    return { system: systemDrive, usb: usb, sdcard: sdcard, optical: optical, phone: phone,
+                 pictures: pictures, videos: videos, programs: programs }[item.folder] || folder
+    return { system: systemDrive, windows: systemDrive, usb: usb, sdcard: sdcard, optical: optical, phone: phone,
              network: network }[item.kind] || drive
 }

@@ -3,6 +3,14 @@
     "one": "%n display connected",
     "other": "%n displays connected"
   },
+  "%n file(s)": {
+    "one": "%n file",
+    "other": "%n files"
+  },
+  "%n key(s) added": {
+    "one": "%n key added",
+    "other": "%n keys added"
+  },
   "Reverting to the previous display settings in %n second(s).": {
     "one": "Reverting to the previous display settings in %n second.",
     "other": "Reverting to the previous display settings in %n seconds."

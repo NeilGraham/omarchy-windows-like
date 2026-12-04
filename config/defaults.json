@@ -45,5 +45,29 @@
     "floatingDefault": true,
     "superZ": true,
     "scrollUnfocused": true
+  },
+  "compatibility": {
+    "enabled": true,
+    "layer": "proton",
+    "version": "latest",
+    "customPath": "",
+    "prefix": "",
+    "folders": {
+      "programs": "~/Programs",
+      "data": "~/.local/share/windows",
+      "saves": "~/Games/Saves",
+      "temp": "~/.cache/windows/temp"
+    },
+    "handleFiles": true,
+    "shortcuts": true,
+    "track": true,
+    "snapshots": 3,
+    "confirm": true,
+    "scale": "auto",
+    "windowsVersion": "",
+    "wayland": false,
+    "log": false,
+    "env": {},
+    "programs": {}
   }
 }

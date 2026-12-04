@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJSValue>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSaveFile>
@@ -173,7 +174,9 @@ QVariant Backend::value(const QString &path) const {
 }
 
 void Backend::setValue(const QString &path, const QVariant &value) {
-    const QJsonValue json = QJsonValue::fromVariant(value);
+    // An object made in QML (the environment variables) arrives wrapped.
+    const QJsonValue json = QJsonValue::fromVariant(value.userType() == qMetaTypeId<QJSValue>() ? value.value<QJSValue>().toVariant()
+                                                                                                : value);
     if (valueAt(m_merged, path) == json && !valueAt(m_user, path).isUndefined())
         return;
     m_user = withValueAt(m_user, path.split('.'), json);
@@ -192,9 +195,12 @@ void Backend::removeFromList(const QString &path, const QString &item) {
 }
 
 void Backend::resetToDefaults() {
-    // Pins are the user's own, not a setting to reset.
+    // Pins are the user's own, not a setting to reset. Nor is where Windows
+    // programs live: the layer and its version, the Windows system and the
+    // folders hold what's installed, and the defaults would point away from it.
     QJsonObject kept;
-    for (const QString path : {"taskbar.pinned", "start.pinned"}) {
+    for (const QString path : {"taskbar.pinned", "start.pinned", "compatibility.layer", "compatibility.version",
+                               "compatibility.customPath", "compatibility.prefix", "compatibility.folders"}) {
         const QJsonValue pins = valueAt(m_user, path);
         if (!pins.isUndefined())
             kept = withValueAt(kept, path.split('.'), pins);

@@ -122,6 +122,15 @@ if setting("general.scrollUnfocused", true) then
   hl.timer(scroll_unfocused, { type = "oneshot", timeout = 150 })
 end
 
+-- Windows programs under Wine name their windows after the program
+-- ("notepad++.exe"). They float on their own account, so a floating workspace
+-- leaves them the size they ask for (a dialog stays a dialog) instead of the
+-- size it gives a window it floats itself. Under Proton they are
+-- steam_app_<id>, which Omarchy already leaves alone as games.
+if setting("compatibility.enabled", true) then
+  o.window("^.+\\.[eE][xX][eE]$", { float = true })
+end
+
 -- Super + Z: the snap layout picker for the focused window, like Win + Z.
 if setting("general.superZ", true) then
   o.bind("SUPER + Z", "Snap layouts", hl.dsp.event("windows-like-toggle"))

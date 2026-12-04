@@ -31,12 +31,20 @@ ApplicationWindow {
     // with the same pageId under `pages`; its sub-pages name it as parentId.
     readonly property var categories: [
         { id: "display", title: qsTr("Display"), icon: Icons.display },
-        { id: "package", title: qsTr("Package"), icon: Icons.package_ }
+        { id: "package", title: qsTr("Package"), icon: Icons.package_ },
+        { id: "compatibility", title: qsTr("Compatibility"), icon: Icons.compatibility }
     ]
 
     readonly property var currentPage: findPage(pageId)
     readonly property var parentPage: currentPage && currentPage.parentId !== "" ? findPage(currentPage.parentId) : null
-    readonly property string categoryId: parentPage ? parentPage.pageId : pageId
+    // The category a page is under, however deep (Compatibility > Installed
+    // programs > a program's files).
+    readonly property string categoryId: {
+        let page = currentPage
+        while (page && page.parentId !== "" && findPage(page.parentId))
+            page = findPage(page.parentId)
+        return page ? page.pageId : pageId
+    }
     readonly property bool canGoBack: history.length > 0 || parentPage !== null
 
     function findPage(id) {
@@ -51,6 +59,32 @@ ApplicationWindow {
             return
         history = history.concat([pageId])
         pageId = id
+    }
+
+    // A page by its id, or a page and what it's to show after it:
+    // "compatibility/files/7-zip" is the Files page, for 7-zip.
+    function open(target) {
+        let id = target, argument = ""
+        while (!findPage(id)) {
+            const cut = id.lastIndexOf("/")
+            if (cut < 0)
+                return
+            argument = id.slice(cut + 1) + (argument !== "" ? "/" + argument : "")
+            id = id.slice(0, cut)
+        }
+        const page = findPage(id)
+        if (argument !== "" && typeof page.show === "function")
+            page.show(argument)
+        go(id)
+    }
+
+    // `--page compatibility/files/<program>`, as Files' right-click menu opens it.
+    // Back from there goes up to the page above, not to a page never seen.
+    Component.onCompleted: {
+        if (startPage === "")
+            return
+        open(startPage)
+        history = []
     }
 
     function back() {
@@ -153,6 +187,19 @@ ApplicationWindow {
         triggeredOnStart: true
         running: win.active && win.categoryId === "display"
         onTriggered: monitors.refresh()
+    }
+    // The same for Compatibility: everything when it comes to the front, then
+    // whether it's ready and what is running (a terminal may be installing it).
+    // It is asked once whenever the category is opened, in front or not
+    // (Files may open it behind another window).
+    readonly property bool compatibilityShown: categoryId === "compatibility"
+    onCompatibilityShownChanged: if (compatibilityShown) compat.refresh()
+    Timer {
+        interval: 3000
+        repeat: true
+        running: win.active && win.compatibilityShown
+        onRunningChanged: if (running) compat.refresh()
+        onTriggered: compat.poll()
     }
 
     // Right-to-left languages mirror the window; the Translator sets the
@@ -395,7 +442,8 @@ ApplicationWindow {
 
                     // The package's changes apply in the background.
                     BusyIndicator {
-                        visible: win.categoryId === "package" && backend.applying
+                        visible: (win.categoryId === "package" && backend.applying)
+                                 || (win.categoryId === "compatibility" && compat.busy)
                         running: visible
                         implicitWidth: 24
                         implicitHeight: 24
@@ -405,6 +453,12 @@ ApplicationWindow {
                         text: backend.status
                         opacity: 0.6
                     }
+                    // What Compatibility is doing: a download, an uninstall.
+                    Label {
+                        visible: win.categoryId === "compatibility" && compat.busy
+                        text: compat.doing
+                        opacity: 0.6
+                    }
                 }
 
                 // An error from saving or applying, like Windows' info bar.
@@ -412,8 +466,9 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.rightMargin: 16
                     Layout.bottomMargin: 12
-                    visible: win.categoryId === "package" && backend.error !== ""
-                    implicitHeight: errorText.implicitHeight + 24
+                    readonly property bool compatError: win.categoryId === "compatibility" && compat.error !== ""
+                    visible: (win.categoryId === "package" && backend.error !== "") || compatError
+                    implicitHeight: Math.max(errorText.implicitHeight, 32) + 24
                     radius: theme.radius
                     readonly property color danger: theme.danger
                     color: Qt.tint(theme.card, Qt.rgba(danger.r, danger.g, danger.b, 0.18))
@@ -430,8 +485,24 @@ ApplicationWindow {
                         Label {
                             id: errorText
                             Layout.fillWidth: true
-                            text: backend.error
+                            text: parent.parent.compatError ? compat.error : backend.error
                             wrapMode: Text.WordWrap
+                        }
+                        // Something that failed once stays said until dismissed.
+                        ToolButton {
+                            visible: parent.parent.compatError
+                            implicitWidth: 32
+                            implicitHeight: 32
+                            Accessible.name: qsTr("Dismiss")
+                            onClicked: compat.clearError()
+                            contentItem: Item {
+                                Icon {
+                                    anchors.centerIn: parent
+                                    path: Icons.close
+                                    color: Material.foreground
+                                    size: 14
+                                }
+                            }
                         }
                     }
                 }
@@ -447,11 +518,17 @@ ApplicationWindow {
                         return 0
                     }
 
-                    DisplayPage { onNavigate: target => win.go(target) }
-                    PackagePage { onNavigate: target => win.go(target) }
-                    TaskbarPage { onNavigate: target => win.go(target) }
-                    SnappingPage { onNavigate: target => win.go(target) }
-                    WindowsPage { onNavigate: target => win.go(target) }
+                    DisplayPage { onNavigate: target => win.open(target) }
+                    PackagePage { onNavigate: target => win.open(target) }
+                    TaskbarPage { onNavigate: target => win.open(target) }
+                    SnappingPage { onNavigate: target => win.open(target) }
+                    WindowsPage { onNavigate: target => win.open(target) }
+                    CompatibilityPage { onNavigate: target => win.open(target) }
+                    CompatVersionsPage { onNavigate: target => win.open(target) }
+                    CompatProgramsPage { onNavigate: target => win.open(target) }
+                    CompatFilesPage { onNavigate: target => win.open(target) }
+                    CompatProgramPage { onNavigate: target => win.open(target) }
+                    CompatEnvironmentsPage { onNavigate: target => win.open(target) }
                 }
             }
         }

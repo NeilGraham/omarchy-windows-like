@@ -4,6 +4,13 @@
 //
 // `windows-like-settings --this-pc` is This PC instead: folders, drives and
 // network locations with the space on each, opened in Files.
+//
+// `windows-like-settings --page compatibility` opens Settings on that page;
+// `--page compatibility/files/<program>` on what one Windows program created
+// (Files' right-click menu opens it so).
+//
+// `windows-like-settings --setup-progress <file>` is the small window the
+// runner shows while Windows is set up for a first run (see setup.h).
 
 #include <QGuiApplication>
 #include <QIcon>
@@ -14,8 +21,10 @@
 #include <memory>
 
 #include "backend.h"
+#include "compat.h"
 #include "drives.h"
 #include "monitors.h"
+#include "setup.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -43,21 +52,32 @@ int main(int argc, char *argv[]) {
     // Each window gets only what it uses.
     std::unique_ptr<Backend> backend;
     std::unique_ptr<Monitors> monitors;
+    std::unique_ptr<Compat> compat;
     std::unique_ptr<Drives> drives;
+    std::unique_ptr<SetupProgress> setup;
+    const qsizetype setupFile = app.arguments().indexOf("--setup-progress");
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
-    if (thisPc) {
+    if (setupFile >= 0) {
+        setup = std::make_unique<SetupProgress>(app.arguments().value(setupFile + 1));
+        engine.rootContext()->setContextProperty("setup", setup.get());
+        engine.load(QUrl("qrc:/SetupProgress.qml"));
+    } else if (thisPc) {
         drives = std::make_unique<Drives>();
         engine.rootContext()->setContextProperty("drives", drives.get());
         engine.load(QUrl("qrc:/ThisPC.qml"));
     } else {
         backend = std::make_unique<Backend>();
         monitors = std::make_unique<Monitors>();
+        compat = std::make_unique<Compat>();
+        const qsizetype page = app.arguments().indexOf("--page");
         engine.rootContext()->setContextProperty("backend", backend.get());
         engine.rootContext()->setContextProperty("monitors", monitors.get());
+        engine.rootContext()->setContextProperty("compat", compat.get());
+        engine.rootContext()->setContextProperty("startPage", page >= 0 ? app.arguments().value(page + 1) : QString());
         engine.load(QUrl("qrc:/Main.qml"));
     }
     if (engine.rootObjects().isEmpty())

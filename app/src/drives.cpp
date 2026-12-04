@@ -1,5 +1,7 @@
 #include "drives.h"
 
+#include "compat.h"
+
 #include <QCollator>
 #include <QDir>
 #include <QFileInfo>
@@ -7,6 +9,7 @@
 #include <QJsonDocument>
 #include <QLocale>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
 #include <QUrl>
@@ -307,6 +310,31 @@ QVariantList Drives::userFolders() {
     return out;
 }
 
+QVariantList Drives::compatFolders(const QByteArray &statusJson) {
+    const QJsonObject programs = QJsonDocument::fromJson(statusJson).object().value("folders").toObject()
+                                     .value("programs").toObject();
+    const QString path = QDir::cleanPath(programs.value("path").toString());
+    if (programs.value("path").toString().isEmpty() || !QFileInfo(path).isDir())
+        return {};
+    return {QVariantMap{{"id", path}, {"kind", "folder"}, {"folder", "programs"}, {"name", QFileInfo(path).fileName()},
+                        {"title", QFileInfo(path).fileName()}, {"path", path}, {"mounted", true}}};
+}
+
+QVariantList Drives::compatDrives(const QByteArray &statusJson) {
+    const QJsonObject prefix = QJsonDocument::fromJson(statusJson).object().value("prefix").toObject();
+    if (prefix.value("path").toString().isEmpty())
+        return {};
+    // C: is drive_c inside the Windows system; the rest of it is machinery.
+    const QString path = QDir::cleanPath(prefix.value("path").toString() + "/drive_c");
+    if (!QFileInfo(path).isDir())
+        return {};
+    QVariantMap item{{"id", "windows:" + path}, {"kind", "windows"}, {"name", tr("Windows (C:)")},
+                     {"title", tr("Windows (C:)")}, {"path", path}, {"mounted", true}, {"removable", false}};
+    // What it takes up is known; a share of the disk of its own it has none.
+    addUsage(item, number(prefix.value("size")), -1, -1);
+    return {item};
+}
+
 QString Drives::mountedAt(const QString &udisksOutput) {
     // "Mounted /dev/sdc1 at /run/media/nng/STICK" (older versions end in ".").
     static const QRegularExpression expression(R"(^Mounted \S+ at (.+?)\.?\s*$)", QRegularExpression::MultilineOption);
@@ -326,6 +354,9 @@ Drives::Tools Drives::defaultTools() {
                  : QStringList{"xdg-open"};
     const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
     tools.gvfs = runtime.isEmpty() ? QString() : runtime + "/gvfs";
+    tools.compat = Compat::findCommand();
+    tools.compatCache = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
+                        + "/windows-like-settings/compat-status.json";
     return tools;
 }
 
@@ -357,6 +388,26 @@ Drives::Drives(const Tools &tools, QObject *parent) : QObject(parent), m_tools(t
         finishRefresh();
     });
 
+    // Where Windows programs are: the last answer now, a new one when it comes.
+    if (!m_tools.compatCache.isEmpty()) {
+        QFile cache(m_tools.compatCache);
+        if (cache.open(QIODevice::ReadOnly))
+            m_compatStatus = cache.readAll();
+    }
+    connect(&m_compat, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+        const QByteArray answer = m_compat.readAllStandardOutput();
+        if (status != QProcess::NormalExit || code != 0 || !QJsonDocument::fromJson(answer).isObject() || answer == m_compatStatus)
+            return;
+        m_compatStatus = answer;
+        if (!m_tools.compatCache.isEmpty()) {
+            QDir().mkpath(QFileInfo(m_tools.compatCache).absolutePath());
+            QSaveFile cache(m_tools.compatCache);
+            if (cache.open(QIODevice::WriteOnly) && cache.write(answer) == answer.size())
+                cache.commit();
+        }
+        m_debounce.start();
+    });
+
     if (m_tools.watch) {
         // Mounting or unmounting anything wakes /proc/self/mountinfo.
         m_mountsFd = ::open("/proc/self/mountinfo", O_RDONLY | O_CLOEXEC);
@@ -386,7 +437,8 @@ Drives::Drives(const Tools &tools, QObject *parent) : QObject(parent), m_tools(t
 }
 
 Drives::~Drives() {
-    for (QProcess *process : {&m_lsblk, &m_findmnt})
+    m_compat.disconnect(this);
+    for (QProcess *process : {&m_lsblk, &m_findmnt, &m_compat})
         if (process->state() != QProcess::NotRunning) {
             process->kill();
             process->waitForFinished(1000);
@@ -405,6 +457,12 @@ void Drives::refresh() {
                                           "-o", "TARGET,SOURCE,FSTYPE,SIZE,USED,AVAIL"});
         m_findmntTimeout.start();
     }
+    // It starts Python and measures folders, so not with every refresh.
+    if (!m_tools.compat.isEmpty() && m_compat.state() == QProcess::NotRunning
+        && (!m_compatAsked.isValid() || m_compatAsked.elapsed() > 30000)) {
+        m_compatAsked.start();
+        m_compat.start(m_tools.compat, {"compat", "status", "--json"});
+    }
     if (m_lsblk.state() == QProcess::NotRunning && m_findmnt.state() == QProcess::NotRunning)
         finishRefresh();
 }
@@ -419,7 +477,11 @@ void Drives::finishRefresh() {
         for (const auto &item : parseGvfs(entries, m_tools.gvfs))
             (item.toMap().value("kind") == "phone" ? drives : network) << item;
     }
-    const QVariantList folders = userFolders();
+    // Windows (C:) after the system drive, as the next thing a Windows user looks for.
+    const qsizetype afterSystem = !drives.isEmpty() && drives.first().toMap().value("kind") == "system" ? 1 : 0;
+    for (const auto &item : compatDrives(m_compatStatus))
+        drives.insert(afterSystem, item);
+    const QVariantList folders = userFolders() + compatFolders(m_compatStatus);
     const bool different = visible(drives) != visible(m_drives) || visible(network) != visible(m_network) || folders != m_folders;
     m_drives = drives;
     m_network = network;

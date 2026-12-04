@@ -1,0 +1,11 @@
+{
+  "folio": 1,
+  "requires": ["python3", "windows-like-settings"],
+  "poll": { "command": ["./windows-like", "poll"], "every": 60 },
+  "section": { "title": "This PC" },
+  "actions": [
+    { "id": "program", "label": "Windows Program", "command": ["./windows-like", "program"],
+      "under": ["~/Programs/", "~/.local/share/windows/", "~/Games/Saves/"], "files": true, "single": true }
+  ],
+  "details": { "command": ["./windows-like", "details"] }
+}

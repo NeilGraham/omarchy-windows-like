@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Folio's side of omarchy-windows-like (see /usr/share/doc/folio/plugins.md):
+Files, Omarchy's file manager, runs these commands and reads the JSON they
+print.
+
+  poll        a This PC section in the sidebar: This PC itself, and once
+              Windows programs are set up, Programs (where they are
+              installed) and Windows (C:), from `compat status --json`
+  details F   in the details column, the Windows program that created F,
+              from the mark the file carries (user.windows-like.program)
+  program F   the right-click entry Windows Program: opens what that program
+              created, in Settings > Compatibility
+  this-pc     opens This PC
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+MARK = "user.windows-like.program"
+PLUGIN = "~/.config/omarchy/plugins/io.github.neilgraham.windows-like"
+
+
+def program_of(path):
+    """The id of the Windows program that created a file, or None."""
+    try:
+        return os.getxattr(path, MARK).decode("utf-8", "replace").strip() or None
+    except (OSError, AttributeError):
+        # Not marked, or a filesystem that keeps no attributes.
+        return None
+
+
+def compat_command():
+    """omarchy-windows-like, which a launcher's PATH may not include."""
+    root = os.environ.get("OMARCHY_WINDOWS_LIKE_ROOT")
+    candidates = [os.path.join(root, "bin", "omarchy-windows-like")] if root else []
+    candidates += [shutil.which("omarchy-windows-like"),
+                   os.path.expanduser("~/.local/bin/omarchy-windows-like"),
+                   os.path.expanduser(PLUGIN + "/bin/omarchy-windows-like")]
+    for candidate in candidates:
+        if candidate and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def ask(arguments, timeout):
+    """What `omarchy-windows-like compat …` prints as JSON, or None."""
+    command = compat_command()
+    if not command:
+        return None
+    try:
+        answer = subprocess.run([command, "compat", *arguments, "--json"], capture_output=True, text=True,
+                                timeout=timeout, check=False, stdin=subprocess.DEVNULL)
+        return json.loads(answer.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def name_of(program, path):
+    """The program's name: from the record of its install, else from the command, else its id."""
+    state = os.environ.get("OWL_STATE_DIR") or os.path.expanduser("~/.local/state/omarchy-windows-like")
+    try:
+        with open(os.path.join(state, "compat", "installs", program + ".json"), encoding="utf-8") as journal:
+            record = json.load(journal)
+        if isinstance(record, dict) and isinstance(record.get("name"), str) and record["name"]:
+            return record["name"]
+    except (OSError, ValueError):
+        pass
+    # The details column waits two seconds at most.
+    origin = ask(["origin", path], 1.5)
+    if isinstance(origin, dict) and isinstance(origin.get("name"), str) and origin["name"]:
+        return origin["name"]
+    return program
+
+
+def settings_command(*arguments):
+    """Settings, the way Omarchy starts apps."""
+    command = ["windows-like-settings", *arguments]
+    if shutil.which("uwsm-app"):
+        command = ["uwsm-app", "--"] + command
+    return command
+
+
+def start(command):
+    # A session of its own: Folio ends a command's whole group once it's done.
+    subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True)
+
+
+def poll():
+    items = [{"id": "this-pc", "name": "This PC", "icon": "this-pc.svg", "open": {"run": ["./windows-like", "this-pc"]}}]
+    status = ask(["status"], 8)
+    if isinstance(status, dict):
+        folders = status.get("folders") if isinstance(status.get("folders"), dict) else {}
+        programs = folders.get("programs") if isinstance(folders.get("programs"), dict) else {}
+        path = programs.get("path")
+        if isinstance(path, str) and os.path.isdir(path):
+            items.append({"id": "programs", "name": os.path.basename(path.rstrip("/")) or path, "icon": "folder",
+                          "open": {"path": path}})
+        prefix = status.get("prefix") if isinstance(status.get("prefix"), dict) else {}
+        drive = os.path.join(prefix["path"], "drive_c") if isinstance(prefix.get("path"), str) and prefix["path"] else ""
+        if drive and os.path.isdir(drive):
+            items.append({"id": "windows-c", "name": "Windows (C:)", "icon": "drive", "open": {"path": drive}})
+    return {"items": items}
+
+
+def details(path):
+    program = program_of(path)
+    return [["Windows program", name_of(program, path)]] if program else []
+
+
+def program(path):
+    marked = program_of(path)
+    if not marked:
+        return {"error": "No Windows program made this file."}
+    start(settings_command("--page", "compatibility/files/" + marked))
+    return {}
+
+
+def main(arguments):
+    command, rest = (arguments[0] if arguments else ""), arguments[1:]
+    if command == "poll":
+        result = poll()
+    elif command == "details" and rest:
+        result = details(rest[-1])
+    elif command == "program" and rest:
+        result = program(rest[-1])
+    elif command == "this-pc":
+        start(settings_command("--this-pc"))
+        result = {}
+    else:
+        print(__doc__, file=sys.stderr)
+        return 2
+    print(json.dumps(result))
+    return 1 if isinstance(result, dict) and "error" in result else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -97,7 +97,9 @@ ItemDelegate {
         ColumnLayout {
             id: belowColumn
             Layout.fillWidth: true
-            visible: children.length > 0
+            // Nothing under the title, or nothing showing (a list folded away),
+            // takes no room.
+            visible: children.length > 0 && implicitHeight > 0
         }
     }
 }

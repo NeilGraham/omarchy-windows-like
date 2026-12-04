@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Settings
-Comment=Display, and the taskbar and Start, snapping and tabs of omarchy-windows-like
+Comment=Display, the taskbar and Start, snapping and tabs of omarchy-windows-like, and running Windows programs
 Exec=windows-like-settings
 Icon=windows-like-settings
 Terminal=false
 Categories=Settings;Utility;
-Keywords=settings;windows;display;monitor;taskbar;start;snap;tabs;
+Keywords=settings;windows;display;monitor;taskbar;start;snap;tabs;compatibility;proton;wine;exe;
 StartupWMClass=windows-like-settings

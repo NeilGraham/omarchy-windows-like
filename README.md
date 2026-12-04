@@ -182,6 +182,123 @@ layout for every workspace, as windows behave on Windows. Super + L still
 switches a single workspace to tiling or scrolling; *Floating by default* in
 Settings turns it off.
 
+## Windows programs
+
+Double-click an `.exe` or `.msi` in Files and it runs, as on Windows; or
+from a terminal:
+
+```sh
+omarchy-windows-like run ~/Downloads/setup.exe          # an installer, a program, a .msi, a .bat, a .lnk
+omarchy-windows-like run --tool winecfg                 # or regedit, control, uninstaller, taskmgr, explorer, winetricks, cmd
+```
+
+It needs a compatibility layer: `omarchy-windows-like compat install` brings
+`umu-launcher` (for Proton, the default) or Wine, whichever
+*Settings > Compatibility* has chosen. The layers:
+
+| Layer | What runs |
+|---|---|
+| **Proton** (default) | UMU-Proton, Valve's stable Proton, fetched and kept current by umu |
+| **Proton-GE** | GloriousEggroll's build; the latest, or a version you download and pin |
+| **Proton from Steam** | A Proton that Steam has installed |
+| **Wine**, **Wine Staging** | The system's Wine |
+| **Custom** | A Proton folder or a `wine` binary you point at |
+
+**One Windows, in your own folders.** Every program installs into the same
+Windows system, and what a person would look for is a real folder in your
+home, which the Windows path is only a link to:
+
+| In Windows | Where it really is |
+|---|---|
+| `C:\Program Files`, `C:\Program Files (x86)` | `~/Programs`, `~/Programs/x86` |
+| Desktop, Documents, Downloads, Music, Pictures, Videos | your own |
+| `Saved Games`, `Documents\My Games` | `~/Games/Saves` |
+| `AppData\Roaming`, `Local`, `LocalLow`, `C:\ProgramData` | `~/.local/share/windows/roaming`, `local`, `locallow`, `programdata` |
+| `AppData\Local\Temp` | `~/.cache/windows/temp` |
+| `C:\windows` and the registry | `~/.local/share/omarchy-windows-like/windows` (the only hidden part) |
+
+A program anywhere else (a portable app unzipped in Downloads, a game folder
+on another disk) runs where it is, in its own folder, and reads and writes
+beside itself. Nothing is copied into Windows first.
+
+**Programs as apps.** The shortcuts an installer leaves in the Start Menu
+become entries in Start, with the program's own icon, and each program is its
+own button on the taskbar. Windows programs draw at your display's scale
+(`compatibility.scale`, `"auto"` or a number).
+
+**A record of what they created.** Each run is compared before and after:
+the files, folders and registry keys it added are kept as a journal per run
+and a record per program (`~/.local/state/omarchy-windows-like/compat/`), and
+each file is marked with the program's id
+(`getfattr -n user.windows-like.program <file>`). So:
+
+```sh
+omarchy-windows-like compat programs                 # what is installed, and how much room it takes
+omarchy-windows-like compat files <id>               # what a program created, by folder
+omarchy-windows-like compat origin <file>            # which program made this file
+omarchy-windows-like compat uninstall <id> --leftovers   # its own uninstaller, then what it left behind
+omarchy-windows-like compat undo <id>                # take an install back from its record
+```
+
+Saves and documents are listed but never removed. A copy of the Windows
+system (cheap on btrfs) is taken before each installer and before a change of
+layer: `compat snapshots`, `compat snapshot [label]`, `compat restore <id>`,
+and `compat reset --yes` for a new one (your programs' folders and files are
+outside it and stay).
+
+The rest: `compat status`, `layers`, `versions` (`versions download
+GE-Proton`, `versions remove <name>`), `sync` (Start's entries from the
+shortcuts), `folders move <programs|data|saves|temp> <path>`, `kill` (close
+every Windows program), `associate on|off` (opening them from Files), and
+`info <file>`. Each takes `--json`, which is what Settings reads.
+
+The first time a file from outside `~/Programs` is opened from Files, a
+prompt names it, its publisher and where it is from, with *Run*, *Cancel* and
+*Don't ask for this file again* (`compatibility.confirm`). It is a prompt,
+not a sandbox: a Windows program can read and change what you can. When a
+program fails to start, a notification shows the end of its log
+(`~/.local/state/omarchy-windows-like/compat/logs/`).
+
+**A Windows of its own** for the program that doesn't get along with the
+rest: `omarchy-windows-like run --separate setup.exe` installs it into a
+separate environment (its own registry, Program Files and AppData; your
+Documents and saves are still the shared ones), named after the program or
+with `--separate=<name>`. It keeps the layer and version in use when it was
+made (`compat environment set <name> layer wine` changes it), so one program
+can stay on Wine while the rest run under Proton, both at once. Its entries
+in Start run it there; `run --environment <name> <file>` and
+`run --environment <name> --tool winecfg` do so by hand.
+`compat environments` lists them, `compat environment remove <name> --yes`
+removes one.
+
+More settings, in `~/.config/omarchy-windows-like/settings.json` under
+`compatibility` (and in Settings > Compatibility):
+
+- `windowsVersion`: the Windows programs are told they run on: `"win11"`,
+  `"win10"`, `"win81"`, `"win7"`, or `""` to leave what the layer sets.
+- `wayland`: draw through Wayland instead of XWayland. Wine and Proton-GE
+  can; UMU-Proton and Steam's Proton are built without Wine's Wayland driver
+  and stay on XWayland (`compat status` says which).
+- `programs.<id>`: a program's own extras on the shared Windows,
+  `{"env": {"NAME": "value"}, "gameId": "umu-…"}`.
+- `env`: variables for every Windows program.
+
+What a program left behind after its uninstaller can be removed group by
+group: `compat leftovers <id>` lists them (program data, registry, what is
+still in Programs; saves and documents are listed as yours and never
+removed), `compat leftovers <id> remove --groups data,registry` removes
+those.
+
+The first time, Windows has to be set up (and Proton downloaded, about
+2 GB). Started from Files or Start, that shows a small *Setting up Windows*
+window from the Settings app, when it is installed.
+
+What it can't do: kernel-level anti-cheat and drivers, and Store packages
+(`.msix`). Files a program creates while others are running are put down to
+it by a best guess. Under *Proton from Steam* a console program runs but its
+output doesn't reach the terminal (Valve's build starts programs through its
+stand-in for Steam); the other layers pass it on.
+
 ## Install
 
 Requires Omarchy 4 (Hyprland 0.56+ with the Lua config) and a compiler
@@ -203,7 +320,11 @@ omarchy plugin add https://github.com/NeilGraham/omarchy-windows-like --enable
 4. installs a `post-update` hook that rebuilds the plugin after
    `omarchy update` brings a new Hyprland,
 5. makes floating the default workspace layout,
-6. links `omarchy-windows-like` into `~/.local/bin`.
+6. links `omarchy-windows-like` into `~/.local/bin`,
+7. makes `.exe`, `.msi` and Windows shortcuts open with
+   `omarchy-windows-like run` (a hidden `windows-like-run.desktop` in
+   `~/.local/share/applications`, set as their default app); *Open Windows
+   programs from Files* in Settings, or `compat associate off`, undoes it.
 
 Then, for the settings app: `omarchy-windows-like install-app` (it asks for
 your password to install the package).
@@ -265,8 +386,28 @@ python -I tests/test_keys.py native/drag-events/drag-events.so
 python -I tests/test_snap_fill.py native/drag-events/drag-events.so
 python -I tests/test_joint_resize.py native/drag-events/drag-events.so
 node --test tests/taskbar_model.test.js
+python -I tests/test_compat_unit.py
 app/bin/test
 ```
+
+`test_compat_unit.py` covers the runner for Windows programs without Wine:
+the environment built for each layer, the linked folders of a new prefix,
+journals and marks against fake folders, `.lnk` and PE parsing, desktop
+entries, Uninstall keys from a sample registry, and the commands' JSON.
+
+`python -I tests/test_compat_e2e.py [--layers proton,wine,proton-ge]` is the
+same end to end, and opt-in: it downloads 7-Zip, Notepad++ and Inno Setup
+(and the latest Proton-GE for that layer), installs, runs, uninstalls and
+undoes them through `run` and `compat` in a throwaway Windows system under
+`~/.cache/owl-compat-e2e`, and shows a few windows for a few seconds each
+(`--no-windows` skips those). Its second part (`--part more`) covers the
+rest: `compat install`, winetricks, the custom layer, a program on another
+mount (a tmpfs it mounts with `sudo` for the moment, skipped without
+passwordless sudo), the desktop's file associations in a throwaway
+`XDG_CONFIG_HOME`, the Windows version, per-program variables, leftovers,
+separate environments, Wayland and the setup window. It needs `umu-launcher` and `wine`; the
+variables that point the runner at throwaway folders are listed at the top
+of `compat/__init__.py`.
 
 `tests/preview_shell.py` runs Omarchy's real shell, with the taskbar applied
 to a copy of your shell config, inside a nested Hyprland and takes screenshots
