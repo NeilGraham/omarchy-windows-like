@@ -28,7 +28,16 @@
         <file alias="SnappingPage.qml">SnappingPage.qml</file>
         <file alias="TaskbarPage.qml">TaskbarPage.qml</file>
         <file alias="ThisPC.qml">ThisPC.qml</file>
+        <file alias="TaskManager.qml">TaskManager.qml</file>
         <file alias="Tile.qml">Tile.qml</file>
+        <file alias="TmCommand.qml">TmCommand.qml</file>
+        <file alias="TmDetails.qml">TmDetails.qml</file>
+        <file alias="TmGraph.qml">TmGraph.qml</file>
+        <file alias="TmIcons.js">TmIcons.js</file>
+        <file alias="TmPerformance.qml">TmPerformance.qml</file>
+        <file alias="TmProcesses.qml">TmProcesses.qml</file>
+        <file alias="TmServices.qml">TmServices.qml</file>
+        <file alias="TmTable.qml">TmTable.qml</file>
         <file alias="WindowsPage.qml">WindowsPage.qml</file>
         <file alias="i18n/en.json">i18n/en.json</file>
     </qresource>

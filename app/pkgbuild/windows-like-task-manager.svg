@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Task Manager (omarchy-windows-like): Glyphs.js's taskManagerSvg in the
+       package's own yellow. The taskbar draws it again in the Omarchy
+       theme's colors, over this one in the user's icon folder. -->
+  <defs><clipPath id="upper"><rect x="0" y="0" width="64" height="32"/></clipPath></defs>
+  <rect x="5" y="9" width="54" height="46" rx="8" fill="#FFD60A"/>
+  <rect x="5" y="9" width="54" height="46" rx="8" fill="#ffe254" clip-path="url(#upper)"/>
+  <rect x="11" y="15" width="42" height="34" rx="3.5" fill="#382f02"/>
+  <path fill="none" stroke="#f5f5f7" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="M15.5 35 H22 L26.5 23 L32.5 42 L37.5 29 L40.5 35 H48.5"/>
+</svg>

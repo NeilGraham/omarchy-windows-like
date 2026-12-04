@@ -1,4 +1,4 @@
-# Settings and This PC
+# Settings, This PC and Task Manager
 
 Settings laid out like Windows 11's: a search box and the categories down the
 left, the current page on the right under a large title, its settings in
@@ -197,6 +197,72 @@ Settings (`nautilus/windows-like-program.py`).
 Both windows follow the Omarchy theme live: its accent and colors (light
 themes too) and Hyprland's rounding.
 
+## Task Manager
+
+**Task Manager** (`windows-like-settings --task-manager`, its own launcher
+entry; **Ctrl + Shift + Esc**, or *Task Manager* in the taskbar's right-click
+menu) is Windows 11's, for what Linux can tell. The pages are down the left
+(≡ hides their names), search is across the top, and everything refreshes
+once a second. Started again, it brings the one already open to the front.
+
+- **Processes**, grouped as Windows groups them:
+  - **Apps**: whatever has a window (Hyprland is asked), named and drawn as
+    its desktop entry says, with every process it started inside it; a
+    program started from another app's window (a browser from a terminal) is
+    an app of its own. Open one (the arrow, double-click, →) for its
+    processes, a window by its title.
+  - **Background processes**: the rest of what is yours, each with its
+    helpers.
+  - **System processes**: other users' (root's services), and the kernel's
+    threads as one row, *Linux kernel*.
+
+  Columns are CPU (the share of all processors together, as on Windows),
+  Memory (what is the process's alone: resident less shared, like Windows'
+  private working set) and Disk (read and written in the last second, which
+  Linux tells only about your own processes), each shaded by how much it is,
+  with the whole computer's figure above the column. Click a heading to sort
+  by it. Linux does not say how much of the network or of a graphics card
+  each process uses, so there are no Network and GPU columns.
+
+  *End task* (Delete) asks the group's processes to close; *End task now*
+  (Shift + Delete, or the right-click menu) ends them outright. A process
+  that isn't yours is ended through `pkexec`, which asks for your password;
+  one that would take the session or the system with it (Hyprland, systemd,
+  anything of the system's) asks first. The right-click menu also has
+  *Switch to* (an app's window), *Go to details* and *Open file location*.
+  *Run new task* (Ctrl + N) runs a command as typed.
+- **Performance**: each device down the left with a small graph of its last
+  minute, and the one picked on the right, with its graphs, the figures now
+  and what it is:
+  - **CPU**: utilization as one graph or one for each logical processor;
+    speed, processes, threads, handles (open files), up time; sockets, cores,
+    logical processors, virtualization and the caches.
+  - **Memory**: in use over the last minute, and its composition (in use,
+    modified, standby, free); available, committed, cached and swap.
+  - **Disk N**: active time and transfer rate (read, and write dashed);
+    response time, capacity, model, type and whether the system is on it.
+    Loop devices, zram and volumes made of other disks are left out.
+  - **Ethernet / Wi-Fi**: throughput (receive, and send dashed), in bits as
+    Windows counts it; the adapter, link speed and addresses. Only real
+    adapters that are connected.
+  - **GPU N**: utilization and dedicated memory (and shared memory where the
+    card has it), temperature, power draw, fan, video encode and decode, the
+    driver and where the card is. NVIDIA cards are read from `nvidia-smi`
+    (one is kept running while Task Manager is open), AMD cards from `/sys`.
+    Intel cards say neither how busy they are nor their memory there, and
+    are left out.
+
+  Each kind of device is drawn in a color of the Omarchy theme (blue,
+  magenta, green, yellow, cyan), or its accent where the theme has none.
+- **Details**: every process on its own line with its PID, status, user,
+  CPU, memory, threads and command line; sorted by any column.
+- **Services**: systemd's services, the system's and your own, with whether
+  each is running, and Start, Stop and Restart (a system service asks for
+  your password the usual way).
+
+What isn't there: App history, Startup apps and Users, the Network and GPU
+columns on Processes, and efficiency mode.
+
 ## Install
 
 ```sh
@@ -204,10 +270,11 @@ omarchy-windows-like install-app     # or: app/bin/install
 ```
 
 It builds the app and installs it as an Arch package (`makepkg -fsi`, which
-asks for your password), so **Settings** and **This PC** appear in the
-launcher and in Start. The package, binary and Settings' desktop entry keep
-the id `windows-like-settings`, so pins and Start's settings button keep
-working; This PC is `windows-like-this-pc`.
+asks for your password), so **Settings**, **This PC** and **Task Manager**
+appear in the launcher and in Start. The package, binary and Settings' desktop
+entry keep the id `windows-like-settings`, so pins and Start's settings button
+keep working; This PC is `windows-like-this-pc` and Task Manager
+`windows-like-task-manager`.
 
 ## Shortcuts
 
@@ -233,6 +300,22 @@ In This PC:
 | ? | Show or hide the shortcuts |
 | Q | Quit |
 
+In Task Manager:
+
+| Key | Action |
+|---|---|
+| Ctrl + 1, 2, 3, 4 | Processes, Performance, Details, Services |
+| Ctrl + Tab, Ctrl + Shift + Tab | Next / previous page |
+| Ctrl + F | Search by name or PID (Esc to clear) |
+| Ctrl + N | Run new task |
+| ↑ ↓ | Move through the list (or the devices on Performance) |
+| → ← , Enter | Open / close a group |
+| Delete, Shift + Delete | End task; end it outright |
+| Menu, Shift + F10 | Switch to, End task, Go to details, Open file location |
+| F5 | Refresh now |
+| ? | Show or hide the shortcuts |
+| Q | Quit |
+
 ## Development
 
 ```sh
@@ -240,7 +323,7 @@ bin/build    # build/windows-like-settings
 bin/test     # Qt tests, offscreen (fake hyprctl, lsblk, udisksctl, omarchy-windows-like and the rest: no real display, drive or Windows program is touched)
 python -I tests/test_nautilus_extension.py   # the Nautilus extension alone (bin/test runs it too)
 python -I tests/test_folio_plugin.py         # the Folio plugin alone (bin/test runs it too)
-python -I tests/onscreen.py [pages|files|all] [folder]   # screenshots from a real compositor, see below
+python -I tests/onscreen.py [pages|files|taskmanager|all] [folder]   # screenshots from a real compositor, see below
 ```
 
 C++ reads and writes the settings and runs `apply` (`src/backend.*`), asks
@@ -255,7 +338,14 @@ points and space in one call and is easy to test against canned output in
 asks `omarchy-windows-like compat` about Windows programs and has it do
 things (`src/compat.*`: questions side by side, things that change something
 one after another, programs and the install terminal started and left alone;
-the tests run it against `tests/data/fake-compat.sh`). The window that shows
+the tests run it against `tests/data/fake-compat.sh`). Task Manager reads
+`/proc` and `/sys` itself (`src/procfs.*` for the text of the files,
+`src/processes.*` for the processes and how they group, `src/performance.*`
+for the devices and their last minute, `src/services.*` for systemctl), and
+hands its lists to QML through `src/rowmodel.*`, which changes only the rows
+that differ so a list refreshed every second keeps its place; its window is
+`src/TaskManager.qml` and the `src/Tm*.qml` beside it, and its tests
+(`tests/task-manager_tests.cpp`) run it on a made-up `/proc` and `/sys`. The window that shows
 while Windows is set up is `src/setup.*` and `src/SetupProgress.qml`. The
 Files extension's test loads it as Files does and gives it real files with
 the mark, in a temporary folder under `~/.cache`. With
@@ -277,6 +367,9 @@ file a Windows program made (the details row, the right-click entry, which
 it then chooses and checks how Settings was started), the This PC section,
 and an `.exe` opened with Enter, which goes through the real runner and the
 Wine layer into a throwaway Windows (the prompt, then Setting up Windows).
+`taskmanager` is Task Manager on what is really running: Processes (and a
+group opened, and a search), each device on Performance, Details, Services,
+Run new task and the shortcuts.
 The nested compositor runs headless, so nothing opens on the screen in use;
 the home is a temporary folder under `~/.cache`, Files runs on a session bus
 of its own, and no X display is passed on. It needs `bin/build` to have run,

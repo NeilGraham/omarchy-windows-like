@@ -9,6 +9,13 @@ qmake6 "$ROOT/tests/windows-like-settings_tests.pro"
 make -j"$(nproc)"
 QT_QPA_PLATFORM=offscreen ./windows-like-settings_tests
 
+# Task Manager: what it reads, how it groups, and that its window loads.
+mkdir -p "$ROOT/build/task-manager-tests"
+cd "$ROOT/build/task-manager-tests"
+qmake6 "$ROOT/tests/task-manager_tests.pro"
+make -j"$(nproc)"
+QT_QPA_PLATFORM=offscreen ./task-manager_tests
+
 # The Files extension, loaded as Files loads it, on real files that carry the mark.
 python3 -I "$ROOT/tests/test_nautilus_extension.py"
 

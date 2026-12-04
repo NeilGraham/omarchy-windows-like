@@ -158,6 +158,8 @@ BarWidget {
     var name = entry && entry.icon ? entry.icon : String(appId || "") || "application-x-executable"
     if (name === "windows-like-settings" && root.settingsIcon !== "")
       return root.settingsIcon
+    if (name === "windows-like-task-manager" && root.taskManagerIcon !== "")
+      return root.taskManagerIcon
     if (root.appLibrary)
       return root.appLibrary.iconSource(name)
     return Quickshell.iconPath(name, "application-x-executable")
@@ -664,12 +666,34 @@ BarWidget {
     atomicWrites: true
   }
 
+  // Task Manager's icon, the same way.
+  property string taskManagerIcon: ""
+  readonly property string taskManagerIconPath: Quickshell.env("HOME") + "/.local/state/omarchy-windows-like/task-manager-icon.svg"
+
+  FileView {
+    id: taskManagerIconFile
+    path: root.writesIcons ? root.taskManagerIconPath : ""
+    printErrors: false
+    atomicWrites: true
+    onSaved: root.taskManagerIcon = "file://" + root.taskManagerIconPath + "?" + root.iconColors
+  }
+
+  FileView {
+    id: taskManagerLauncherIconFile
+    path: root.writesIcons ? (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/icons/hicolor/scalable/apps/windows-like-task-manager.svg" : ""
+    printErrors: false
+    atomicWrites: true
+  }
+
   function writeSettingsIcon() {
     if (!root.writesIcons)
       return
     var svg = Glyphs.settingsSvg(root.themeAccent, root.themeText)
     settingsIconFile.setText(svg)
     launcherIconFile.setText(svg)
+    var taskManager = Glyphs.taskManagerSvg(root.themeAccent, root.themeText)
+    taskManagerIconFile.setText(taskManager)
+    taskManagerLauncherIconFile.setText(taskManager)
   }
   onIconColorsChanged: root.writeSettingsIcon()
 
@@ -727,6 +751,7 @@ BarWidget {
       { id: "worldclock", text: "World clock", checked: left.indexOf("omarchy.elsewhen") >= 0 },
       { id: "classic", text: "Start and apps on the left", checked: cfg.get("taskbar.style", "windows11") === "classic" },
       { separator: true },
+      { id: "taskmanager", text: "Task Manager" },
       { id: "settings", text: "Taskbar settings" }
     ]
   }
@@ -747,7 +772,11 @@ BarWidget {
       cfg.set("taskbar.leftWidgets", root.leftWidgetsWith("omarchy.elsewhen", !checked))
     else if (id === "classic")
       cfg.set("taskbar.style", checked ? "windows11" : "classic")
-    else if (id === "settings") {
+    else if (id === "taskmanager") {
+      // As Ctrl + Shift + Esc (hypr/windows-like.lua): Omarchy's Activity until the app has it.
+      Quickshell.execDetached(["sh", "-c", "test -e /usr/share/applications/windows-like-task-manager.desktop && exec uwsm-app -- windows-like-settings --task-manager || exec omarchy-launch-tui btop"])
+      relayout = false
+    } else if (id === "settings") {
       Quickshell.execDetached(["sh", "-c", "command -v windows-like-settings >/dev/null && exec uwsm-app -- windows-like-settings || exec omarchy-menu toggle setup"])
       relayout = false
     }
