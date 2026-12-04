@@ -273,6 +273,15 @@ class LayersTest(Sandbox):
     self.assertEqual(layers.dll_overrides('d3d11=n;'), 'd3d11=n;winemenubuilder.exe=d')
     self.assertEqual(layers.dll_overrides('winemenubuilder.exe=n'), 'winemenubuilder.exe=n')
 
+  def test_web_pages_in_programs_render_without_chromiums_sandbox(self):
+    for resolved in (layers.Resolved('proton', 'proton', 'UMU-Proton'), layers.Resolved('wine', 'wine', 'wine', wine='/usr/bin/wine')):
+      self.assertEqual(layers.build_env(self.cfg, resolved)['QTWEBENGINE_DISABLE_SANDBOX'], '1')
+    # The user's own value, from where they run it or from the settings, wins.
+    resolved = layers.Resolved('proton', 'proton', 'UMU-Proton')
+    self.assertEqual(layers.build_env(self.cfg, resolved, base={'QTWEBENGINE_DISABLE_SANDBOX': '0'})['QTWEBENGINE_DISABLE_SANDBOX'], '0')
+    self.settings(env={'QTWEBENGINE_DISABLE_SANDBOX': '0'})
+    self.assertEqual(layers.build_env(self.cfg, resolved)['QTWEBENGINE_DISABLE_SANDBOX'], '0')
+
   def test_game_numbers_are_steady_and_in_range(self):
     a = layers.game_number('C:\\Program Files\\7-Zip\\7zFM.exe')
     self.assertEqual(a, layers.game_number('c:\\program files\\7-zip\\7zfm.exe'))

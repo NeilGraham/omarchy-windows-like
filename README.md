@@ -304,6 +304,10 @@ The first time, Windows has to be set up (and Proton downloaded, about
 2 GB). Started from Files or Start, that shows a small *Setting up Windows*
 window from the Settings app, when it is installed.
 
+Programs with a web page inside (GOG Galaxy, and other Qt WebEngine apps)
+run with Chromium's sandbox off, `QTWEBENGINE_DISABLE_SANDBOX=1`: under Wine
+its renderer can't start, and every Windows program runs as you anyway.
+
 What it can't do: kernel-level anti-cheat and drivers, and Store packages
 (`.msix`). Files a program creates while others are running are put down to
 it by a best guess. Under *Proton from Steam* a console program runs but its

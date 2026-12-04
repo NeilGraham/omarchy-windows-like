@@ -136,6 +136,13 @@ Everything in the phases below exists, with these differences:
   failed to load*). DXC 1.10 itself validates and signs with its own
   validator and no longer loads `dxil.dll`; it is there for the programs
   that ship an older `dxcompiler.dll`.
+- **Programs with a web view inside run without Chromium's sandbox**
+  (`QTWEBENGINE_DISABLE_SANDBOX=1` for every program, a value of the user's
+  winning). Under Proton GE 11-16 GOG Galaxy 2.1's Qt WebEngine renderer
+  exited with code 43 the moment it started, three times, and Galaxy shut
+  down; with the sandbox off its login page loads and signing in works. The
+  sandbox wants Windows' restricted tokens and job objects, and under Wine
+  it would isolate nothing anyway: every Windows program runs as you.
 - **Not built:** a letter per mounted drive (the layers already make them);
   per-program *layer* overrides on the shared Windows (a separate
   environment is the way to give a program its own layer).

@@ -22,6 +22,12 @@ FAMILIES = {'proton': 'UMU-Proton', 'proton-ge': 'GE-Proton'}
 # Wine's menu builder writes entries that point at one layer, and under
 # Proton only empty folders; shortcuts are ours to write (shortcuts.py).
 NO_MENU_BUILDER = 'winemenubuilder.exe=d'
+# Chromium's renderer sandbox needs Windows' restricted tokens and job
+# objects, which Wine doesn't give it: a Qt WebEngine program's renderer
+# exits with code 43 at once, and GOG Galaxy closes after three tries. Under
+# Wine the sandbox would isolate nothing anyway: every Windows program runs
+# as you, with your files. Set for every program; a value of the user's wins.
+NO_WEBENGINE_SANDBOX = {'QTWEBENGINE_DISABLE_SANDBOX': '1'}
 # What Proton's container shows of the disk by itself.
 CONTAINER_SEES = ('/mnt', '/run/media', '/opt', '/tmp', '/media')
 GAMEID_BASE = 3900000000
@@ -302,6 +308,8 @@ def build_env(cfg, resolved, base=None, number=GAMEID_BASE, in_use=False, show=(
   if not cfg.get('log', False):
     # Wine's "fixme" chatter buries what went wrong; errors stay.
     env.setdefault('WINEDEBUG', 'fixme-all')
+  for name, value in NO_WEBENGINE_SANDBOX.items():
+    env.setdefault(name, value)
   if resolved.kind == 'proton':
     # A program's own id (which brings umu's fixes for that game) when its
     # settings name one.
