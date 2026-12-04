@@ -41,9 +41,9 @@ BarWidget {
   readonly property int slot: Math.round(barSize * 0.9)
   readonly property int iconSize: Math.round(barSize * 0.56)
   // An app button's second tile, for more than one window: how far it shows
-  // past the first, and how much shorter it is at each end.
-  readonly property int stackOffset: Math.max(3, Math.round(slot * 0.09))
-  readonly property int stackInset: Math.max(2, Math.round(slot * 0.08))
+  // past the first, and the see-through gap between them.
+  readonly property int stackOffset: Math.max(4, Math.round(slot * 0.13))
+  readonly property int stackGap: Math.max(1, Math.round(slot * 0.05))
 
   Settings {
     id: cfg
@@ -938,30 +938,59 @@ BarWidget {
         // in the room one tile takes.
         readonly property bool stacked: modelData.windows.length > 1
 
-        // Drawn opaque in a layer, then faded as the highlight is, so the
-        // tile behind doesn't show through the one in front.
+        // Drawn opaque in a layer, then faded as the highlight is. The tile
+        // behind is the same as the one in front, cut away along the front
+        // tile's edge with a see-through gap between them.
         Item {
+          id: highlight
           anchors.fill: parent
           visible: button.fill.a > 0
           opacity: button.fill.a
           layer.enabled: visible
+          readonly property color solid: Qt.rgba(button.fill.r, button.fill.g, button.fill.b, 1)
+          readonly property real frontWidth: width - (button.stacked ? root.stackOffset : 0)
 
           Rectangle {
-            visible: button.stacked
-            x: root.stackOffset
-            y: root.stackInset
-            width: parent.width - root.stackOffset
-            height: parent.height - 2 * root.stackInset
+            id: backTile
+            visible: false
+            width: parent.width
+            height: parent.height
             radius: button.radius
-            color: Qt.rgba(button.fill.r, button.fill.g, button.fill.b, 1)
-            opacity: 0.5
+            color: highlight.solid
+            layer.enabled: button.stacked
+          }
+
+          // The front tile, a gap wider: what is cut from the one behind.
+          Item {
+            id: frontCut
+            visible: false
+            width: parent.width
+            height: parent.height
+            layer.enabled: button.stacked
+            Rectangle {
+              width: highlight.frontWidth + root.stackGap
+              height: parent.height
+              radius: button.radius
+              color: "black"
+            }
+          }
+
+          MultiEffect {
+            visible: button.stacked
+            anchors.fill: backTile
+            source: backTile
+            maskEnabled: true
+            maskInverted: true
+            maskSource: frontCut
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 1.0
           }
 
           Rectangle {
-            width: parent.width - (button.stacked ? root.stackOffset : 0)
+            width: highlight.frontWidth
             height: parent.height
             radius: button.radius
-            color: Qt.rgba(button.fill.r, button.fill.g, button.fill.b, 1)
+            color: highlight.solid
           }
         }
 
