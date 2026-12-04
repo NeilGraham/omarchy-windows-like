@@ -368,6 +368,42 @@ def set_log_pixels(cfg, dpi):
   registry.set_values(user, r'Software\Wine\Fonts', {'LogPixels': dpi})
 
 
+# ---------- Light or dark ----------
+
+PERSONALIZE = r'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+
+
+def theme_mode(cfg):
+  """'light' or 'dark' for Windows programs: compatibility.theme when it says
+  which, otherwise the desktop's (Omarchy's theme sets GNOME's color-scheme);
+  None when nothing says."""
+  setting = str(cfg.env.get('OWL_COMPAT_THEME') or cfg.get('theme', 'auto') or 'auto')
+  if setting in ('light', 'dark'):
+    return setting
+  try:
+    out = subprocess.run(['gsettings', 'get', 'org.gnome.desktop.interface', 'color-scheme'],
+                         capture_output=True, text=True, timeout=3, env=cfg.env).stdout
+  except (OSError, subprocess.SubprocessError):
+    return None
+  return {'prefer-dark': 'dark', 'prefer-light': 'light'}.get(out.strip().strip("'"))
+
+
+def light_values(mode):
+  """What Windows programs read to choose their colors (WinSCP among them)."""
+  light = 1 if mode == 'light' else 0
+  return {'AppsUseLightTheme': light, 'SystemUsesLightTheme': light}
+
+
+def current_theme(cfg):
+  value = registry.get_value(cfg.prefix / 'user.reg', PERSONALIZE, 'AppsUseLightTheme')
+  return None if value is None else ('light' if value else 'dark')
+
+
+def set_theme(cfg, mode):
+  """Writes the mode into the registry file; for when no wineserver runs."""
+  registry.set_values(cfg.prefix / 'user.reg', PERSONALIZE, light_values(mode))
+
+
 # ---------- Sizes ----------
 
 def size_of(path):

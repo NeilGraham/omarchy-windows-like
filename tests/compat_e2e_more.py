@@ -464,6 +464,35 @@ def shader_compiler():
     settings(shaderCompiler=True)
 
 
+def directx_vulkan():
+  """Under the Wine layer, Direct3D 11 and 12 go through DXVK and VKD3D-Proton
+  (vulkan.py): the probe sees the real GPU, shader model 6 and a ray tracing
+  tier; with compatibility.directxVulkan off, Wine's own, which has no
+  Direct3D 12 device to give at feature level 12."""
+  compiler = shutil.which('x86_64-w64-mingw32-gcc')
+  if not have('wine') or not compiler:
+    skip('DirectX through Vulkan', 'needs the wine layer and x86_64-w64-mingw32-gcc')
+    return
+  probe = ROOT / 'd3dprobe' / 'd3dprobe.exe'
+  probe.parent.mkdir(parents=True, exist_ok=True)
+  built = subprocess.run([compiler, '-O1', '-o', str(probe), str(e2e.REPO / 'tests' / 'data' / 'd3dprobe.c'),
+                          '-ld3d11', '-ld3d12', '-ldxgi', '-ldxguid'], capture_output=True, text=True)
+  if built.returncode != 0:
+    skip('DirectX through Vulkan', 'the probe did not build: ' + built.stderr[-200:])
+    return
+  under('wine', directxVulkan=True)
+  on = owl('run', probe)
+  check('DirectX through Vulkan: Direct3D 12 with shader model 6 and ray tracing under Wine',
+        'd3d12: shader model 6.' in on.stdout and 'raytracing tier 0,' not in on.stdout, on.stdout + on.stderr[-300:])
+  linked = ask('dxvk')['windows'][0]['linked']
+  check('DirectX through Vulkan: DXVK and VKD3D-Proton linked into system32 and syswow64', len(linked) == 14, str(linked))
+  under('wine', directxVulkan=False)
+  off = owl('run', probe)
+  check("DirectX through Vulkan: off, Wine's own Direct3D again", 'shader model 6.' not in off.stdout and off.returncode == 0,
+        off.stdout + off.stderr[-300:])
+  under('wine', directxVulkan=True)
+
+
 def download_stage():
   """The setup window while umu really downloads: only when asked for
   (--only download_stage), since it fetches UMU-Proton again (about 500 MB
@@ -547,3 +576,4 @@ def run():
   wayland()
   setup_window()
   shader_compiler()
+  directx_vulkan()

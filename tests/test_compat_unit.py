@@ -21,7 +21,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 sys.dont_write_bytecode = True
 
-from compat import associate, dxc, journal, layers, lnk, pe, prefix, registry, runner, shortcuts, versions  # noqa: E402
+from compat import associate, dxc, gog, journal, layers, lnk, pe, prefix, registry, runner, shortcuts, versions, vulkan  # noqa: E402
 from compat.config import Config, merge  # noqa: E402
 
 SYSTEM_REG = r'''WINE REGISTRY Version 2
@@ -428,6 +428,21 @@ class PrefixTest(Sandbox):
     self.assertIn('"FontSmoothing"="2"', text)
     self.assertEqual(registry.get_value(self.cfg.prefix / 'user.reg', 'Software\\Wine\\Fonts', 'LogPixels'), 192)
 
+  def test_light_or_dark(self):
+    self.fake_prefix()
+    for mode, value in (('dark', 0), ('light', 1)):
+      self.env['OWL_COMPAT_THEME'] = mode
+      cfg = Config(self.env)
+      self.assertEqual(prefix.theme_mode(cfg), mode)
+      self.assertEqual(runner.set_theme(cfg, None, None, live=False), mode)
+      self.assertEqual(registry.get_value(cfg.prefix / 'user.reg', prefix.PERSONALIZE, 'AppsUseLightTheme'), value)
+      self.assertEqual(registry.get_value(cfg.prefix / 'user.reg', prefix.PERSONALIZE, 'SystemUsesLightTheme'), value)
+      self.assertEqual(prefix.current_theme(cfg), mode)
+    # The setting wins over the desktop.
+    del self.env['OWL_COMPAT_THEME']
+    self.settings(theme='dark')
+    self.assertEqual(prefix.theme_mode(Config(self.env)), 'dark')
+
   def test_snapshots(self):
     self.fake_prefix()
     prefix.write_marker(self.cfg, layers.Resolved('proton', 'proton', 'UMU-Proton-11'))
@@ -812,6 +827,183 @@ class ShaderCompilerTest(Sandbox):
     (system32 / 'app.dll').write_text('dll')
     files, _, _ = journal.run_difference(self.cfg, watched, before, since)
     self.assertEqual([os.path.basename(p) for p in files], ['app.dll'])
+
+
+def translator_tar(top, arch_folders, dlls, mode, machines={'x64': 0x8664, 'x32': 0x14c, 'x86': 0x14c}):
+  import io
+  import tarfile
+  data = io.BytesIO()
+  with tarfile.open(fileobj=data, mode=mode) as tar:
+    for folder in arch_folders:
+      for dll in dlls:
+        body = tiny_exe({'OriginalFilename': dll}, machines[folder])
+        info = tarfile.TarInfo(f'{top}/{folder}/{dll}.dll')
+        info.size = len(body)
+        tar.addfile(info, io.BytesIO(body))
+  return data.getvalue()
+
+
+class FakeTranslatorReleases:
+  """GitHub for DXVK and VKD3D-Proton: each one's latest release and archive."""
+
+  def __init__(self, tag='v3.2'):
+    import hashlib
+    self.archives = {
+      'dxvk': (f'dxvk-{tag[1:]}.tar.gz', translator_tar(f'dxvk-{tag[1:]}', ('x64', 'x32'), vulkan.COMPONENTS['dxvk']['dlls'], 'w:gz')),
+      'vkd3d-proton': (f'vkd3d-proton-{tag[1:]}.tar.zst',
+                       translator_tar(f'vkd3d-proton-{tag[1:]}', ('x64', 'x86'), vulkan.COMPONENTS['vkd3d-proton']['dlls'], 'w:zst')),
+    }
+    self.tag, self.sha = tag, {k: hashlib.sha256(v[1]).hexdigest() for k, v in self.archives.items()}
+    self.calls = []
+
+  def __call__(self, url, timeout=None):
+    self.calls.append(url)
+    for name, component in vulkan.COMPONENTS.items():
+      asset, body = self.archives[name]
+      if url == f'https://api.github.com/repos/{component["repository"]}/releases/latest':
+        return url, json.dumps({'tag_name': self.tag, 'assets': [
+          {'name': asset, 'browser_download_url': f'https://x/{asset}', 'size': len(body), 'digest': f'sha256:{self.sha[name]}'}]}).encode()
+      if url == f'https://x/{asset}':
+        return url, body
+    raise OSError(f'offline: {url}')
+
+
+class VulkanTest(Sandbox):
+  WINE = layers.Resolved('wine', 'wine', 'wine-11.23', wine='/usr/bin/wine')
+  PROTON = layers.Resolved('proton', 'proton', 'UMU-Proton')
+
+  def setUp(self):
+    super().setUp()
+    self.fake_prefix()
+    self.system32, self.syswow64 = self.cfg.drive_c / 'windows/system32', self.cfg.drive_c / 'windows/syswow64'
+    self.syswow64.mkdir()
+    # Wine's placeholders for its own Direct3D.
+    for folder in (self.system32, self.syswow64):
+      for name in vulkan.NAMES:
+        (folder / name).write_text('wine placeholder')
+
+  def test_download_link_and_put_back(self):
+    fetcher = FakeTranslatorReleases()
+    self.assertEqual(vulkan.download(self.cfg, fetcher), {'dxvk': 'v3.2', 'vkd3d-proton': 'v3.2'})
+    self.assertTrue(vulkan.complete(self.cfg))
+    self.assertEqual(pe.info(vulkan.folder(self.cfg) / 'dxvk/x86/d3d9.dll', with_hash=False)['arch'], 'x86')
+    made = vulkan.link(self.cfg)
+    self.assertEqual(len(made), 14)
+    self.assertEqual(os.readlink(self.system32 / 'd3d12.dll'), str(vulkan.folder(self.cfg) / 'vkd3d-proton/x64/d3d12.dll'))
+    self.assertEqual(os.readlink(self.syswow64 / 'dxgi.dll'), str(vulkan.folder(self.cfg) / 'dxvk/x86/dxgi.dll'))
+    # Wine's own are kept aside, and come back when the links go.
+    self.assertEqual((self.system32 / '.d3d11.dll.windows-like-original').read_text(), 'wine placeholder')
+    self.assertEqual(vulkan.link(self.cfg), [])
+    self.assertEqual(len(vulkan.withdraw(self.cfg)), 14)
+    self.assertEqual((self.system32 / 'd3d11.dll').read_text(), 'wine placeholder')
+    self.assertFalse(any('windows-like' in n for n in os.listdir(self.system32)))
+    # The same release again is not downloaded again.
+    fetcher.calls.clear()
+    vulkan.download(self.cfg, fetcher)
+    self.assertFalse(any(c.startswith('https://x/') for c in fetcher.calls))
+
+  def test_only_under_wine_and_only_when_on(self):
+    fetcher = FakeTranslatorReleases()
+    self.assertFalse(vulkan.provide(self.cfg, self.PROTON, fetcher=fetcher))
+    self.assertEqual(fetcher.calls, [])
+    self.assertEqual(vulkan.overrides(self.cfg, self.WINE), '')
+    self.assertTrue(vulkan.provide(self.cfg, self.WINE, fetcher=fetcher))
+    self.assertEqual(vulkan.overrides(self.cfg, self.PROTON), '')
+    self.assertEqual(vulkan.overrides(self.cfg, self.WINE), 'd3d8,d3d9,d3d10core,d3d11,dxgi,d3d12,d3d12core=n,b')
+    self.assertIn('d3d12core=n,b', layers.build_env(self.cfg, self.WINE)['WINEDLLOVERRIDES'])
+    self.assertNotIn('d3d12', layers.build_env(self.cfg, self.PROTON)['WINEDLLOVERRIDES'])
+    # The user's own word on those DLLs wins.
+    self.settings(env={'WINEDLLOVERRIDES': 'd3d11=b'})
+    self.assertEqual(layers.build_env(self.cfg, self.WINE)['WINEDLLOVERRIDES'], 'd3d11=b;winemenubuilder.exe=d')
+    self.settings(directxVulkan=False)
+    self.assertFalse(vulkan.provide(self.cfg, self.WINE, fetcher=fetcher))
+    self.assertEqual(vulkan.linked(self.cfg), [])
+    self.assertEqual((self.syswow64 / 'd3d9.dll').read_text(), 'wine placeholder')
+
+  def test_a_failed_download_runs_on_wines_own(self):
+    def offline(url, timeout=None):
+      raise OSError('offline')
+    self.assertFalse(vulkan.provide(self.cfg, self.WINE, fetcher=offline))
+    self.assertIn('offline', vulkan.status(self.cfg)['error'])
+    self.assertEqual((self.system32 / 'd3d11.dll').read_text(), 'wine placeholder')
+
+
+GOG_INFO = {'gameId': '1454315831', 'rootGameId': '1454315831', 'name': 'Fallout 3', 'playTasks': [
+  {'category': 'launcher', 'isPrimary': True, 'name': 'Fallout 3', 'path': 'FalloutLauncher.exe', 'type': 'FileTask'},
+  {'category': 'game', 'isHidden': True, 'name': 'Fallout 3', 'path': 'Fallout3.exe', 'type': 'FileTask'},
+  {'category': 'tool', 'name': 'G.E.C.K.', 'path': 'Geck.exe', 'type': 'FileTask'},
+  {'category': 'document', 'link': 'http://www.gog.com/support', 'name': 'Support', 'type': 'URLTask'}]}
+
+
+class GogTest(Sandbox):
+  def setUp(self):
+    super().setUp()
+    self.fake_prefix()
+    prefix.ensure_links(self.cfg)
+    self.game = self.cfg.programs_x86 / 'Fallout 3'
+    self.game.mkdir(parents=True)
+    for exe in ('FalloutLauncher.exe', 'Fallout3.exe', 'Geck.exe'):
+      (self.game / exe).write_bytes(b'MZ')
+    (self.game / 'goggame-1454315831.info').write_text(json.dumps(GOG_INFO))
+
+  def galaxy_link(self, path='C:\\Program Files (x86)\\Fallout 3'):
+    return {'target': 'C:\\Program Files\\GOG Galaxy\\GalaxyClient.exe',
+            'arguments': f'/command=runGame /gameId=1454315831 /path="{path}"'}
+
+  def test_a_shortcut_through_galaxy_is_the_games(self):
+    game = gog.through_galaxy(self.cfg, self.galaxy_link())
+    self.assertEqual(os.path.realpath(game['target']), os.path.realpath(self.game / 'FalloutLauncher.exe'))
+    self.assertEqual(os.path.realpath(game['working_dir']), os.path.realpath(self.game))
+    self.assertIsNone(gog.through_galaxy(self.cfg, {'target': 'C:\\x\\Game.exe', 'arguments': ''}))
+    self.assertIsNone(gog.through_galaxy(self.cfg, self.galaxy_link('C:\\Nowhere')))
+    shortcut = self.cfg.drive_c / 'ProgramData/Microsoft/Windows/Start Menu/Programs/Fallout 3.lnk'
+    shortcut.parent.mkdir(parents=True, exist_ok=True)
+    shortcut.write_bytes(b'')
+    real_read = lnk.read
+    lnk.read = lambda path: {**self.galaxy_link(), 'working_dir': '', 'name': '', 'icon': '', 'icon_index': 0}
+    try:
+      launch = runner.plan(self.cfg, str(shortcut))
+      found = {s['name']: s['target'] for s in shortcuts.find_shortcuts(self.cfg)}
+    finally:
+      lnk.read = real_read
+    self.assertEqual(launch.args, ['C:\\Program Files (x86)\\Fallout 3\\FalloutLauncher.exe'])
+    self.assertEqual(os.path.realpath(found['Fallout 3']), os.path.realpath(self.game / 'FalloutLauncher.exe'))
+
+  def test_umu_id_from_protons_database_then_umus_server(self):
+    database = self.cfg.tools / 'GE-Proton11-16' / 'protonfixes' / 'umu-database.csv'
+    database.parent.mkdir(parents=True)
+    database.write_text('TITLE,STORE,CODENAME,UMU_ID\nFallout 3: Game of the Year Edition,gog,1454315831,umu-22370,,,\n')
+    def offline(url, timeout=None):
+      raise OSError('offline')
+    self.assertEqual(gog.umu_id(self.cfg, self.game / 'Fallout3.exe', offline), 'umu-22370')
+    # A tool of the game's is no game.
+    self.assertIsNone(gog.umu_id(self.cfg, self.game / 'Geck.exe', offline))
+    extras = gog.extras(self.cfg, {}, self.game / 'FalloutLauncher.exe', offline)
+    self.assertEqual(extras, {'gameId': 'umu-22370', 'env': {'STORE': 'gog'}})
+    self.assertEqual(gog.extras(self.cfg, {'gameId': 'umu-1'}, self.game / 'Fallout3.exe', offline), {'gameId': 'umu-1'})
+    self.assertEqual(shortcuts.program_number(self.cfg, str(self.game / 'Fallout3.exe'), 'fallout-3'), 22370)
+    # Not in the database: umu's server is asked, and the answer kept.
+    database.unlink()
+    asked = []
+    def umu(url, timeout=None):
+      asked.append(url)
+      return url, b'[{"title":"Fallout 3","umu_id":"umu-22370"}]'
+    self.assertEqual(gog.umu_id(self.cfg, self.game / 'Fallout3.exe', umu), 'umu-22370')
+    self.assertEqual(gog.umu_id(self.cfg, self.game / 'Fallout3.exe', umu), 'umu-22370')
+    self.assertEqual(len(asked), 1)
+    self.assertIn('codename=1454315831&store=gog', asked[0])
+    self.settings(gameFixes=False)
+    self.assertIsNone(gog.umu_id(self.cfg, self.game / 'Fallout3.exe', umu))
+
+  def test_an_installers_own_entry_among_the_runtimes_it_brings(self):
+    files = [str(os.path.realpath(self.game / name)) for name in ('Fallout3.exe', 'FalloutLauncher.exe')]
+    entries = [
+      {'name': 'Microsoft Visual C++ 2005 Redistributable (x64)', 'location': '', 'icon': '', 'uninstall': 'MsiExec.exe /X{AD8A2FA1}'},
+      {'name': 'Fallout 3', 'location': 'C:\\Program Files (x86)\\Fallout 3', 'icon': '', 'uninstall': ''},
+      {'name': 'Microsoft Visual C++ 2005 Redistributable', 'location': '', 'icon': '', 'uninstall': 'MsiExec.exe /X{7299052b}'},
+    ]
+    self.assertEqual(runner.main_entry(self.cfg, entries, files, {'name': 'Fallout 3'})['name'], 'Fallout 3')
+    self.assertEqual(runner.main_entry(self.cfg, entries[:1], files, {})['name'], entries[0]['name'])
 
 
 class JournalTest(Sandbox):

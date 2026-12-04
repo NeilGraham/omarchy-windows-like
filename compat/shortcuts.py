@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from . import journal, layers, lnk, prefix
+from . import gog, journal, layers, lnk, prefix
 from .config import CLI
 
 PREFIX = 'windows-like-app-'
@@ -55,10 +55,13 @@ def find_shortcuts(cfg):
           continue
         if SKIP_TARGET.match(target.replace('/', '\\').rsplit('\\', 1)[-1]):
           continue
-        unix = prefix.to_unix(cfg, target)
+        # A GOG game's shortcut through Galaxy is the game's (gog.py); the
+        # runner follows it there too.
+        game = gog.through_galaxy(cfg, link)
+        unix = game['target'] if game else prefix.to_unix(cfg, target)
         if not unix or not os.path.isfile(unix):
           continue
-        key = (os.path.realpath(unix).lower(), link['arguments'])
+        key = (os.path.realpath(unix).lower(), game['arguments'] if game else link['arguments'])
         if key in seen:
           continue
         seen.add(key)
@@ -81,7 +84,7 @@ def program_number(cfg, target, program=None):
   (compatibility.programs.<id>.gameId, when that is umu-<number>)."""
   if program is None:
     program = journal.program_for_file(cfg, target)[0]
-  chosen = re.fullmatch(r'umu-(\d+)', str(cfg.program_extras(program).get('gameId', '')))
+  chosen = re.fullmatch(r'umu-(\d+)', str(cfg.program_extras(program).get('gameId', '') or gog.umu_id(cfg, target) or ''))
   if chosen:
     return int(chosen.group(1))
   place = prefix.to_windows(cfg, os.path.realpath(target))

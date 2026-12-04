@@ -13,6 +13,8 @@ throwaway folders while the real home keeps umu's downloads:
   OWL_MIMEAPPS          the file that holds the default apps (~/.config/mimeapps.list)
   OWL_TOOLS_DIR         downloaded Protons (~/.local/share/Steam/compatibilitytools.d)
   OWL_DXC_DIR           the DirectX Shader Compiler's download (<OWL_DATA_DIR>/dxc)
+  OWL_VULKAN_DIR        DXVK's and VKD3D-Proton's downloads (<OWL_DATA_DIR>/vulkan)
+  OWL_COMPAT_THEME      light or dark, instead of asking the desktop
   OWL_STEAM_DIR         Steam (~/.local/share/Steam)
   OWL_XDG_DESKTOP, OWL_XDG_DOCUMENTS, OWL_XDG_DOWNLOADS, OWL_XDG_MUSIC,
   OWL_XDG_PICTURES, OWL_XDG_VIDEOS

@@ -8,6 +8,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from . import vulkan
+
 LAYERS = (
   ('proton', 'Proton (latest stable)', 'proton'),
   ('proton-ge', 'Proton-GE', 'proton'),
@@ -305,6 +307,11 @@ def build_env(cfg, resolved, base=None, number=GAMEID_BASE, in_use=False, show=(
   wayland = bool(cfg.get('wayland', False)) and wayland_support(cfg, resolved)[0]
   env['WINEPREFIX'] = str(cfg.prefix)
   env['WINEDLLOVERRIDES'] = dll_overrides(settings_env.pop('WINEDLLOVERRIDES', None) or env.get('WINEDLLOVERRIDES'))
+  # Under Wine, DXVK and VKD3D-Proton in place of Wine's Direct3D (vulkan.py),
+  # unless the user's overrides already say what those DLLs should be.
+  vk = vulkan.overrides(cfg, resolved)
+  if vk and not any(re.search(rf'(?i)\b{name[:-4]}\b', env['WINEDLLOVERRIDES']) for name in vulkan.NAMES):
+    env['WINEDLLOVERRIDES'] += ';' + vk
   if not cfg.get('log', False):
     # Wine's "fixme" chatter buries what went wrong; errors stay.
     env.setdefault('WINEDEBUG', 'fixme-all')

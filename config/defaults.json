@@ -65,9 +65,12 @@
     "snapshots": 3,
     "confirm": true,
     "scale": "auto",
+    "theme": "auto",
     "windowsVersion": "",
     "wayland": false,
     "shaderCompiler": true,
+    "directxVulkan": true,
+    "gameFixes": true,
     "log": false,
     "env": {},
     "programs": {}

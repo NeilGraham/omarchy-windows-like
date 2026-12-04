@@ -522,6 +522,15 @@ SettingsPage {
         onChosen: value => backend.setValue("compatibility.scale", value)
     }
     ChoiceCard {
+        title: qsTr("Light or dark")
+        description: qsTr("What Windows programs are told to look like. Automatic follows your Omarchy theme; a program that is open already changes when it next starts.")
+        keywords: "dark mode light mode theme color scheme appearance"
+        options: [{ value: "auto", label: qsTr("Automatic") }, { value: "dark", label: qsTr("Dark") },
+                  { value: "light", label: qsTr("Light") }]
+        current: page.setting("theme", "auto")
+        onChosen: value => backend.setValue("compatibility.theme", value)
+    }
+    ChoiceCard {
         title: qsTr("Windows version reported")
         description: qsTr("What Windows programs are told they run on. Some refuse to install on one they don't know.")
         keywords: "windows version 11 10 8.1 7 winver reported"
@@ -561,6 +570,20 @@ SettingsPage {
         description: qsTr("Microsoft's dxcompiler.dll and dxil.dll in Windows' own system folders, for DirectX 12 programs that otherwise open to an empty window. Downloaded once from Microsoft; a program that brings its own keeps using it.")
                      + (version ? " " + qsTr("Version %1.").arg(version.replace(/^v/, "")) : "")
         keywords: "dxc dxcompiler dxil directx 12 d3d12 shader compiler blank black empty window draw"
+    }
+    SettingSwitch {
+        readonly property var versions: (page.status.directxVulkan || {}).versions || ({})
+        path: "compatibility.directxVulkan"
+        title: qsTr("DirectX through Vulkan under Wine")
+        description: qsTr("With the Wine layers, DXVK and VKD3D-Proton draw Direct3D 8 to 12, as Proton does, instead of Wine's own: DirectX 12 games with ray tracing and shader model 6 need them. Downloaded once; Proton brings its own.")
+                     + (versions.dxvk ? " " + qsTr("DXVK %1, VKD3D-Proton %2.").arg(versions.dxvk.replace(/^v/, "")).arg((versions["vkd3d-proton"] || "").replace(/^v/, "")) : "")
+        keywords: "dxvk vkd3d vkd3d-proton vulkan directx d3d9 d3d11 d3d12 wine raytracing"
+    }
+    SettingSwitch {
+        path: "compatibility.gameFixes"
+        title: qsTr("Fixes for known games")
+        description: qsTr("A GOG game gets the fixes umu knows for it, as its Steam copy would. Its id is looked up in umu's database, the copy Proton carries or umu's server.")
+        keywords: "protonfixes umu gog game fixes gameid workarounds"
     }
     SettingSwitch {
         path: "compatibility.log"

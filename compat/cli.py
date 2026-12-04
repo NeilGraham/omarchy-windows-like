@@ -9,7 +9,7 @@ import sys
 import time
 import zipfile
 
-from . import associate, dxc, journal, layers, pe, prefix, runner, shortcuts, versions
+from . import associate, dxc, journal, layers, pe, prefix, runner, shortcuts, versions, vulkan
 from .config import Config
 
 USAGE = '''Usage: omarchy-windows-like run [--no-confirm] [--program <id>] <file> [arguments...]
@@ -48,6 +48,8 @@ USAGE = '''Usage: omarchy-windows-like run [--no-confirm] [--program <id>] <file
   shader-compiler on|off|update
                              Put them in every Windows (downloading them once) or take them out,
                              or get the latest release
+  dxvk [--json]              Whether the Wine layers draw Direct3D through DXVK and VKD3D-Proton
+  dxvk on|off|update         The same for them (Proton layers bring their own)
   environments [--json]      The separate Windows environments
   environment set <name> layer <id> | version <v>
   environment remove <name> --yes
@@ -122,6 +124,7 @@ def status(cfg):
     'scale': prefix.display_scale(cfg),
     'wayland': {'supported': supported, 'reason': why},
     'shaderCompiler': dxc.status(cfg),
+    'directxVulkan': vulkan.status(cfg),
   }
 
 
@@ -281,6 +284,45 @@ def shader_compiler(cfg, args, where, as_json):
   for each in s['windows']:
     places = sorted({os.path.basename(os.path.dirname(p)) for p in each['linked']})
     print(f'{(each["environment"] or "Windows") + ":":<17}' + (', '.join(places) if places else 'not in it'))
+  return 0
+
+
+def dxvk(cfg, args, where, as_json):
+  """compat dxvk: DXVK and VKD3D-Proton for the Wine layers (vulkan.py); on,
+  off and update bring every Windows under a Wine layer in line at once."""
+  choice = args[0] if args else ''
+  if choice not in ('', 'on', 'off', 'update') or len(args) > 1:
+    raise runner.Refused('Usage: compat dxvk [on|off|update]')
+  if choice in ('on', 'off') and vulkan.enabled(cfg) != (choice == 'on'):
+    cfg.set_setting('compatibility.directxVulkan', choice == 'on')
+  if choice == 'update' or (choice == 'on' and not vulkan.complete(cfg)):
+    try:
+      done = vulkan.download(cfg, say=runner.say)
+    except (OSError, LookupError, ValueError, vulkan.tarfile.TarError) as error:
+      raise runner.Refused(f'DXVK and VKD3D-Proton could not be downloaded: {error}')
+    if choice == 'update':
+      runner.say('The latest: ' + ', '.join(f'{vulkan.COMPONENTS[k]["label"]} {v}' for k, v in done.items()) + '.')
+  every = [cfg] if where else [each for each in cfg.everywhere() if prefix.exists(each)]
+  for each in every:
+    wine = layers.resolve(each).kind == 'wine'
+    if choice in ('on', 'update') and vulkan.enabled(each) and wine:
+      vulkan.link(each)
+    elif choice == 'off':
+      vulkan.withdraw(each)
+  s = vulkan.status(cfg)
+  s['windows'] = [{'environment': each.environment, 'kind': layers.resolve(each).kind, 'linked': vulkan.linked(each)}
+                  for each in every]
+  if as_json:
+    out(s)
+    return 0
+  versions = ', '.join(f'{vulkan.COMPONENTS[k]["label"]} {v}' for k, v in s['versions'].items() if v)
+  print('dxvk:            ' + ('on' if s['enabled'] else 'off') + (f', {versions}' if versions else ', not downloaded yet'))
+  if s['error']:
+    print(f'last download:   {s["error"]}')
+  for each in s['windows']:
+    shown = ('Proton brings its own' if each['kind'] == 'proton'
+             else f'{len(each["linked"])} DLLs linked' if each['linked'] else 'not in it')
+    print(f'{(each["environment"] or "Windows") + ":":<17}{shown}')
   return 0
 
 
@@ -511,6 +553,8 @@ def compat(cfg, args):
           prefix.snapshot(cfg, 'Before resetting Windows', automatic=True)
         prefix.remove(cfg)
     print('Windows will be set up anew the next time a program runs.')
+  elif command == 'dxvk':
+    return dxvk(cfg, args, where, as_json)
   elif command == 'shader-compiler':
     return shader_compiler(cfg, args, where, as_json)
   elif command == 'associate':

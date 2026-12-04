@@ -237,7 +237,9 @@ beside itself. Nothing is copied into Windows first.
 
 **Programs as apps.** The shortcuts an installer leaves in the Start Menu
 become entries in Start, with the program's own icon, and each program is its
-own button on the taskbar. Windows programs draw at your display's scale
+own button on the taskbar. A GOG game's shortcut that would start it through
+GOG Galaxy starts the game itself, so it is its own program, with its own
+fixes, rather than part of Galaxy. Windows programs draw at your display's scale
 (`compatibility.scale`, `"auto"` or a number).
 
 **A record of what they created.** Each run is compared before and after:
@@ -304,6 +306,22 @@ More settings, in `~/.config/omarchy-windows-like/settings.json` under
   using it. `compat shader-compiler` says which release is in use;
   `compat shader-compiler on|off|update` puts it in or takes it out of every
   Windows at once, or gets the latest release.
+- `directxVulkan` (on by default): under the Wine layers, Direct3D 8 to 12
+  through DXVK and VKD3D-Proton, downloaded once from their GitHub releases
+  and linked into each Windows system (Wine's own are kept aside and put back
+  when it is off). Proton layers bring their own. Without it, Wine draws
+  Direct3D 9 to 11 through OpenGL and has no ray tracing or shader model 6
+  for Direct3D 12. `compat dxvk [on|off|update]`.
+- `gameFixes` (on by default): a GOG game is run with umu's id for it
+  (`GAMEID=umu-…`, `STORE=gog`), as Heroic and Lutris do, so umu applies
+  the fixes it knows for that release. The id comes from the
+  `goggame-<id>.info` beside the game and umu's database (the copy GE-Proton
+  carries, else umu.openwinecomponents.org); its windows then also carry
+  that id. Proton runs those fixes only when no other Windows program is
+  open; the runner says so when that keeps them from running.
+- `theme`: `"auto"` (Windows programs light or dark as your Omarchy theme
+  is), `"dark"` or `"light"`; set before each launch, so a program that is
+  open already changes when it next starts.
 - `programs.<id>`: a program's own extras on the shared Windows,
   `{"env": {"NAME": "value"}, "gameId": "umu-…"}`.
 - `env`: variables for every Windows program.

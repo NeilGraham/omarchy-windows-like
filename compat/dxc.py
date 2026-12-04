@@ -10,24 +10,19 @@ looks in system32, so one that brings its own copy keeps using it, and
 nothing is put in any program's folder. compatibility.shaderCompiler turns
 it off; the links go at the next run."""
 import fcntl
-import hashlib
 import io
-import json
 import os
 import re
 import shutil
 import time
-import urllib.parse
-import urllib.request
 import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import pe
+from . import pe, releases
 from .config import read_json, write_json
 
 REPOSITORY = 'microsoft/DirectXShaderCompiler'
-AGENT = 'omarchy-windows-like'
 NAMES = ('dxcompiler.dll', 'dxil.dll')
 # The release's bin folders, named as pe names a DLL's architecture.
 ARCHES = ('x64', 'x86', 'arm64')
@@ -65,57 +60,12 @@ def installed(cfg):
 
 # ---------- Downloading ----------
 
-def fetch(url, timeout=15):
-  """(the address it ended at, after redirects, and what it said)."""
-  request = urllib.request.Request(url, headers={'User-Agent': AGENT})
-  with urllib.request.urlopen(request, timeout=timeout) as response:
-    return response.geturl(), response.read()
-
-
-def _from_api(fetcher):
-  _, body = fetcher(f'https://api.github.com/repos/{REPOSITORY}/releases/latest')
-  release = json.loads(body)
-  for asset in release.get('assets', []):
-    if ASSET.match(asset.get('name', '')):
-      digest = str(asset.get('digest') or '')
-      return {'name': release['tag_name'], 'asset': asset['name'], 'url': asset['browser_download_url'],
-              'sha256': digest[7:].lower() if digest.startswith('sha256:') else '', 'size': asset.get('size', 0)}
-  return None
-
-
-def _from_web(fetcher):
-  """The same from the release's own pages: /releases/latest leads to the
-  release, and its list of files gives each one's sha256."""
-  where, _ = fetcher(f'https://github.com/{REPOSITORY}/releases/latest')
-  if '/releases/tag/' not in where:
-    raise LookupError("GitHub didn't say which DirectX Shader Compiler release is the latest.")
-  tag = urllib.parse.unquote(where.split('/releases/tag/', 1)[1].strip('/'))
-  _, page = fetcher(f'https://github.com/{REPOSITORY}/releases/expanded_assets/{urllib.parse.quote(tag)}')
-  parts = re.split(r'href="(/[^"]+/releases/download/[^"]+)"', page.decode('utf-8', 'replace'))
-  # Each file's link, then what is shown for it up to the next one.
-  for href, after in zip(parts[1::2], parts[2::2]):
-    name = urllib.parse.unquote(href.rsplit('/', 1)[-1])
-    if ASSET.match(name):
-      digest = re.search(r'sha256:([0-9a-f]{64})', after)
-      return {'name': tag, 'asset': name, 'url': 'https://github.com' + href,
-              'sha256': digest.group(1) if digest else '', 'size': 0}
-  return None
+fetch = releases.fetch
 
 
 def latest(fetcher=fetch):
-  """The newest release's Windows build: {name, asset, url, sha256, size}.
-  GitHub's API says, and when it won't (it answers 60 questions an hour to
-  someone not signed in) or names no checksum, the release's page does."""
-  try:
-    found = _from_api(fetcher)
-  except (OSError, ValueError, KeyError, TypeError):
-    found = None
-  if not found or not found['sha256']:
-    try:
-      found = _from_web(fetcher) or found
-    except OSError:
-      if not found:
-        raise
+  """The newest release's Windows build: {name, asset, url, sha256, size}."""
+  found = releases.latest(REPOSITORY, ASSET, fetcher)
   if not found:
     raise LookupError('The latest DirectX Shader Compiler release has no Windows build.')
   return found
@@ -177,13 +127,9 @@ def download(cfg, fetcher=fetch, say=lambda text: None):
     have = installed(cfg)
     if have and have.get('name') == found['name']:
       return have
-    if not found['sha256']:
-      raise LookupError(f'{found["name"]} was published without a checksum; not downloading it.')
     size = f' ({found["size"] >> 20} MB)' if found.get('size') else ''
     say(f'Downloading the DirectX shader compiler {found["name"]}{size}...')
-    _, body = fetcher(found['url'], timeout=120)
-    if hashlib.sha256(body).hexdigest() != found['sha256']:
-      raise OSError(f'{found["asset"]} does not match its checksum; the download was thrown away.')
+    body = releases.download(found, fetcher)
     work, old = home.with_name(home.name + '.new'), home.with_name(home.name + '.old')
     shutil.rmtree(work, ignore_errors=True)
     try:

@@ -11,13 +11,16 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import dxc, journal, layers, lnk, pe, prefix, registry, shortcuts
+from . import dxc, gog, journal, layers, lnk, pe, prefix, registry, shortcuts, vulkan
 from .config import read_json, write_json
 
 # compatibility.windowsVersion, as winecfg names them.
 WINDOWS_VERSIONS = ('win11', 'win10', 'win81', 'win7')
 TOOLS = ('winecfg', 'regedit', 'control', 'uninstaller', 'taskmgr', 'explorer', 'winetricks', 'cmd')
 INSTALLER = re.compile(r'(?i)(setup|install|update|upgrade)')
+# Uninstall entries an installer adds for what it brings along, not for the
+# program itself.
+SUPPORTING = re.compile(r'(?i)(redistributable|runtime|directx|\.net framework|visual c\+\+|vcredist|physx|xna framework|openal)')
 LOGS_KEPT = 60
 QUIET_WAIT = 45
 
@@ -107,6 +110,12 @@ def plan(cfg, path, args=()):
       link = lnk.read(path)
     except (OSError, ValueError):
       raise Refused(f'{os.path.basename(path)} is not a shortcut that can be read.')
+    game = gog.through_galaxy(cfg, link)
+    if game:
+      # Started by GOG Galaxy, the game would be Galaxy's: run it itself.
+      launch = plan(cfg, game['target'], lnk.split_arguments(game['arguments']) + list(args))
+      launch.cwd = game['working_dir']
+      return launch
     target = prefix.to_unix(cfg, link['target']) if link['target'] else None
     if target and os.path.isfile(target):
       launch = plan(cfg, str(target), lnk.split_arguments(link['arguments']) + list(args))
@@ -227,7 +236,7 @@ def spawn(cfg, resolved, args, cwd, log, number=layers.GAMEID_BASE, busy=None, s
   """Runs Windows arguments under the layer and waits. Returns the exit code."""
   busy = in_use(cfg) if busy is None else busy
   env = layers.build_env(cfg, resolved, number=number, in_use=busy, extras=extras,
-                         show=[*show, cwd, cfg.prefix, *cfg.folders.values(), dxc.folder(cfg)])
+                         show=[*show, cwd, cfg.prefix, *cfg.folders.values(), dxc.folder(cfg), vulkan.folder(cfg)])
   umu_progress(env, bool(progress and progress.shown), sys.stdout.isatty())
   if unseen and resolved.kind == 'wine':
     # Wine shows a dialog of its own while it makes or updates a prefix. With
@@ -376,6 +385,21 @@ def set_scale(cfg, resolved, log, live):
   return dpi
 
 
+def set_theme(cfg, resolved, log, live):
+  """Windows programs light or dark as the desktop is, set before each
+  launch (a program that is open already sees it at its next start)."""
+  mode = prefix.theme_mode(cfg)
+  if not mode or prefix.current_theme(cfg) == mode:
+    return mode
+  if not live:
+    prefix.set_theme(cfg, mode)
+    return mode
+  for name, value in prefix.light_values(mode).items():
+    spawn(cfg, resolved, ['reg', 'add', 'HKCU\\' + prefix.PERSONALIZE, '/v', name, '/t', 'REG_DWORD', '/d', str(value), '/f'],
+          cfg.home, log, busy=True, stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+  return mode
+
+
 def set_windows_version(cfg, resolved, log, live, again=False):
   """compatibility.windowsVersion: the Windows the programs are told they
   run on, set through winecfg when it differs from what was set last (and
@@ -449,9 +473,12 @@ def _prepare(cfg, resolved, log, snapshot_label, progress):
   if not live:
     prefix.ensure_links(cfg)
   set_scale(cfg, resolved, log, live)
+  set_theme(cfg, resolved, log, live)
   set_windows_version(cfg, resolved, log, live, again=bool(changed))
-  # DirectX 12 programs that compile shaders as they run (dxc.py).
+  # DirectX 12 programs that compile shaders as they run (dxc.py), and under
+  # Wine, Direct3D through Vulkan as Proton has it (vulkan.py).
   dxc.provide(cfg, progress, log, say)
+  vulkan.provide(cfg, resolved, progress, log, say)
   prefix.write_marker(cfg, layers.resolve(cfg, resolved.layer) if resolved.kind == 'proton' else resolved)
   if progress:
     progress.done()
@@ -515,6 +542,9 @@ def run(cfg, path=None, args=(), tool=None, program=None, no_confirm=False, syst
       before_ids = journal.program_for_file(cfg, target) if target else (program or '', '')
       # The program's own additions: variables, and an id of its choosing.
       extras = cfg.program_extras(program or before_ids[0])
+      if target and resolved.kind == 'proton':
+        # A GOG game's fixes, as Steam's copy of it would get them (gog.py).
+        extras = gog.extras(cfg, extras, target)
       number = shortcuts.program_number(cfg, target, program or before_ids[0]) if target else layers.GAMEID_BASE
       watched = journal.roots(cfg, os.path.dirname(os.path.realpath(target)) if target else None)
       others_before = active_runs(cfg, os.getpid())
@@ -522,6 +552,13 @@ def run(cfg, path=None, args=(), tool=None, program=None, no_confirm=False, syst
       write_json(me, {'pid': os.getpid(), 'program': program or before_ids[0], 'name': before_ids[1],
                       'folders': own_folders, 'started': started})
       busy = prefix.server_alive(cfg) or bool(others_before)
+      if busy and target and resolved.kind == 'proton' and gog.fixes_for(resolved, extras.get('gameId')):
+        # Proton runs a game's fixes only when it may wait for the prefix.
+        note = (f'{launch.title} has fixes from umu ({extras["gameId"]}), which run only when no other Windows '
+                'program is open. Close them and start it again to have them.')
+        say(note)
+        log.write(f'{note}\n'.encode())
+        notify(cfg, f'{launch.title} runs without its fixes', note)
       if tracked:
         before = journal.scan_all(cfg, watched)
         keys_before = registry.all_keys(cfg.prefix)
@@ -583,7 +620,7 @@ def record_run(cfg, resolved, launch, program, before_ids, watched, before, keys
     name = next((r.get('name') for r in known if r['id'] == program), program)
     entry = next((e for e in entries if journal.id_for_entry(cfg, e, known) == program), None)
   elif installed:
-    entry = installed[0]
+    entry = main_entry(cfg, installed, files, info)
     program, name = journal.id_for_entry(cfg, entry, known), entry['name']
   else:
     program, name = before_ids
@@ -631,6 +668,22 @@ def record_run(cfg, resolved, launch, program, before_ids, watched, before, keys
   record.update(layer=resolved.layer, layerVersion=resolved.name)
   journal.merge_run(cfg, record, run)
   return run
+
+
+def main_entry(cfg, installed, files, info):
+  """Of the Uninstall entries a run added, the program's own: not one of the
+  runtimes an installer brings along (Visual C++, DirectX, .NET), then the
+  one whose folder took most of the run's new files, then the one named
+  like the installer. A GOG installer adds the game and two Visual C++ 2005
+  entries, in no particular order."""
+  words = set(journal._name_words((info or {}).get('name', '')))
+
+  def score(entry):
+    home = journal.install_dir(cfg, entry)
+    inside = sum(1 for p in files if home and journal._within(p, home))
+    return (not SUPPORTING.search(entry['name']), inside, len(words & set(journal._name_words(entry['name']))))
+
+  return max(installed, key=score)
 
 
 def guess_install_dir(cfg, files):

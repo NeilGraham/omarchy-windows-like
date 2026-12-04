@@ -143,6 +143,38 @@ Everything in the phases below exists, with these differences:
   down; with the sandbox off its login page loads and signing in works. The
   sandbox wants Windows' restricted tokens and job objects, and under Wine
   it would isolate nothing anyway: every Windows program runs as you.
+- **Direct3D through Vulkan under the Wine layers** (`compat/vulkan.py`,
+  `compatibility.directxVulkan`): DXVK and VKD3D-Proton (v3.2 each) are
+  downloaded once, checked against GitHub's sha256, and linked into
+  system32 and syswow64 with `WINEDLLOVERRIDES=d3d8,…,d3d12core=n,b`.
+  Wine's placeholders are kept aside (`.<dll>.windows-like-original`) and
+  put back when it is turned off: without them Wine can't find its own
+  DLLs (`import_dll … not found`, exit 53, found the hard way). Under
+  Proton nothing is done; Proton removes a link before copying its own.
+  Measured with `tests/data/d3dprobe.c` under Wine 11.23 on an RTX 5090:
+  on, the real adapter, shader model 6.8, ray tracing tier 1.2, mesh
+  shaders, as under GE-Proton; off, a "GeForce GTX 470" and no Direct3D 12
+  device at feature level 12.
+- **GOG games** (`compat/gog.py`): the `goggame-<id>.info` beside a game
+  gives its GOG id, umu's database (the CSV GE-Proton's protonfixes carries,
+  else umu's API, answers kept) its umu id, and it runs with
+  `GAMEID=umu-<n> STORE=gog` (`compatibility.gameFixes`), so protonfixes
+  applies `gamefixes-gog`; its windows are `steam_app_<n>` and its entry
+  follows. Tools GOG lists (an editor) get no id. protonfixes runs only for
+  the `waitforexitandrun` verb, which the shared prefix can't use while
+  another program is open; the runner says so when a fix exists. Start
+  Menu shortcuts that run `GalaxyClient.exe /command=runGame` are followed
+  to the game's primary play task, for the entry and the run alike, which
+  also merges them with the desktop copy.
+- **An installer's own Uninstall entry**: a run that adds several is put down
+  to the one that isn't a runtime (Visual C++, DirectX, .NET), then the one
+  whose folder took the new files. GOG's Fallout 3 installer adds the game
+  and two Visual C++ 2005 entries, and the game had been recorded as one of
+  those (its uninstall with leftovers would have removed the game).
+- **Light or dark** (`compatibility.theme`, "auto" by default): before each
+  launch `AppsUseLightTheme` and `SystemUsesLightTheme` under
+  `HKCU\\…\\Themes\\Personalize` follow GNOME's color-scheme, which
+  Omarchy's theme sets.
 - **Not built:** a letter per mounted drive (the layers already make them);
   per-program *layer* overrides on the shared Windows (a separate
   environment is the way to give a program its own layer).
