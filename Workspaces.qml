@@ -7,6 +7,7 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "TaskbarModel.js" as Model
 
 // Workspaces, Omarchy's equivalent of Windows' virtual desktops: the
 // taskbar's "desktops" part (its name in settings), right of Start. The
@@ -315,14 +316,16 @@ Item {
       return
     var wsId = root.blockBase + number
     var lua = "hl.dispatch(hl.dsp.window.move({ workspace = '" + wsId + "', follow = false, window = 'address:" + address + "' }))"
-    Quickshell.execDetached(["hyprctl", "eval", lua])
+    Quickshell.execDetached(["hyprctl", "eval", Model.keepPointer(lua)])
   }
 
+  // The pointer stays on the taskbar, where it clicked (keepPointer), though
+  // Omarchy's own keys carry it to the workspace.
   function focusWorkspace(number) {
     if (number < 1 || number > root.slots || root.monitorName === "")
       return
     var expression = "o.workspaces.focus(" + number + ", \"" + root.monitorName.replace(/["\\]/g, "") + "\")"
-    Quickshell.execDetached(["hyprctl", "dispatch", expression])
+    Quickshell.execDetached(["hyprctl", "eval", Model.keepPointer("local go = " + expression + "; go()")])
   }
 
   // ---------- The button ----------

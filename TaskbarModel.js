@@ -407,6 +407,35 @@ function clickAction(item, workspaceId) {
   return { action: list[best].stranded ? "bring" : "focus", index: best }
 }
 
+// ---------- The pointer stays where it is ----------
+
+// Hyprland carries the pointer to a window (or workspace) it is told to
+// focus, so a click on the taskbar would leave the pointer in the middle of
+// the window, and jump back to the taskbar at the next touch of the mouse.
+// Windows never moves the pointer: nor does anything here. This wraps Lua
+// for `hyprctl eval` so nothing in it does: pointer warps are off while it
+// runs, and as they were after, whatever it does (return early, fail).
+function keepPointer(lua) {
+  return "local c = hl.get_config('cursor.no_warps'); local s = hl.get_config('cursor.warp_on_change_workspace'); "
+    + "hl.config({ cursor = { no_warps = true, warp_on_change_workspace = 0 } }); "
+    + "local ok, err = pcall(function() " + lua + " end); "
+    + "hl.config({ cursor = { no_warps = c, warp_on_change_workspace = s } }); "
+    + "if not ok then error(err) end"
+}
+
+// The same for a program of Omarchy's that focuses something itself
+// (minimizing a window): pointer warps off before it runs, with what they
+// were kept by Hyprland, and back after. Two `hyprctl eval`s, either side.
+function holdPointer() {
+  return "if __windows_like_warps == nil then __windows_like_warps = { hl.get_config('cursor.no_warps'), hl.get_config('cursor.warp_on_change_workspace') } end; "
+    + "hl.config({ cursor = { no_warps = true, warp_on_change_workspace = 0 } })"
+}
+
+function releasePointer() {
+  return "local w = __windows_like_warps; __windows_like_warps = nil; "
+    + "if w then hl.config({ cursor = { no_warps = w[1], warp_on_change_workspace = w[2] } }) end"
+}
+
 // ---------- Unread counts ----------
 
 // How many messages a window says are unread, the way chat and mail apps
@@ -642,6 +671,9 @@ if (typeof module !== "undefined")
     fitCount: fitCount,
     clickAction: clickAction,
     indicator: indicator,
+    keepPointer: keepPointer,
+    holdPointer: holdPointer,
+    releasePointer: releasePointer,
     unreadIn: unreadIn,
     unreadOf: unreadOf,
     unreadFor: unreadFor,

@@ -89,6 +89,15 @@ test("open file location: the file an app is started on, then its program; never
   assert.deepEqual(M.fileLocations([]), [])
 })
 
+test("the pointer is kept still around what is done to windows", () => {
+  const lua = M.keepPointer("local w = hl.get_window('x'); if not w then return end; hl.dispatch(hl.dsp.focus({ window = w }))")
+  // Warps off before, the work where an early return or an error can't skip the rest, and back after.
+  const order = ["hl.get_config('cursor.no_warps')", "no_warps = true", "pcall(function() local w", "no_warps = c", "error(err)"].map(part => lua.indexOf(part))
+  assert.ok(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])), lua)
+  assert.match(M.holdPointer(), /__windows_like_warps == nil.*no_warps = true/)
+  assert.match(M.releasePointer(), /__windows_like_warps = nil.*no_warps = w\[1\]/)
+})
+
 test("unread counts come from the start of a window's title", () => {
   assert.equal(M.unreadIn("(3) Chat | Irina | Microsoft Teams"), 3)
   assert.equal(M.unreadIn("(12) Inbox - Gmail"), 12)

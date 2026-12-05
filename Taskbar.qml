@@ -420,8 +420,9 @@ BarWidget {
   property bool overflowOpen: false
   onOverflowItemsChanged: if (root.overflowItems.length === 0) root.overflowOpen = false
 
+  // Whatever is done to a window, the pointer stays where it was (keepPointer).
   function run(lua) {
-    Quickshell.execDetached(["hyprctl", "eval", lua])
+    Quickshell.execDetached(["hyprctl", "eval", Model.keepPointer(lua)])
   }
 
   function addressOf(window) {
@@ -465,7 +466,10 @@ BarWidget {
     if (decision.action === "launch")
       root.launch(item.key)
     else if (decision.action === "minimize")
-      Quickshell.execDetached(["omarchy-hyprland-window-minimize", root.addressOf(item.windows[decision.index])])
+      // Omarchy's own minimize focuses the workspace after, which would carry
+      // the pointer to the window left in front: held still around it.
+      Quickshell.execDetached(["sh", "-c", 'hyprctl eval "$1" >/dev/null; timeout 5 omarchy-hyprland-window-minimize "$3"; hyprctl eval "$2" >/dev/null',
+                               "sh", Model.holdPointer(), Model.releasePointer(), root.addressOf(item.windows[decision.index])])
     else if (decision.action === "bring")
       root.moveToThisScreen([item.windows[decision.index]])
     else
@@ -1728,7 +1732,7 @@ BarWidget {
     if (last !== "") {
       steps.push("hl.dispatch(hl.dsp.focus({ window = " + last + " }))")
       steps.push("hl.dispatch(hl.dsp.window.alter_zorder({ mode = 'top', window = " + last + " }))")
-      Quickshell.execDetached(["hyprctl", "eval", steps.join("; ")])
+      root.run(steps.join("; "))
     }
   }
 

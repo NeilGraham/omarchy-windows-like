@@ -302,8 +302,9 @@ Item {
     // address -> { w, h, placed: { w, h } }
     property var restoreSizes: ({})
 
+    // Placing, raising and focusing windows never moves the pointer (keepPointer).
     function run(lua) {
-        Quickshell.execDetached(["hyprctl", "eval", lua.join("; ")]);
+        Quickshell.execDetached(["hyprctl", "eval", Model.keepPointer(lua.join("; "))]);
     }
 
     // Puts a window's outer box (border and title bar included) at rect.

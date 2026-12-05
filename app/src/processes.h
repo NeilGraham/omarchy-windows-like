@@ -120,6 +120,10 @@ public:
     // StartupWMClass, the last part of a dotted id, the program it runs.
     static QHash<QString, App> readApplications(const QStringList &dirs);
     static App appFor(const QHash<QString, App> &apps, const QString &appClass);
+    // Lua for `hyprctl eval` that focuses a window (Hyprland's selector for
+    // it) without carrying the pointer to it, as Hyprland otherwise does:
+    // pointer warps are off while it runs, and as they were after.
+    static QString focusLua(const QString &selector);
     static QString percentText(double percent);
     static QString memoryText(double bytes);
     static Tools defaultTools();

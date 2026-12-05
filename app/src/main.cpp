@@ -60,7 +60,7 @@ int main(int argc, char *argv[]) {
     QLockFile only((runtime.isEmpty() ? QDir::tempPath() : runtime) + "/windows-like-task-manager.lock");
     only.setStaleLockTime(0);
     if (taskManager && !only.tryLock()) {
-        QProcess::startDetached("hyprctl", {"dispatch", "hl.dsp.focus({ window = \"class:^windows-like-task-manager$\" })"});
+        QProcess::startDetached("hyprctl", {"eval", Processes::focusLua("class:^windows-like-task-manager$")});
         return 0;
     }
 

@@ -51,6 +51,11 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
   app's button shows on every workspace, and a click goes to its window.
   With such an app behind **•••**, the number is on that. `taskbar.badges`,
   *Show badges on taskbar apps* in Settings.
+- **The pointer stays where it is.** Hyprland carries the pointer to a
+  window or workspace it is told to focus; nothing here lets it: clicking an
+  app's button (to bring it forward or minimize it), a preview, a workspace,
+  snap assist's choices or *Switch to* in Task Manager leaves the pointer
+  where it clicked, as on Windows.
 - **Labels everywhere:** rest the pointer on anything on the taskbar for its
   name or state: Start, the workspaces, pinned apps, the weather's details,
   ^ and each tray icon, and Omarchy's widgets that show none of their own
