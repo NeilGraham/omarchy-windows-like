@@ -331,11 +331,15 @@ def wayland_support(cfg, resolved):
 def build_env(cfg, resolved, base=None, number=GAMEID_BASE, in_use=False, show=(), extras=None):
   """The environment a program runs in under this layer. extras is the
   program's own compatibility.programs.<id>: {env, gameId}."""
+  from . import anticheat  # which looks through Steam's folders with this module
   env = dict(cfg.env if base is None else base)
   extras = extras or {}
   settings_env = {str(k): str(v) for k, v in (cfg.get('env', {}) or {}).items()}
   settings_env.update({str(k): str(v) for k, v in (extras.get('env') or {}).items()})
-  wayland = bool(cfg.get('wayland', False)) and wayland_support(cfg, resolved)[0]
+  hdr = bool(extras.get('hdr'))
+  # A program's own choice wins; HDR needs the Wayland driver.
+  wayland = hdr or bool(extras['wayland'] if isinstance(extras.get('wayland'), bool) else cfg.get('wayland', False))
+  wayland = wayland and wayland_support(cfg, resolved)[0]
   env['WINEPREFIX'] = str(cfg.prefix)
   env['WINEDLLOVERRIDES'] = dll_overrides(settings_env.pop('WINEDLLOVERRIDES', None) or env.get('WINEDLLOVERRIDES'))
   # Under Wine, DXVK and VKD3D-Proton in place of Wine's Direct3D (vulkan.py),
@@ -364,10 +368,16 @@ def build_env(cfg, resolved, base=None, number=GAMEID_BASE, in_use=False, show=(
       env.pop('PROTON_VERB', None)
     if wayland:
       env['PROTON_ENABLE_WAYLAND'] = '1'
+      if hdr:
+        env['PROTON_ENABLE_HDR'] = '1'
+    if extras.get('dlss'):
+      env['PROTON_DLSS_UPGRADE'] = '1'
+    for name, value in anticheat.environment(cfg).items():
+      env.setdefault(name, value)
     if cfg.get('log', False):
       env.setdefault('PROTON_LOG', '1')
       env.setdefault('PROTON_LOG_DIR', str(cfg.shared_state / 'logs'))
-    shown = container_paths(cfg, show)
+    shown = container_paths(cfg, [*show, *cfg.shown_folders()])
     if shown:
       already = [p for p in env.get('PRESSURE_VESSEL_FILESYSTEMS_RW', '').split(':') if p]
       env['PRESSURE_VESSEL_FILESYSTEMS_RW'] = ':'.join(already + [p for p in shown if p not in already])
@@ -381,6 +391,9 @@ def build_env(cfg, resolved, base=None, number=GAMEID_BASE, in_use=False, show=(
       server = resolved.wineserver
       if server:
         env['WINESERVER'] = server
+  if extras.get('overlay'):
+    # MangoHud where it is installed, else DXVK's own (not for Direct3D 12).
+    env.update({'MANGOHUD': '1'} if shutil.which('mangohud') else {'DXVK_HUD': 'fps,frametimes,gpuload'})
   env.update(settings_env)
   return env
 

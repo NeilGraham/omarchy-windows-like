@@ -223,7 +223,9 @@ private slots:
                                    "compatibility.folders.saves", "compatibility.folders.temp", "compatibility.handleFiles",
                                    "compatibility.confirm", "compatibility.snapshots", "compatibility.scale",
                                    "compatibility.shaderCompiler", "compatibility.directxVulkan", "compatibility.gameFixes",
-                                   "compatibility.theme", "compatibility.log", "compatibility.env"})
+                                   "compatibility.theme", "compatibility.log", "compatibility.env",
+                                   "compatibility.openFolders", "compatibility.console", "compatibility.steamGames",
+                                   "compatibility.showFolders", "games.vrr", "games.tearing"})
             QVERIFY2(!Backend::valueAt(defaults, path).isUndefined(), qPrintable(path));
     }
 

@@ -48,6 +48,10 @@
     "scrollUnfocused": true,
     "taskManager": true
   },
+  "games": {
+    "vrr": false,
+    "tearing": false
+  },
   "compatibility": {
     "enabled": true,
     "layer": "proton",
@@ -61,6 +65,11 @@
       "temp": "~/.cache/windows/temp"
     },
     "handleFiles": true,
+    "openFolders": true,
+    "pathArguments": true,
+    "console": true,
+    "steamGames": true,
+    "showFolders": [],
     "shortcuts": true,
     "track": true,
     "snapshots": 3,

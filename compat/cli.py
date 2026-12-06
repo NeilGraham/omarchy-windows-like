@@ -10,7 +10,7 @@ import time
 import traceback
 import zipfile
 
-from . import associate, dxc, journal, layers, pe, prefix, runner, shortcuts, versions, vulkan
+from . import associate, dxc, journal, layers, pe, prefix, runner, shortcuts, steam, versions, vulkan
 from .config import Config
 
 USAGE = '''Usage: omarchy-windows-like run [--no-confirm] [--program <id>] <file> [arguments...]
@@ -18,6 +18,11 @@ USAGE = '''Usage: omarchy-windows-like run [--no-confirm] [--program <id>] <file
        omarchy-windows-like run --separate[=<name>] <installer> [arguments...]   into a Windows of its own
        omarchy-windows-like run --environment <name> <file> | --tool <tool>      in that one
        omarchy-windows-like compat <command>
+
+  run options: --here        in the folder you are in, not the program's own
+               --console     in a console window (under Proton, the only way to type to a program)
+               --steam       through Steam, for a file in a Steam game's folder
+               --in-place    here, even when it is in a Steam game's folder
 
   status [--json]            Whether Windows programs can run, with what, and where things are
   layers [--json]            The compatibility layers and whether each is available
@@ -45,6 +50,12 @@ USAGE = '''Usage: omarchy-windows-like run [--no-confirm] [--program <id>] <file
   kill                       Close every Windows program
   reset --yes                A new Windows system (programs' folders and your files stay)
   associate on|off           Open .exe, .msi and .lnk files from Files
+  associate clean            Remove entries Wine made that open files past the runner
+  own <id> on|off            Give a program a Windows of its own (a copy of the shared one,
+                             with the same files, settings and saves), or take it back
+  open-with <id> [on|links|off]
+                             Offer a program for the files it opens (links: and its links);
+                             what opens them now stays the default
   shader-compiler [--json]   Whether DirectX 12 programs get Microsoft's dxcompiler.dll and dxil.dll
   shader-compiler on|off|update
                              Put them in every Windows (downloading them once) or take them out,
@@ -125,6 +136,7 @@ def status(cfg):
     # The build open programs have, which a newer one waits for.
     'runningUnder': (live.name if live.root else mark.get('name') or live.name) if live else '',
     'handlesFiles': associate.handles_files(cfg),
+    'strayEntries': associate.stray_entries(cfg),
     'scale': prefix.display_scale(cfg),
     'wayland': {'supported': supported, 'reason': why},
     'shaderCompiler': dxc.status(cfg),
@@ -138,10 +150,10 @@ def environments(cfg):
   listed = []
   for each in cfg.everywhere()[1:]:
     listed.append({
-      'name': each.environment, 'path': str(each.prefix),
+      'name': each.environment, 'of': each.of, 'path': str(each.prefix),
       'size': prefix.size_of(each.prefix) if each.prefix.is_dir() else 0,
       'layer': each.get('layer', 'proton'), 'version': str(each.get('version', 'latest')),
-      'programs': [p['id'] for p in journal.programs(each)] if prefix.exists(each) else [],
+      'programs': [each.of] if each.of else [p['id'] for p in journal.programs(each)] if prefix.exists(each) else [],
       'running': runner.in_use(each),
     })
   return listed
@@ -291,6 +303,33 @@ def shader_compiler(cfg, args, where, as_json):
   return 0
 
 
+def open_with(cfg, args, as_json):
+  """compat open-with: which files a program could open, and offering it."""
+  if not args or len(args) > 2 or args[1:] not in ([], ['on'], ['links'], ['off']):
+    raise runner.Refused('Usage: compat open-with <program> [on|links|off]')
+  program = args[0]
+  cfg = owner(cfg, program)
+  mine = [s for s in shortcuts.find_shortcuts(cfg) if journal.program_for_file(cfg, s['target'])[0] == program]
+  if not mine:
+    raise runner.Refused(f'{program} has no entry in Start to open files with.')
+  choice = args[1] if len(args) > 1 else ''
+  types = sorted({t for s in mine for t in shortcuts.file_types(cfg, s['target'], links=True)})
+  if choice:
+    if choice != 'off':
+      associate.keep_defaults(cfg, [t for t in types if choice == 'links' or not t.startswith('x-scheme-handler/')])
+    cfg.for_environment('').set_program(program, openFiles=None if choice == 'off' else choice)
+    cfg.reload()
+    shortcuts.sync(cfg, layers.resolve(cfg))
+  now = cfg.program_extras(program).get('openFiles') or 'off'
+  if as_json:
+    out({'program': program, 'offered': now, 'types': types})
+  else:
+    print(f'offered: {now}')
+    for kind in types:
+      print(f'  {kind}')
+  return 0
+
+
 def dxvk(cfg, args, where, as_json):
   """compat dxvk: DXVK and VKD3D-Proton for the Wine layers (vulkan.py); on,
   off and update bring every Windows under a Wine layer in line at once."""
@@ -392,7 +431,7 @@ def compat(cfg, args):
   elif command == 'install':
     return install(cfg, args)
   elif command == 'programs':
-    listed = sorted((p for each in cfg.everywhere() if prefix.exists(each) or each.environment == ''
+    listed = sorted((p for each in cfg.everywhere() if not each.of and prefix.exists(each) or each.environment == ''
                      for p in journal.programs(each)), key=lambda p: p['name'].lower())
     if as_json:
       # Desktop ids, as Start and the taskbar know entries: without .desktop.
@@ -574,8 +613,22 @@ def compat(cfg, args):
       associate.associate(cfg, bool(cfg.get('enabled', True)) and bool(cfg.get('handleFiles', True)))
     elif choice == 'remove':
       associate.associate(cfg, False)
+    elif choice == 'clean':
+      for path in associate.stray_entries(cfg):
+        os.unlink(path)
+        print(f'Removed {path}')
     else:
-      raise runner.Refused('Usage: compat associate on|off')
+      raise runner.Refused('Usage: compat associate on|off|clean')
+  elif command == 'own':
+    if len(args) != 2 or args[1] not in ('on', 'off') or where:
+      raise runner.Refused('Usage: compat own <program> on|off')
+    if args[1] == 'on':
+      print(f'{args[0]} has a Windows of its own now: {runner.own_on(cfg, args[0])}')
+    else:
+      runner.own_off(cfg, args[0])
+      print(f'{args[0]} is back in the shared Windows.')
+  elif command == 'open-with':
+    return open_with(cfg, args, as_json)
   else:
     print(USAGE, end='', file=sys.stderr)
     return 2
@@ -585,10 +638,17 @@ def compat(cfg, args):
 def run(cfg, args):
   args = list(args)
   no_confirm, program, tool, where, separate = False, None, None, None, None
+  options, through = {}, False
   # Options come first; everything from the file on is the program's own.
   while args and args[0].startswith('--'):
     if args[0] == '--no-confirm':
       no_confirm = True
+      del args[0]
+    elif args[0] in ('--here', '--console', '--in-place'):
+      options[args[0][2:].replace('-', '_')] = True
+      del args[0]
+    elif args[0] == '--steam':
+      through = True
       del args[0]
     elif args[0] in ('--program', '--tool', '--environment'):
       if len(args) < 2:
@@ -617,13 +677,19 @@ def run(cfg, args):
   if not args:
     print(USAGE, end='', file=sys.stderr)
     return 2
+  if through:
+    game = steam.game_of(cfg, args[0])
+    if not game or not steam.installed(cfg):
+      raise runner.Refused(f'{args[0]} is not in the folder of a game Steam has installed.')
+    steam.start(cfg, game)
+    return 0
   if separate is not None:
     if not os.path.isfile(args[0]):
       raise runner.Refused(f'{args[0]} is not a file.')
     # A Windows of its own, named after what is being installed.
     name = separate or runner.environment_name(pe.info(args[0], with_hash=False)['name'])
     cfg = runner.create_environment(cfg, name)
-  return runner.run(cfg, args[0], args[1:], program=program, no_confirm=no_confirm)
+  return runner.run(cfg, args[0], args[1:], program=program, no_confirm=no_confirm, **options)
 
 
 def failed(cfg, argv, text, log=None):

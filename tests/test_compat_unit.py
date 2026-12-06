@@ -21,7 +21,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 sys.dont_write_bytecode = True
 
-from compat import associate, dxc, gog, journal, layers, lnk, pe, prefix, registry, runner, shortcuts, versions, vulkan  # noqa: E402
+from compat import anticheat, associate, dxc, folders, gog, journal, layers, lnk, pe, prefix, registry, runner, shortcuts, steam, versions, vulkan  # noqa: E402
 from compat.config import Config, merge  # noqa: E402
 
 SYSTEM_REG = r'''WINE REGISTRY Version 2
@@ -282,6 +282,28 @@ class LayersTest(Sandbox):
     self.assertEqual(layers.dll_overrides(''), 'winemenubuilder.exe=d')
     self.assertEqual(layers.dll_overrides('d3d11=n;'), 'd3d11=n;winemenubuilder.exe=d')
     self.assertEqual(layers.dll_overrides('winemenubuilder.exe=n'), 'winemenubuilder.exe=n')
+
+  def test_a_programs_own_choices(self):
+    proton = layers.Resolved('proton', 'proton', 'x')
+    real = layers.wayland_support
+    layers.wayland_support = lambda cfg, resolved: (True, '')
+    try:
+      env = lambda **extras: layers.build_env(self.cfg, proton, base={}, extras=extras)
+      self.assertEqual((env(hdr=True)['PROTON_ENABLE_HDR'], env(hdr=True)['PROTON_ENABLE_WAYLAND']), ('1', '1'))
+      self.assertNotIn('PROTON_ENABLE_HDR', env(wayland=True))
+      self.settings(wayland=True)
+      self.assertNotIn('PROTON_ENABLE_WAYLAND', env(wayland=False))
+      self.assertEqual(env(dlss=True)['PROTON_DLSS_UPGRADE'], '1')
+      self.assertTrue({'MANGOHUD', 'DXVK_HUD'} & set(env(overlay=True)))
+      layers.wayland_support = lambda cfg, resolved: (False, 'no')
+      self.assertNotIn('PROTON_ENABLE_HDR', env(hdr=True))
+    finally:
+      layers.wayland_support = real
+
+  def test_folders_the_user_shows(self):
+    self.settings(showFolders=['/usr/share', '/nowhere', 'relative', ''])
+    env = layers.build_env(self.cfg, layers.Resolved('proton', 'proton', 'x'), base={})
+    self.assertEqual(env['PRESSURE_VESSEL_FILESYSTEMS_RW'], '/usr/share')
 
   def test_web_pages_in_programs_render_without_chromiums_sandbox(self):
     for resolved in (layers.Resolved('proton', 'proton', 'UMU-Proton'), layers.Resolved('wine', 'wine', 'wine', wine='/usr/bin/wine')):
@@ -979,6 +1001,18 @@ class GogTest(Sandbox):
     self.assertEqual(launch.args, ['C:\\Program Files (x86)\\Fallout 3\\FalloutLauncher.exe'])
     self.assertEqual(os.path.realpath(found['Fallout 3']), os.path.realpath(self.game / 'FalloutLauncher.exe'))
 
+  def test_epics_games(self):
+    notes = self.cfg.programdata / 'Epic/EpicGamesLauncher/Data/Manifests'
+    notes.mkdir(parents=True)
+    (notes / 'a.item').write_text(json.dumps({'AppName': 'Catnip', 'DisplayName': 'B3', 'InstallLocation': 'Z:' + str(self.home / 'B3').replace('/', '\\')}))
+    (self.home / 'B3').mkdir()
+    tools = self.cfg.tools / 'GE/protonfixes'
+    tools.mkdir(parents=True)
+    (tools / 'umu-database.csv').write_text('T,STORE,CODENAME,UMU_ID\nB3,egs,Catnip,umu-397540,,\n')
+    extras = gog.extras(self.cfg, {}, self.home / 'B3/b3.exe')
+    self.assertEqual((extras['gameId'], extras['env']['STORE']), ('umu-397540', 'egs'))
+    self.assertIsNone(gog.umu_id(self.cfg, self.home / 'other.exe'))
+
   def test_umu_id_from_protons_database_then_umus_server(self):
     database = self.cfg.tools / 'GE-Proton11-16' / 'protonfixes' / 'umu-database.csv'
     database.parent.mkdir(parents=True)
@@ -1254,9 +1288,21 @@ class RunnerTest(Sandbox):
     exe = runner.plan(self.cfg, folder / 'game.exe', ['-windowed'])
     self.assertEqual((exe.args, exe.cwd, exe.target), ([z + '\\game.exe', '-windowed'], str(folder), str(folder / 'game.exe')))
     self.assertEqual(runner.plan(self.cfg, folder / 'setup.msi', ['/qn']).args, ['msiexec', '/i', z + '\\setup.msi', '/qn'])
-    self.assertEqual(runner.plan(self.cfg, folder / 'go.bat').args, ['cmd', '/c', z + '\\go.bat'])
+    self.assertEqual(runner.plan(self.cfg, folder / 'go.bat').args, ['cmd', '/c', 'call', z + '\\go.bat'])
+    # What Windows opens it with, when something does.
+    with self.assertRaisesRegex(runner.Refused, 'no Windows program here opens .pdf'):
+      runner.plan(self.cfg, folder / 'manual.pdf')
+    with open(self.cfg.prefix / 'system.reg', 'a') as f:
+      f.write('\n[Software\\\\Classes\\\\.pdf] 1\n@="pdffile"\n\n[Software\\\\Classes\\\\pdffile\\\\shell\\\\open\\\\command] 1\n@="C:\\\\r.exe \\"%1\\""\n')
     other = runner.plan(self.cfg, folder / 'manual.pdf')
     self.assertEqual((other.args[:3], other.tracked), (['start', '/wait', '/unix'], False))
+    for name, start in (('a.msp', ['msiexec', '/p']), ('a.vbs', ['wscript']), ('a.reg', ['regedit']), ('a.cpl', ['control'])):
+      (folder / name).write_text('x')
+      self.assertEqual(runner.plan(self.cfg, folder / name).args, start + [f'{z}\\{name}'])
+    for name, why in (('a.ps1', 'PowerShell'), ('a.msix', 'Store'), ('a.DLL', 'part of a program'), ('a.jar', 'Java')):
+      (folder / name).write_text('x')
+      with self.assertRaisesRegex(runner.Refused, why):
+        runner.plan(self.cfg, folder / name)
     # An installed program is run by its place under C:, in its own folder.
     app = self.cfg.folders['programs'] / 'App'
     app.mkdir()
@@ -1273,6 +1319,189 @@ class RunnerTest(Sandbox):
     link.write_bytes(shortcut('C:\\Program Files\\Gone\\gone.exe'))
     with self.assertRaises(runner.Refused):
       runner.plan(self.cfg, link)
+
+  def test_shortcuts_to_links_folders_and_damage(self):
+    page = self.home / 'page.url'
+    page.write_text('[InternetShortcut]\r\nURL=https://example.com/a?b=c\r\n')
+    self.assertEqual(runner.plan(self.cfg, page).opens, 'https://example.com/a?b=c')
+    page.write_text('[InternetShortcut]\nURL=com.epic.launcher://apps/x\n')
+    with self.assertRaisesRegex(runner.Refused, 'no Windows program here opens such links'):
+      runner.plan(self.cfg, page)
+    with open(self.cfg.prefix / 'user.reg', 'a') as f:
+      f.write('\n[Software\\\\Classes\\\\com.epic.launcher] 1\n"URL Protocol"=""\n\n'
+              '[Software\\\\Classes\\\\com.epic.launcher\\\\shell\\\\open\\\\command] 1\n@="C:\\\\e.exe %1"\n')
+    self.assertEqual(runner.plan(self.cfg, page).args, ['start', '/wait', 'com.epic.launcher://apps/x'])
+    page.write_text('[InternetShortcut]\nURL=file:///etc/passwd\n')
+    with self.assertRaises(runner.Refused):
+      runner.plan(self.cfg, page)
+    (self.cfg.folders['programs'] / 'App').mkdir()
+    (self.cfg.folders['programs'] / 'App/app.exe').write_text('x')
+    link = self.home / 'a.lnk'
+    link.write_bytes(shortcut('%ProgramFiles%\\App\\app.exe'))
+    self.assertEqual(runner.plan(self.cfg, link).args, ['C:\\Program Files\\App\\app.exe'])
+    link.write_bytes(shortcut('C:\\Program Files\\App'))
+    self.assertEqual(runner.plan(self.cfg, link).opens, str(self.cfg.folders['programs'] / 'App'))
+    link.write_bytes(shortcut('C:\\Program Files\\App')[:80])
+    with self.assertRaisesRegex(runner.Refused, 'not a shortcut that can be read'):
+      runner.plan(self.cfg, link)
+
+  def test_arguments_that_are_linux_paths(self):
+    rom = self.home / 'roms' / 'base rom.z64'
+    rom.parent.mkdir()
+    rom.write_text('x')
+    z = 'Z:' + str(rom).replace('/', '\\')
+    one = lambda text, folder='': runner.windows_argument(self.cfg, text, folder)
+    self.assertEqual(one(str(rom)), z)
+    self.assertEqual(one(rom.as_uri()), z)
+    self.assertEqual(one(str(self.cfg.folders['programs'])), 'C:\\Program Files')
+    # Switches, and what isn't there.
+    for text in ('/S', '/home', '/tmp/', '/D=C:\\x', '--out', 'build', 'C:\\x', str(rom) + '.new'):
+      self.assertEqual(one(text), text)
+    was = os.getcwd()
+    try:
+      os.chdir(rom.parent)
+      self.assertEqual(one('base rom.z64', str(self.home)), z)
+      self.assertEqual(one('base rom.z64', str(rom.parent)), 'base rom.z64')
+      self.assertEqual(one('base rom.z64'), 'base rom.z64')
+    finally:
+      os.chdir(was)
+    self.settings(pathArguments=False)
+    self.assertEqual(one(str(rom)), str(rom))
+
+  def test_programs_no_layer_runs(self):
+    def program(name, machine=0x8664, subsystem=2, magic=b'PE\0\0'):
+      head = bytearray(b'MZ' + b'\0' * 62)
+      struct.pack_into('<I', head, 0x3c, 64)
+      new = bytearray(magic + b'\0' * 120)
+      struct.pack_into('<H', new, 4, machine)
+      struct.pack_into('<H', new, 24 + 68, subsystem)
+      (self.home / name).write_bytes(bytes(head + new))
+      return str(self.home / name)
+    proton = layers.Resolved('proton', 'proton', 'x')
+    self.assertTrue(runner.check_program(proton, program('c.exe', subsystem=3))['console'])
+    self.assertFalse(runner.check_program(proton, program('g.exe'))['console'])
+    for path, why in ((program('o.exe', magic=b'NE\0\0'), '16-bit'), (program('d.exe', magic=b'\0\0\0\0'), 'DOSBox')):
+      with self.assertRaisesRegex(runner.Refused, why):
+        runner.check_program(proton, path)
+    if not layers.for_this_machine('x', 'aarch64'):
+      with self.assertRaisesRegex(runner.Refused, 'ARM'):
+        runner.check_program(proton, program('a.exe', machine=0xaa64))
+
+  def test_a_console_of_its_own(self):
+    launch = runner.Launch(['cmd', '/c', 'call', 'Z:\\a b\\t.bat', '100%', 'x&y'], '/')
+    script = runner.in_console(self.cfg, launch)
+    self.assertIn('call "Z:\\a b\\t.bat" 100%%%% "x&y"\r\n', script.read_bytes().decode())
+    self.assertEqual(launch.args[:3], ['wineconsole', 'cmd', '/c'])
+
+  def test_steams_games(self):
+    game = self.cfg.steam / 'steamapps/common/Dark Game'
+    (game / 'bin').mkdir(parents=True)
+    (game / 'bin/game.exe').write_text('x')
+    (self.cfg.steam / 'steamapps/appmanifest_42.acf').write_text('"AppState"\n{\n\t"appid"\t\t"42"\n\t"name"\t\t"Dark Game™"\n\t"installdir"\t\t"Dark Game"\n}\n')
+    self.assertEqual(steam.game_of(self.cfg, game / 'bin/game.exe'), {'id': '42', 'name': 'Dark Game™'})
+    self.assertIsNone(steam.game_of(self.cfg, self.home / 'x.exe'))
+    bin_, seen = self.home / 'bin', self.home / 'seen'
+    bin_.mkdir()
+    def tool(name, body):
+      (bin_ / name).write_text('#!/bin/sh\n' + body + '\n')
+      (bin_ / name).chmod(0o755)
+    tool('steam', f'echo "$1" > "{seen}"')
+    self.cfg.env.update(PATH=f'{bin_}:/usr/bin', DISPLAY=':none')
+    real = runner.say
+    runner.say = lambda text: None
+    try:
+      self.assertIs(runner.through_steam(self.cfg, game / 'bin/game.exe', True), False)
+    finally:
+      runner.say = real
+    path = os.environ['PATH']
+    os.environ['PATH'] = f'{bin_}:/usr/bin'
+    try:
+      tool('zenity', 'exit 1')
+      self.assertIsNone(runner.through_steam(self.cfg, game / 'bin/game.exe', False))
+      tool('zenity', 'echo "Run it here"; exit 1')
+      self.assertIs(runner.through_steam(self.cfg, game / 'bin/game.exe', False), False)
+      tool('zenity', 'exit 0')  # remembered: not asked again
+      self.assertIs(runner.through_steam(self.cfg, game / 'bin/game.exe', False), False)
+      steam.remember(self.cfg, game / 'bin/game.exe', 'steam')
+      self.assertIs(runner.through_steam(self.cfg, game / 'bin/game.exe', False), True)
+    finally:
+      os.environ['PATH'] = path
+    for _ in range(100):
+      if seen.exists() and seen.read_text():
+        break
+      time.sleep(0.02)
+    self.assertEqual(seen.read_text(), 'steam://rungameid/42\n')
+
+  def test_anti_cheat(self):
+    game = self.cfg.folders['programs'] / 'Game'
+    (game / 'EasyAntiCheat').mkdir(parents=True)
+    (game / 'bin').mkdir()
+    exe = game / 'bin/game.exe'
+    exe.write_text('x')
+    self.assertIn('Proton EasyAntiCheat Runtime', anticheat.warning(self.cfg, exe, {}))
+    runtime = self.cfg.steam / 'steamapps/common/Proton EasyAntiCheat Runtime'
+    runtime.mkdir(parents=True)
+    self.assertEqual(anticheat.warning(self.cfg, exe, {}), '')
+    env = layers.build_env(self.cfg, layers.Resolved('proton', 'proton', 'x'), base={})
+    self.assertEqual(env['PROTON_EAC_RUNTIME'], str(runtime))
+    self.assertIn('real Windows', anticheat.warning(self.cfg, self.home / 'Battlefield_6_setup.exe', {}))
+    self.assertEqual(anticheat.warning(self.cfg, self.home / 'other.exe', {'name': 'Battlefield 1942'}), '')
+
+  def test_a_games_own_windows(self):
+    app = self.cfg.folders['programs'] / '7-Zip'
+    app.mkdir()
+    (app / '7zFM.exe').write_bytes(b'MZ')
+    program = journal.program_for_file(self.cfg, app / '7zFM.exe')[0]
+    name = runner.own_on(self.cfg, program)
+    own = runner.own_windows(self.cfg, app / '7zFM.exe')
+    self.assertEqual((own.environment, own.of), (name, program))
+    # The same folders, a registry of its own, and the same window to the taskbar.
+    self.assertEqual(own.links()[0], (own.drive_c / 'Program Files', self.cfg.folders['programs']))
+    self.assertEqual(prefix.ensure_links(own), [])
+    self.assertTrue((own.prefix / 'system.reg').is_file() and not (own.prefix / 'system.reg').is_symlink())
+    self.assertEqual(shortcuts.program_number(own, app / '7zFM.exe', program), shortcuts.program_number(self.cfg, app / '7zFM.exe', program))
+    self.assertEqual(shortcuts.sync(own, layers.Resolved('proton', 'proton', 'x'))['written'], [])
+    with self.assertRaises(runner.Refused):
+      runner.own_on(self.cfg, program)
+    runner.own_off(self.cfg, program)
+    self.assertIsNone(runner.own_windows(self.cfg, app / '7zFM.exe'))
+    self.assertFalse(own.prefix.exists())
+    self.assertTrue((app / '7zFM.exe').exists())
+    self.assertEqual(self.cfg.c.get('programs'), {})
+
+  def test_folders_windows_programs_open(self):
+    place = self.cfg.folders['programs'] / 'My App'
+    place.mkdir()
+    (place / 'a b.txt').write_text('x')
+    ask = lambda *args: folders.wanted(self.cfg, ['C:\\windows\\explorer.exe', *args])
+    item, folder = ('item', str(place / 'a b.txt')), ('folder', str(place))
+    inside = 'C:\\Program Files\\My App'
+    self.assertEqual(ask(f'/select,{inside}\\a b.txt'), item)
+    self.assertEqual(ask('/select,', f'{inside}\\a b.txt'), item)
+    self.assertEqual(ask('/select,C:\\Program', 'Files\\My', 'App\\a', 'b.txt'), item)
+    self.assertEqual(ask(f'/e,/select,"{inside}\\a b.txt"'), item)
+    self.assertEqual(ask(f'/select,{inside}\\gone.txt'), folder)
+    self.assertEqual(ask(inside), folder)
+    self.assertEqual(ask(f'/e,{inside}\\'), folder)
+    self.assertEqual(ask(f'file:///{inside}'.replace('\\', '/').replace(' ', '%20')), folder)
+    self.assertEqual(ask('https://example.com/'), ('link', 'https://example.com/'))
+    for other in ((), ('/desktop',), ('/desktop=shell,800x600', 'x.exe'), ('shell:downloads',), (f'{inside}\\a b.txt',), ('C:\\nowhere',)):
+      self.assertIsNone(ask(*other))
+
+  def test_offered_for_its_files(self):
+    with open(self.cfg.prefix / 'system.reg', 'a') as f:
+      for line in ('.txt]|@="App.txt"', 'App.txt\\\\shell\\\\open\\\\command]|@="\\"C:\\\\App\\\\app.exe\\" \\"%1\\""',
+                   'nxm]|"URL Protocol"=""', 'nxm\\\\shell\\\\open\\\\command]|@="C:\\\\App\\\\app.exe %1"',
+                   '.png]|@="Other"', 'Other\\\\shell\\\\open\\\\command]|@="C:\\\\App\\\\notapp.exe %1"',
+                   'Applications\\\\app.exe\\\\SupportedTypes]|".exe"=""'):
+        f.write('\n[Software\\\\Classes\\\\' + line.replace('|', ' 1\n') + '\n')
+    self.assertEqual(registry.opened_by(self.cfg.prefix, 'app.exe'), (['.exe', '.txt'], ['nxm']))
+    if os.path.isfile('/usr/share/mime/globs2'):
+      self.assertEqual(shortcuts.file_types(self.cfg, 'x/app.exe'), ['text/plain'])
+      self.assertEqual(shortcuts.file_types(self.cfg, 'x/app.exe', links=True), ['text/plain', 'x-scheme-handler/nxm'])
+    text = shortcuts.entry_text('App', '/a.lnk', 'i', 'c', 'app', types=['text/plain'])
+    self.assertRegex(text, r'Exec=.* run --no-confirm /a.lnk %u\n')
+    self.assertIn('MimeType=text/plain;\n', text)
 
   def test_tools(self):
     resolved = layers.Resolved('proton', 'proton', 'x')
@@ -2075,7 +2304,7 @@ class EnvironmentCommandsTest(CommandLineTest):
     separate = EnvironmentTest.make(self)
     listed = json.loads(self.owl('compat', 'environments', '--json').stdout)
     self.assertEqual(len(listed), 1)
-    self.assertEqual(set(listed[0]), {'name', 'path', 'size', 'layer', 'version', 'programs', 'running'})
+    self.assertEqual(set(listed[0]), {'name', 'of', 'path', 'size', 'layer', 'version', 'programs', 'running'})
     self.assertEqual((listed[0]['name'], listed[0]['path'], listed[0]['layer'], listed[0]['running']),
                      ('npp', str(separate.prefix), 'proton', False))
     self.assertIn('notepad-23-01-x64@npp', listed[0]['programs'])

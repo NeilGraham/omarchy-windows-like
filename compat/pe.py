@@ -53,6 +53,30 @@ def _headers(f):
   return machine, sections, resource
 
 
+def program_kind(path):
+  """{format, arch, console}: format is 'pe', or 'ne' (16-bit Windows) or 'dos'
+  for programs from before it, or '' for a file that is no program."""
+  out = {'format': '', 'arch': '', 'console': False}
+  try:
+    with open(path, 'rb') as f:
+      head = f.read(64)
+      if len(head) < 2 or head[:2] != b'MZ':
+        return out
+      out['format'] = 'dos'
+      if len(head) < 64:
+        return out
+      f.seek(struct.unpack_from('<I', head, 0x3c)[0])
+      new = f.read(96)
+  except (OSError, struct.error):
+    return out
+  if new[:2] == b'NE':
+    out['format'] = 'ne'
+  elif new[:4] == b'PE\0\0' and len(new) >= 96:
+    out.update(format='pe', arch=MACHINES.get(struct.unpack_from('<H', new, 4)[0], ''),
+               console=struct.unpack_from('<H', new, 24 + 68)[0] == 3)
+  return out
+
+
 def _version_block(f, sections, resource):
   """The bytes of the first version resource."""
   home = next((s for s in sections if s[0] <= resource < s[0] + s[1]), None)

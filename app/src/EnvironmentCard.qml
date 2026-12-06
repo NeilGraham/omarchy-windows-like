@@ -61,7 +61,9 @@ SettingsCard {
         Accessible.name: qsTr("Remove %1").arg(card.name)
         onClicked: card.confirm.ask({
             title: qsTr("Remove %1?").arg(card.name),
-            text: (card.programNames.length > 0
+            text: card.environment.of
+                  ? qsTr("%1 goes back to the shared Windows. Its files, settings and saves are shared and stay; what it changed in this Windows' registry is lost.").arg(card.programNames.join(", "))
+                  : (card.programNames.length > 0
                    ? qsTr("This Windows and the programs installed in it are deleted: %1.").arg(card.programNames.join(", "))
                    : qsTr("This Windows is deleted."))
                   + " " + qsTr("Your documents and saves are outside it and stay."),

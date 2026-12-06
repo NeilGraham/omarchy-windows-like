@@ -28,6 +28,10 @@ SettingsPage {
         const all = backend.value("compatibility.programs") || {}
         return all[program] || {}
     }
+    // The Windows of its own this program was given, a copy of the shared one.
+    readonly property var ownWindows: compat.environments.find(e => !!e.of && e.of === program) || null
+    // Changed by the command, which the settings on show don't follow by themselves.
+    property string offered: extras.openFiles || "off"
     readonly property string envText: {
         const env = extras.env || {}
         return Object.keys(env).map(name => name + "=" + env[name]).join("\n")
@@ -35,6 +39,7 @@ SettingsPage {
 
     function show(argument) {
         program = argument
+        offered = Qt.binding(() => extras.openFiles || "off")
     }
 
     // Saved as the whole table of programs, since an id may hold any character.
@@ -47,12 +52,35 @@ SettingsPage {
             delete mine.env
         if (mine.gameId !== undefined && mine.gameId === "")
             delete mine.gameId
+        // Only what is turned on is written down.
+        for (const key of ["hdr", "wayland", "dlss", "overlay"])
+            if (mine[key] === false)
+                delete mine[key]
         if (Object.keys(mine).length === 0)
             delete all[program]
         else
             all[program] = mine
         if (JSON.stringify(all) !== JSON.stringify(backend.value("compatibility.programs") || {}))
             backend.setValue("compatibility.programs", all)
+    }
+    component OptionCard: SettingsCard {
+        id: option
+        required property string key
+        readonly property bool on: page.extras[key] === true
+        visible: page.program !== "" && page.environmentName === ""
+        searchable: false
+        clickable: true
+        onClicked: page.save({ [key]: !on })
+        Label {
+            text: option.on ? qsTr("On") : qsTr("Off")
+            opacity: 0.8
+        }
+        Switch {
+            checked: option.on
+            focusPolicy: Qt.NoFocus
+            Accessible.name: option.title
+            onToggled: page.save({ [option.key]: checked })
+        }
     }
     function saveEnv(text) {
         const env = {}
@@ -90,6 +118,80 @@ SettingsPage {
         sourceComponent: EnvironmentCard {
             environment: page.environment
             confirm: confirmDialog
+        }
+    }
+
+    // In the shared Windows: one of its own, when it needs it.
+    SettingsCard {
+        id: ownCard
+        readonly property bool on: page.ownWindows !== null
+        visible: page.program !== "" && page.environmentName === "" && page.entry.installed !== false
+        searchable: false
+        iconPath: Icons.systemDrive
+        title: qsTr("A Windows of its own")
+        description: qsTr("For a game that needs its own Proton version, or Proton's fixes while other programs are open. It gets a copy of the shared Windows, with the same files, settings and saves; it no longer sees what is installed after that.")
+        Button {
+            text: ownCard.on ? qsTr("Back to the shared Windows") : qsTr("Give it its own")
+            flat: true
+            enabled: !compat.busy
+            Material.roundedScale: theme.radius
+            onClicked: ownCard.on ? compat.setOwnWindows(page.program, false) : confirmDialog.ask({
+                title: qsTr("Give %1 a Windows of its own?").arg(page.title),
+                text: qsTr("The shared Windows is copied as it is now. Its files, settings and saves stay where they are, shared. All Windows programs have to be closed first."),
+                confirmText: qsTr("Give it its own"),
+                accepted: () => compat.setOwnWindows(page.program, true)
+            })
+        }
+    }
+    Loader {
+        Layout.fillWidth: true
+        active: page.ownWindows !== null
+        visible: active
+        sourceComponent: EnvironmentCard {
+            environment: page.ownWindows
+            confirm: confirmDialog
+        }
+    }
+
+    OptionCard {
+        key: "hdr"
+        title: qsTr("HDR")
+        description: qsTr("Lets a game use HDR, through Wayland. Needs Proton-GE and a display that has HDR turned on.")
+    }
+    OptionCard {
+        key: "wayland"
+        title: qsTr("Use Wayland for this program")
+        description: qsTr("Instead of XWayland. Newer and less tried; needs Proton-GE or Wine.")
+    }
+    OptionCard {
+        key: "dlss"
+        title: qsTr("Latest DLSS")
+        description: qsTr("Uses NVIDIA's newest DLSS in a game that has an older one. Needs Proton-GE and an RTX card. Online games may not allow it.")
+    }
+    OptionCard {
+        key: "overlay"
+        title: qsTr("Performance overlay")
+        description: qsTr("Frames per second over the game: MangoHud when it is installed, otherwise DXVK's own, which DirectX 12 games don't have.")
+    }
+    SettingsCard {
+        visible: page.program !== "" && (page.entry.entries || []).length > 0
+        searchable: false
+        title: qsTr("Offer under Open with")
+        description: qsTr("For the files this program opens on Windows, and its links if you choose (a mod manager's, a launcher's sign-in). What opens them now stays the default.")
+        ComboBox {
+            Layout.preferredWidth: 180
+            readonly property var options: [{ value: "off", label: qsTr("Off") }, { value: "on", label: qsTr("Files") },
+                                            { value: "links", label: qsTr("Files and links") }]
+            enabled: !compat.busy
+            model: options
+            textRole: "label"
+            valueRole: "value"
+            Accessible.name: qsTr("Offer under Open with")
+            currentIndex: options.findIndex(o => o.value === page.offered)
+            onActivated: {
+                page.offered = currentValue
+                compat.offerFor(page.program, currentValue)
+            }
         }
     }
 

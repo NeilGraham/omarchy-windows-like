@@ -3,6 +3,7 @@ folders in the home (config.Config.links), and its snapshots."""
 import filecmp
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -139,7 +140,7 @@ def hide_windows_own(cfg):
   """A .hidden file (which Files reads) in each Programs folder that has none
   yet; one that is there is the user's to keep."""
   programs = cfg.folders.get('programs')
-  if not programs or cfg.environment:
+  if not programs or cfg.inside:
     return
   for folder in (Path(programs), Path(programs) / 'x86'):
     hidden = folder / '.hidden'
@@ -203,9 +204,23 @@ def _descend(base, parts):
   return current
 
 
+VARIABLES = {
+  'systemroot': 'C:\\windows', 'windir': 'C:\\windows', 'systemdrive': 'C:', 'homedrive': 'C:', 'programfiles': 'C:\\Program Files',
+  'programw6432': 'C:\\Program Files', 'programfiles(x86)': 'C:\\Program Files (x86)', 'programdata': 'C:\\ProgramData',
+  'allusersprofile': 'C:\\ProgramData', 'public': 'C:\\users\\Public', 'commonprogramfiles': 'C:\\Program Files\\Common Files',
+  'userprofile': f'C:\\users\\{PROFILE}', 'homepath': f'\\users\\{PROFILE}', 'appdata': f'C:\\users\\{PROFILE}\\AppData\\Roaming',
+  'localappdata': f'C:\\users\\{PROFILE}\\AppData\\Local', 'temp': f'C:\\users\\{PROFILE}\\AppData\\Local\\Temp',
+}
+
+
+def expand(text):
+  """%ProgramFiles% and the like, as Windows has them; others stay."""
+  return re.sub(r'%([^%]+)%', lambda m: VARIABLES.get(m.group(1).lower(), m.group(0)), text)
+
+
 def to_unix(cfg, windows_path):
   """Where a Windows path really is, through the prefix's drives."""
-  text = str(windows_path).strip().strip('"').replace('/', '\\')
+  text = expand(str(windows_path).strip().strip('"').replace('/', '\\'))
   if text[1:2] != ':':
     return None
   drive, parts = text[0].lower(), text[2:].split('\\')

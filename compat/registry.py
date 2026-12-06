@@ -138,6 +138,54 @@ def uninstall_entries(prefix):
   return entries
 
 
+CLASSES = r'Software\Classes'
+
+
+def classes(prefix):
+  """{class or .ext in lower case: {'': default, 'protocol': bool, 'commands':
+  [command lines], 'types': [.ext its program says it opens]}}, both hives;
+  the user's win."""
+  found = {}
+  for _, name in HIVES:
+    for key, values in sections(Path(prefix) / name, [CLASSES]):
+      parts = key[len(CLASSES) + 1:].split('\\')
+      if not parts[0]:
+        continue
+      # Applications\app.exe is a class by the name of its program.
+      size = 2 if parts[0].lower() == 'applications' and len(parts) > 1 else 1
+      entry = found.setdefault('\\'.join(parts[:size]).lower(), {'': '', 'protocol': False, 'commands': [], 'types': []})
+      rest = [p.lower() for p in parts[size:]]
+      if not rest:
+        entry[''] = str(values.get('') or entry[''])
+        entry['protocol'] = entry['protocol'] or any(v.lower() == 'url protocol' for v in values)
+      elif rest[0] == 'shell' and rest[-1] == 'command' and values.get(''):
+        entry['commands'].append(str(values['']))
+      elif rest == ['supportedtypes']:
+        entry['types'] += [v.lower() for v in values if v.startswith('.')]
+  return found
+
+
+def opens(prefix, kind):
+  """Whether a program in this Windows opens files of an extension (.txt), or
+  links of a scheme (with the colon: nxm:)."""
+  known = classes(prefix)
+  if kind.endswith(':'):
+    entry = known.get(kind[:-1].lower())
+    return bool(entry and entry['protocol'] and entry['commands'])
+  entry = known.get(kind.lower())
+  return bool(entry and (entry['commands'] or known.get(entry[''].lower(), {}).get('commands')))
+
+
+def opened_by(prefix, exe):
+  """(extensions, link schemes) a program, by its file's name, registered."""
+  known = classes(prefix)
+  name = re.compile(r'(?i)(?:^|[\\/"])' + re.escape(exe) + r'(?:["\s]|$)')
+  mine = {c for c, entry in known.items() if any(name.search(line) for line in entry['commands'])}
+  extensions = {c for c, entry in known.items() if c.startswith('.') and (c in mine or entry[''].lower() in mine)}
+  extensions.update(known.get(f'applications\\{exe.lower()}', {}).get('types', []))
+  return sorted(extensions), sorted(c for c in mine if known[c]['protocol'])
+
+
 def get_value(path, key, name):
   for k, values in sections(path, [key]):
     if k.lower() == key.lower():

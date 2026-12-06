@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from . import gog, journal, layers, lnk, prefix
+from . import gog, journal, layers, lnk, prefix, registry
 from .config import CLI
 
 PREFIX = 'windows-like-app-'
@@ -51,7 +51,7 @@ def find_shortcuts(cfg):
           continue
         target = link['target']
         title = name[:-4]
-        if not target.lower().endswith('.exe') or SKIP_NAME.search(title):
+        if not target.lower().endswith(('.exe', '.bat', '.cmd')) or SKIP_NAME.search(title):
           continue
         if SKIP_TARGET.match(target.replace('/', '\\').rsplit('\\', 1)[-1]):
           continue
@@ -88,7 +88,7 @@ def program_number(cfg, target, program=None):
   if chosen:
     return int(chosen.group(1))
   place = prefix.to_windows(cfg, os.path.realpath(target))
-  return layers.game_number(f'{cfg.environment}|{place}' if cfg.environment else place)
+  return layers.game_number(f'{cfg.environment}|{place}' if cfg.inside else place)
 
 
 def quote_exec(arg):
@@ -101,13 +101,45 @@ def quote_exec(arg):
   return f'"{arg}"'
 
 
-def entry_text(name, shortcut, icon, wm_class, program, comment='', environment=''):
+def opens_lines(cfg, program, target):
+  """For a program that was offered for its files (compat open-with): the
+  types, and link schemes, it is listed for."""
+  extras = cfg.program_extras(program)
+  return file_types(cfg, target, links=extras.get('openFiles') == 'links') if extras.get('openFiles') else []
+
+
+def file_types(cfg, target, links=False):
+  """The MIME types of what a program registered with Windows."""
+  extensions, schemes = registry.opened_by(cfg.prefix, os.path.basename(target))
+  known = {}
+  for folder in (Path('/usr/share/mime'), Path(cfg.env.get('XDG_DATA_HOME') or cfg.home / '.local/share') / 'mime'):
+    try:
+      lines = (folder / 'globs2').read_text(encoding='utf-8', errors='replace').splitlines()
+    except OSError:
+      continue
+    for line in lines:
+      weight, _, rest = line.partition(':')
+      kind, _, pattern = rest.partition(':')
+      if pattern.startswith('*.') and not weight.startswith('#'):
+        known.setdefault(pattern[1:].split(':')[0].lower(), kind)
+  # Never programs themselves, nor the web's links.
+  types = {known[e] for e in extensions if e in known and e not in NOT_FILES}
+  if links:
+    types |= {f'x-scheme-handler/{s}' for s in schemes if re.fullmatch(r'[a-z][a-z0-9+.-]*', s) and s not in NOT_LINKS}
+  return sorted(types)
+
+
+NOT_FILES = ('.exe', '.msi', '.msp', '.bat', '.cmd', '.com', '.scr', '.lnk', '.url', '.reg', '.vbs', '.js', '.dll', '.desktop')
+NOT_LINKS = ('http', 'https', 'file', 'ftp', 'mailto', 'steam')
+
+
+def entry_text(name, shortcut, icon, wm_class, program, comment='', environment='', types=()):
   lines = ['[Desktop Entry]', 'Type=Application', f'Name={name}']
   if comment:
     lines.append(f'Comment={comment}')
   where = ('--environment', environment) if environment else ()
   lines += [
-    'Exec=' + ' '.join(quote_exec(a) for a in (CLI, 'run', '--no-confirm', *where, shortcut)),
+    'Exec=' + ' '.join(quote_exec(a) for a in (CLI, 'run', '--no-confirm', *where, shortcut)) + (' %u' if types else ''),
     f'Icon={icon}',
     f'StartupWMClass={wm_class}',
     'Terminal=false',
@@ -115,6 +147,8 @@ def entry_text(name, shortcut, icon, wm_class, program, comment='', environment=
     f'X-Windows-Like-Program={program}',
     f'X-Windows-Like-Environment={environment}',
   ]
+  if types:
+    lines.append('MimeType=' + ';'.join(types) + ';')
   return '\n'.join(lines) + '\n'
 
 
@@ -192,7 +226,8 @@ def sync(cfg, resolved):
   and changed ones, removes those whose shortcut is gone. Returns
   {written, removed, entries: {entry name: program id}}."""
   result = {'written': [], 'removed': [], 'entries': {}}
-  if not cfg.get('shortcuts', True) or not prefix.exists(cfg):
+  # A game's own copy of Windows has the shared one's shortcuts.
+  if not cfg.get('shortcuts', True) or not prefix.exists(cfg) or cfg.of:
     return result
   cfg.applications.mkdir(parents=True, exist_ok=True)
   known = journal.records(cfg)
@@ -218,7 +253,7 @@ def sync(cfg, resolved):
     wm_class = (f'steam_app_{program_number(cfg, target, program)}' if resolved.kind == 'proton'
                 else os.path.basename(target).lower())
     text = entry_text(shortcut['name'], shortcut['path'], icon or GENERIC_ICON, wm_class, program, link['name'],
-                      cfg.environment)
+                      cfg.environment, opens_lines(cfg, program, target))
     path = cfg.applications / f'{name}.desktop'
     try:
       same = path.read_text(encoding='utf-8') == text

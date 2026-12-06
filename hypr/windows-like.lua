@@ -131,6 +131,15 @@ if setting("compatibility.enabled", true) then
   o.window("^.+\\.[eE][xX][eE]$", { float = true })
 end
 
+-- Games: only what is turned on is set; off leaves the user's own settings.
+if setting("games.vrr", false) then
+  hl.config({ misc = { vrr = 2 } })
+end
+if setting("games.tearing", false) then
+  hl.config({ general = { allow_tearing = true } })
+  o.window("^steam_app_.*$", { immediate = true })
+end
+
 -- Maximize, as on Windows: the window fills the screen and stays an ordinary
 -- window, so one brought forward over it is on top and takes the clicks.
 -- Hyprland's "maximized" is a kind of fullscreen that keeps the pointer to

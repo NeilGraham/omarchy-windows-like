@@ -295,6 +295,41 @@ SettingsPage {
         keywords: "prompt confirm warning smartscreen safety download"
     }
 
+    SettingSwitch {
+        path: "compatibility.openFolders"
+        title: qsTr("Open folders in Files")
+        description: qsTr("“Open folder” and “Show in folder” in a Windows program open the real folder in Files, not Wine's own window.")
+        keywords: "explorer open folder show in folder files location"
+    }
+    SettingSwitch {
+        path: "compatibility.console"
+        title: qsTr("Console programs in a window")
+        description: qsTr("A batch file or command-line program opened from Files gets a console window to read and type in, as on Windows.")
+        keywords: "console terminal batch bat cmd command line tool decomp recomp"
+    }
+
+    // ---------- Games ----------
+
+    SectionHeader { text: qsTr("Games") }
+    SettingSwitch {
+        path: "compatibility.steamGames"
+        title: qsTr("Start Steam's games through Steam")
+        description: qsTr("Opening an .exe in a Steam game's folder asks once whether it is the game, for Steam to start, or a tool, mod or recomp to run in place.")
+        keywords: "steam games library launch recomp decomp mod"
+    }
+    SettingSwitch {
+        path: "games.vrr"
+        title: qsTr("Variable refresh rate in full screen")
+        description: qsTr("The display follows the game's frame rate (G-Sync, FreeSync), if it can. Off: as your own Hyprland settings have it.")
+        keywords: "vrr gsync g-sync freesync adaptive sync variable refresh rate games"
+    }
+    SettingSwitch {
+        path: "games.tearing"
+        title: qsTr("Let games tear")
+        description: qsTr("A full-screen Windows game may show frames without waiting for the display: less delay, with visible tearing. Off: as your own Hyprland settings have it.")
+        keywords: "tearing vsync latency immediate games input lag"
+    }
+
     // ---------- Folders ----------
 
     SectionHeader { text: qsTr("Folders") }
@@ -327,6 +362,27 @@ SettingsPage {
                     moveDialog.folder = folderCard.modelData
                     moveDialog.open()
                 }
+            }
+        }
+    }
+
+    SettingsCard {
+        title: qsTr("Other folders programs may see")
+        description: qsTr("Proton shows programs your home, /mnt, /media, /run/media, /opt and /tmp. Add others here, one to a line: ROMs or assets kept elsewhere.")
+        keywords: "folders roms assets drive container see access path"
+        below: TextArea {
+            Layout.fillWidth: true
+            text: (page.setting("showFolders", []) || []).join("\n")
+            placeholderText: "/srv/roms"
+            font.family: "monospace"
+            wrapMode: TextEdit.NoWrap
+            Accessible.name: qsTr("Other folders programs may see")
+            Keys.onTabPressed: nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason)
+            Keys.onBacktabPressed: nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
+            onEditingFinished: {
+                const folders = text.split("\n").map(l => l.trim()).filter(l => l !== "")
+                if (JSON.stringify(folders) !== JSON.stringify(page.setting("showFolders", []) || []))
+                    backend.setValue("compatibility.showFolders", folders)
             }
         }
     }
@@ -582,7 +638,7 @@ SettingsPage {
     SettingSwitch {
         path: "compatibility.gameFixes"
         title: qsTr("Fixes for known games")
-        description: qsTr("A GOG game gets the fixes umu knows for it, as its Steam copy would. Its id is looked up in umu's database, the copy Proton carries or umu's server.")
+        description: qsTr("A GOG or Epic game gets the fixes umu knows for it, as its Steam copy would. Its id is looked up in umu's database, the copy Proton carries or umu's server.")
         keywords: "protonfixes umu gog game fixes gameid workarounds"
     }
     SettingSwitch {

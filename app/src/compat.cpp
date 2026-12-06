@@ -389,6 +389,14 @@ void Compat::removeEnvironment(const QString &name) {
     act({"compat", "environment", "remove", name, "--yes"}, tr("Removing %1…").arg(name));
 }
 
+void Compat::setOwnWindows(const QString &program, bool on) {
+    act({"compat", "own", program, on ? "on" : "off"}, on ? tr("Making a Windows of its own…") : tr("Going back to the shared Windows…"));
+}
+
+void Compat::offerFor(const QString &program, const QString &what) {
+    act({"compat", "open-with", program, what}, {});
+}
+
 void Compat::snapshot(const QString &label) {
     QStringList arguments{"compat", "snapshot"};
     if (!label.isEmpty())

@@ -160,7 +160,8 @@ def from_files():
     # With XDG_DATA_HOME elsewhere umu would download its runtime anew.
     skip('opening files through the desktop\'s associations', 'done under the wine layer only')
     return
-  under('wine')
+  # The shortcut is to cmd.exe, which would wait in a console window for a key.
+  under('wine', console=False)
   config, data = ROOT / 'xdg-config', ROOT / 'xdg-data'
   env = dict(ENV, XDG_CONFIG_HOME=str(config), XDG_DATA_HOME=str(data), OWL_MIMEAPPS=str(config / 'mimeapps.list'),
              OWL_APPLICATIONS_DIR=str(data / 'applications'), OWL_ICONS_DIR=str(data / 'icons'))
@@ -500,9 +501,93 @@ def drift():
   subprocess.run([str(e2e.CLI), 'run', str(folder / 'what.xyz')], env=told, timeout=180, **quiet)
   time.sleep(1)
   check('a file Windows can\'t open, from Files: the notification says why',
-        seen.exists() and 'no program that opens this kind of file' in seen.read_text(), seen.read_text() if seen.exists() else 'nothing')
+        seen.exists() and 'no Windows program here opens .xyz files' in seen.read_text(), seen.read_text() if seen.exists() else 'nothing')
   owl('compat', 'kill', env=env)
   settings(version='latest')
+
+
+def like_windows():
+  """What Windows does with files, folders and consoles, on a display of its
+  own (Xvfb), so nothing shows: scripts by kind, Linux paths as arguments,
+  folders opened by a program, a console window to read and type in, and a
+  game's own copy of Windows."""
+  if not all(shutil.which(tool) for tool in ('Xvfb', 'xdotool')):
+    skip('files, folders and consoles as on Windows', 'needs Xvfb and xdotool')
+    return
+  folder = ROOT / 'like windows' / 'in here'
+  folder.mkdir(parents=True, exist_ok=True)
+  fake, seen, made = ROOT / 'desktop-bin', ROOT / 'desktop-seen.txt', ROOT / 'made.txt'
+  fake.mkdir(exist_ok=True)
+  for name in ('xdg-open', 'busctl'):
+    (fake / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "{seen}"\n')
+    (fake / name).chmod(0o755)
+  display = ':97'
+  server = subprocess.Popen(['Xvfb', display, '-screen', '0', '1280x800x24'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+  env = dict(ENV, DISPLAY=display, PATH=f'{fake}:{ENV["PATH"]}')
+  env.pop('WAYLAND_DISPLAY', None)
+  quiet = {'stdin': subprocess.DEVNULL, 'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
+  try:
+    time.sleep(1)
+    (folder / 'a b.txt').write_text('x')
+    (folder / 'args.bat').write_bytes(b'@echo off\r\necho [%~1] [%~2]\r\ntype "%~1"\r\n')
+    (folder / 'show.bat').write_bytes(('@echo off\r\nstart "" explorer.exe /select,"%s\\a b.txt"\r\nping -n 4 127.0.0.1 >nul\r\n'
+                                       'start "" explorer.exe "C:\\Program Files"\r\nping -n 4 127.0.0.1 >nul\r\n' % e2e.z(folder)).encode())
+    (folder / 'ask.bat').write_bytes(b'@echo off\r\nset /p x=Name? \r\necho %x%> "%~dp0got.txt"\r\n')
+    (folder / 'a.vbs').write_text('CreateObject("Scripting.FileSystemObject").CreateTextFile("%s").Write "vbs"' % e2e.z(made))
+    for name in [l for l in ('proton', 'wine') if have(l)]:
+      under(name)
+      owl('run', '--tool', 'cmd', '/c', 'ver', env=env)
+      result = owl('run', folder / 'args.bat', folder / 'a b.txt', 'one two', env=env)
+      check('a batch file with spaces in its path and its arguments, one of them a Linux path',
+            f'[{e2e.z(folder / "a b.txt")}] [one two]' in result.stdout, result.stdout + result.stderr[-200:])
+      made.unlink(missing_ok=True)
+      owl('run', folder / 'a.vbs', env=env)
+      check('a .vbs runs', made.is_file() and made.read_text() == 'vbs')
+      seen.unlink(missing_ok=True)
+      owl('run', folder / 'show.bat', env=env)
+      told = seen.read_text() if seen.exists() else ''
+      check('Show in folder and Open folder: the real ones, in the desktop\'s file manager',
+            'ShowItems ass 1 ' + (folder / 'a b.txt').as_uri() in told and f'xdg-open {PROGRAMS}\n' in told, told)
+      (folder / 'got.txt').unlink(missing_ok=True)
+      asked = subprocess.Popen([str(e2e.CLI), 'run', str(folder / 'ask.bat')], env=env, **quiet)
+
+      def keys(*arguments):
+        return subprocess.run(['xdotool', *arguments], env=env, capture_output=True, text=True).stdout.split()
+
+      deadline, windows = time.time() + 40, []
+      while not windows and time.time() < deadline:
+        time.sleep(0.5)
+        windows = keys('search', '--onlyvisible', '--name', 'cmd')
+      time.sleep(2)
+      for window in windows:
+        keys('windowfocus', window)
+      keys('type', 'bob')
+      keys('key', 'Return')
+      time.sleep(2)
+      waits = asked.poll() is None
+      keys('key', 'space')
+      try:
+        asked.wait(timeout=60)
+      except subprocess.TimeoutExpired:
+        pass
+      check('a console program started from Files: a window to type in, which waits for a key at the end',
+            waits and asked.poll() is not None and (folder / 'got.txt').is_file() and (folder / 'got.txt').read_text().strip() == 'bob')
+      owl('compat', 'kill', env=env)
+    e2e.install_7zip_exe()
+    seven = e2e.program('7-Zip')['id']
+    owl('compat', 'kill', env=env)
+    result = owl('compat', 'own', seven, 'on', env=env)
+    listed = ask('environments')
+    ran = owl('run', PROGRAMS / '7-Zip' / '7z.exe', 'i', env=env)
+    check('compat own on: the program runs in a copy of Windows, with the same files',
+          result.returncode == 0 and [e['of'] for e in listed] == [seven] and '7-Zip' in ran.stdout, result.stderr + str(listed))
+    owl('compat', 'kill', env=env)
+    result = owl('compat', 'own', seven, 'off', env=env)
+    check('compat own off: back, and its files are still there', result.returncode == 0 and ask('environments') == []
+          and (PROGRAMS / '7-Zip' / '7z.exe').is_file(), result.stderr)
+  finally:
+    owl('compat', 'kill', env=env)
+    server.terminate()
 
 
 def shader_compiler():
@@ -653,6 +738,7 @@ def run():
   leftovers()
   separate()
   drift()
+  like_windows()
   wayland()
   setup_window()
   shader_compiler()

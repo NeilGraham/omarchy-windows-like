@@ -106,7 +106,10 @@ def parse(data):
 
 def read(path):
   path = Path(path)
-  link = parse(path.read_bytes())
+  try:
+    link = parse(path.read_bytes())
+  except (struct.error, IndexError):
+    raise NotAShortcut('a damaged Windows shortcut')
   link['path'] = str(path)
   return link
 

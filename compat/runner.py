@@ -2,6 +2,7 @@
 and keeps the record of what the run created."""
 import fcntl
 import os
+import platform
 import re
 import shutil
 import stat
@@ -10,10 +11,11 @@ import sys
 import tarfile
 import tempfile
 import time
+import urllib.parse
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import dxc, gog, journal, layers, lnk, pe, prefix, registry, shortcuts, versions, vulkan
+from . import anticheat, dxc, folders, gog, journal, layers, lnk, pe, prefix, registry, shortcuts, steam, versions, vulkan
 from .config import read_json, write_json
 
 # compatibility.windowsVersion, as winecfg names them.
@@ -106,9 +108,70 @@ def in_use(cfg):
 # ---------- What to run ----------
 
 class Launch:
-  def __init__(self, args, cwd, target=None, tracked=True, title=''):
-    self.args, self.cwd, self.target, self.tracked = list(args), str(cwd), target, tracked
+  """What to start. opens is something for the Linux desktop instead: a folder
+  or a web address a shortcut points at."""
+
+  def __init__(self, args, cwd, target=None, tracked=True, title='', opens=''):
+    self.args, self.cwd, self.target, self.tracked, self.opens = list(args), str(cwd), target, tracked, opens
     self.title = title or (os.path.basename(target) if target else args[0])
+
+
+SCRIPTS = ('.vbs', '.js')
+STORE_PACKAGE = 'is a Microsoft Store package, which only Windows can install. Look for an .exe or .msi of the same program.'
+PART = 'is a part of a program, not one to run. Open the .exe beside it.'
+# Files Windows runs and nothing here can, and what to do instead.
+REFUSED = {
+  **dict.fromkeys(('.ps1', '.psm1', '.psd1'), 'is a PowerShell script, and PowerShell doesn\'t work under Wine or Proton: it ends at once '
+                  'without running anything. Many scripts run under PowerShell for Linux (pwsh).'),
+  **dict.fromkeys(('.msix', '.msixbundle', '.appx', '.appxbundle', '.appinstaller'), STORE_PACKAGE),
+  **dict.fromkeys(('.dll', '.sys', '.ocx', '.drv'), PART),
+  '.mst': 'changes how an .msi installs. Run the .msi with TRANSFORMS=<this file>.',
+  '.inf': 'installs a driver or a part of Windows, which Wine and Proton have no use for.',
+  '.msu': 'is an update for Windows itself; there is nothing here for it to update.',
+  '.msc': 'is a page of Windows\' management console, which Wine and Proton don\'t have.',
+  '.hta': 'is a program made of a web page, which Wine and Proton can\'t run.',
+  **dict.fromkeys(('.application', '.appref-ms'), 'installs from the web with ClickOnce, which Wine and Proton don\'t have. '
+                  'Look for an ordinary installer.'),
+  **dict.fromkeys(('.vbe', '.jse', '.wsf', '.wsh'), 'is a kind of script that Wine and Proton can\'t run.'),
+  '.jar': 'is a Java program. Run it with Java on Linux: java -jar <file>',
+}
+
+
+def windows_argument(cfg, text, folder=''):
+  """An argument as a Windows program understands it. A file or folder named
+  as Linux names it becomes its Windows path: many programs take a leading
+  / for a switch. Anything else stays as typed, and so does a single word
+  after a slash (/S, /home), which is far more often a switch. A file named
+  from where the command was typed is found there, as the program starts in
+  a folder of its own."""
+  if not cfg.get('pathArguments', True):
+    return text
+  if text.startswith('file://'):
+    text = urllib.parse.unquote(urllib.parse.urlsplit(text).path)
+  if text.startswith('/'):
+    return prefix.to_windows(cfg, text) if text.rstrip('/').count('/') > 1 and os.path.exists(text) else text
+  if folder and not text.startswith('-') and re.search(r'[./]', text) and os.path.isfile(text) \
+      and os.path.realpath(text) != os.path.realpath(os.path.join(folder, text)):
+    return prefix.to_windows(cfg, os.path.abspath(text))
+  return text
+
+
+def plan_link(cfg, path, cwd):
+  """An internet shortcut: web pages and Steam's links are the desktop's, the
+  rest (a store's "start this game") the Windows program's that took them."""
+  try:
+    text = Path(path).read_text(encoding='utf-8', errors='replace')
+  except OSError as error:
+    raise Refused(str(error))
+  found = re.search(r'(?im)^\s*URL\s*=\s*(\S.*?)\s*$', text)
+  address = found.group(1) if found else ''
+  scheme = address.split(':', 1)[0].lower() if ':' in address else ''
+  title = os.path.basename(path)
+  if scheme in ('http', 'https', 'steam'):
+    return Launch([], cwd, None, False, title, opens=address)
+  if scheme and scheme != 'file' and registry.opens(cfg.prefix, scheme + ':'):
+    return Launch(['start', '/wait', address], cwd, None, False, title)
+  raise Refused(f'{title} points at {address or "nothing"}, and no Windows program here opens such links.')
 
 
 def plan(cfg, path, args=()):
@@ -131,7 +194,9 @@ def plan(cfg, path, args=()):
       launch.cwd = game['working_dir']
       return launch
     target = prefix.to_unix(cfg, link['target']) if link['target'] else None
-    if target and os.path.isfile(target):
+    if target and os.path.isdir(target):
+      return Launch([], cwd, None, False, os.path.basename(path), opens=os.path.realpath(target))
+    if target and os.path.isfile(target) and os.path.splitext(target)[1].lower() != '.lnk':
       launch = plan(cfg, str(target), lnk.split_arguments(link['arguments']) + list(args))
       folder = prefix.to_unix(cfg, link['working_dir']) if link['working_dir'] else None
       if folder and os.path.isdir(folder):
@@ -142,15 +207,64 @@ def plan(cfg, path, args=()):
     return Launch(['start', '/wait', '/unix', path, *args], cwd, None, False, os.path.basename(path))
   if kind == '.msi':
     return Launch(['msiexec', '/i', prefix.to_windows(cfg, path), *args], cwd, path)
+  if kind == '.msp':
+    return Launch(['msiexec', '/p', prefix.to_windows(cfg, path), *args], cwd, path)
   if kind in ('.bat', '.cmd'):
-    return Launch(['cmd', '/c', prefix.to_windows(cfg, path), *args], cwd, path)
+    # call: without it cmd takes the quotes off a path and an argument that
+    # both have them, and looks for the whole line as one file.
+    return Launch(['cmd', '/c', 'call', prefix.to_windows(cfg, path), *args], cwd, path)
   if kind in ('.exe', '.com', '.scr', ''):
     # By its Windows name: handed a Unix path, Proton starts the program
     # detached, which loses a console program's output and, with another
     # program already running, never returns.
     return Launch([prefix.to_windows(cfg, path), *args], cwd, path)
+  if kind in SCRIPTS:
+    return Launch(['cscript' if sys.stdout.isatty() else 'wscript', prefix.to_windows(cfg, path), *args], cwd, path)
+  if kind == '.reg':
+    return Launch(['regedit', prefix.to_windows(cfg, path)], cwd, None, False, os.path.basename(path))
+  if kind == '.cpl':
+    return Launch(['control', prefix.to_windows(cfg, path)], cwd, None, False, os.path.basename(path))
+  if kind == '.url':
+    return plan_link(cfg, path, cwd)
+  if kind in REFUSED:
+    raise Refused(f'{os.path.basename(path)} {REFUSED[kind]}')
   # Anything else: whatever Windows program is registered for it.
+  if prefix.exists(cfg) and not registry.opens(cfg.prefix, kind):
+    raise Refused(f'{os.path.basename(path)} can\'t be opened: no Windows program here opens {kind} files.')
   return Launch(['start', '/wait', '/unix', path, *args], cwd, None, False, os.path.basename(path))
+
+
+def check_program(resolved, target):
+  """Refuses a program no layer here can run, whatever is tried."""
+  if os.path.splitext(target)[1].lower() not in ('.exe', '.com', '.scr', ''):
+    return pe.program_kind('/dev/null')
+  kind, name = pe.program_kind(target), os.path.basename(target)
+  if kind['format'] == 'dos':
+    raise Refused(f'{name} is a DOS program. DOSBox runs those.')
+  if kind['format'] == 'ne':
+    wine = Path(resolved.wine).resolve().parent.parent if resolved.kind == 'wine' and resolved.wine else None
+    if not wine or not any((wine / 'lib' / 'wine').glob('*/winevdm.exe*')):
+      raise Refused(f'{name} is a 16-bit program, for Windows 3.1 or 95. {resolved.name} can\'t run those.')
+  if kind['arch'].startswith('arm') and platform.machine().lower() not in ('aarch64', 'arm64'):
+    raise Refused(f'{name} is for Windows on ARM, and this PC\'s processor isn\'t. Get the x64 version.')
+  return kind
+
+
+def in_console(cfg, launch):
+  """The launch in a console window of its own, as Windows opens one for a
+  console program started from its desktop, which stays until a key is
+  pressed. Returns the batch file that does it, to be removed afterwards."""
+  args = launch.args[3:] if launch.args[:3] == ['cmd', '/c', 'call'] else launch.args
+  # Twice over: a batch file's line is expanded once, and by call once more.
+  line = ' '.join(f'"{a}"' if re.search(r'[&|<>^()]', a) and not re.search(r'[\s"]', a) else subprocess.list2cmdline([a])
+                  for a in args).replace('%', '%%%%')
+  folder = Path(cfg.folders['temp'])
+  folder.mkdir(parents=True, exist_ok=True)
+  script = folder / f'windows-like-console-{os.getpid()}.bat'
+  script.write_text('\r\n'.join(['@echo off', 'chcp 65001 >nul', f'call {line}', 'set windowslikecode=%errorlevel%', 'echo.', 'pause',
+                                 'exit /b %windowslikecode%', '']), encoding='utf-8', newline='')
+  launch.args = ['wineconsole', 'cmd', '/c', prefix.to_windows(cfg, script)]
+  return script
 
 
 def plan_tool(cfg, resolved, tool, args):
@@ -198,12 +312,17 @@ def remember(cfg, path, digest):
   write_json(cfg.shared_state / 'trusted.json', known)
 
 
-def confirm_text(path, info):
+def confirm_text(path, info, warning=''):
   lines = [f'<b>{_markup(os.path.basename(path))}</b>', '']
   if info.get('name') and info['name'] != Path(path).stem:
     lines.append(f'Program: {_markup(info["name"])}' + (f' {_markup(info["version"])}' if info.get('version') else ''))
   lines.append(f'Publisher: {_markup(info.get("publisher") or "not stated")}')
   lines.append(f'From: {_markup(os.path.dirname(os.path.abspath(path)))}')
+  if warning:
+    lines += ['', f'<b>{_markup(warning)}</b>']
+  if str(path).lower().endswith('.reg'):
+    lines += ['', 'It changes the settings of every Windows program here. Add it only if you trust where it came from.']
+    return '\n'.join(lines)
   lines += ['', 'Windows programs can read and change the files in your home folder. Run it only if you trust where it came from.']
   return '\n'.join(lines)
 
@@ -215,15 +334,49 @@ def _markup(text):
 ALWAYS = "Don't ask for this file again"
 
 
-def ask(cfg, path, info):
+def can_ask(cfg):
+  return bool((cfg.env.get('WAYLAND_DISPLAY') or cfg.env.get('DISPLAY')) and shutil.which('zenity', path=cfg.env.get('PATH')))
+
+
+def through_steam(cfg, path, interactive):
+  """Whether a file in a Steam game's folder was handed to Steam: True, or
+  False to run it here, or None when the question was cancelled."""
+  if not cfg.get('steamGames', True) or not steam.installed(cfg):
+    return False
+  game = steam.game_of(cfg, path)
+  if not game:
+    return False
+  answer = steam.chosen(cfg, path)
+  if not answer and interactive:
+    say(f'This is in the folder of {game["name"]}, from Steam. Running it here; run --steam starts the game through Steam.')
+    return False
+  if not answer:
+    if not can_ask(cfg):
+      return False
+    name = os.path.basename(path)
+    result = subprocess.run(
+      ['zenity', '--question', '--title', 'Start through Steam?', '--width', '460', '--ok-label', 'Start through Steam',
+       '--cancel-label', 'Cancel', '--extra-button', 'Run it here', '--text',
+       f'<b>{_markup(name)}</b> is in the folder of {_markup(game["name"])}, from Steam.\n\nIf it is the game, Steam starts it with its '
+       'own fixes, controllers and saves. A mod tool, a decomp or a recomp runs here.\n\nThis is remembered for this file.'],
+      capture_output=True, text=True, env=cfg.env, check=False)
+    answer = 'here' if result.stdout.strip() == 'Run it here' else 'steam' if result.returncode == 0 else ''
+    if not answer:
+      return None
+    steam.remember(cfg, path, answer)
+  if answer == 'steam':
+    steam.start(cfg, game)
+  return answer == 'steam'
+
+
+def ask(cfg, path, info, warning=''):
   """'run', 'always' or 'cancel'. With no way to ask, it runs: nobody is
   there to be protected."""
-  graphical = cfg.env.get('WAYLAND_DISPLAY') or cfg.env.get('DISPLAY')
-  if not graphical or not shutil.which('zenity'):
+  if not can_ask(cfg):
     return 'run'
   result = subprocess.run(
     ['zenity', '--question', '--title', 'Run this Windows program?', '--icon', 'dialog-warning', '--width', '460',
-     '--text', confirm_text(path, info), '--ok-label', 'Run', '--cancel-label', 'Cancel', '--extra-button', ALWAYS],
+     '--text', confirm_text(path, info, warning), '--ok-label', 'Run', '--cancel-label', 'Cancel', '--extra-button', ALWAYS],
     capture_output=True, text=True, env=cfg.env, check=False)
   if result.stdout.strip() == ALWAYS:
     return 'always'
@@ -602,6 +755,19 @@ def _prepare(cfg, resolved, log, snapshot_label, progress):
 
 # ---------- The run ----------
 
+def warn_once(cfg, target):
+  """What to know of a game's anti-cheat, the first time it runs."""
+  told = cfg.shared_state / 'anticheat-told.json'
+  known = read_json(told, []) or []
+  real = os.path.realpath(target)
+  if real in known:
+    return
+  warning = anticheat.warning(cfg, target, pe.info(target, with_hash=False))
+  if warning:
+    notify(cfg, os.path.basename(target), warning)
+    write_json(told, [*known, real])
+
+
 def check_layer(cfg, resolved):
   if resolved.missing:
     raise Refused(f'Running Windows programs needs {", ".join(resolved.missing)}. '
@@ -610,8 +776,11 @@ def check_layer(cfg, resolved):
     raise Refused(resolved.reason)
 
 
-def run(cfg, path=None, args=(), tool=None, program=None, no_confirm=False, system=None, quiet_exit=True):
-  """Runs a file (or a tool) and returns its exit code."""
+def run(cfg, path=None, args=(), tool=None, program=None, no_confirm=False, system=None, quiet_exit=True, here=False,
+        in_place=False, console=False):
+  """Runs a file (or a tool) and returns its exit code. here: in the folder the
+  command was typed in, not the program's own. in_place: also when it is a
+  Steam game's. console: in a console window."""
   if not cfg.get('enabled', True):
     raise Refused('Running Windows programs is turned off in Settings > Compatibility.')
   resolved = layers.resolve(cfg, system=system)
@@ -624,19 +793,46 @@ def run(cfg, path=None, args=(), tool=None, program=None, no_confirm=False, syst
   else:
     if not os.path.isfile(path):
       raise Refused(f'{path} is not a file.')
+    interactive = sys.stdin.isatty()
+    args = [windows_argument(cfg, a, os.path.dirname(os.path.realpath(path)) if interactive and not here else '') for a in args]
     launch = plan(cfg, path, args)
+    if launch.opens:
+      return subprocess.run(['xdg-open', launch.opens], env=cfg.env, stdin=subprocess.DEVNULL, check=False).returncode
+    if launch.target:
+      kind = check_program(resolved, launch.target)
+      own = own_windows(cfg, launch.target, program)
+      if own:
+        # This game has a Windows of its own (own_on).
+        return run(own, path, args, program=own.of, no_confirm=no_confirm, quiet_exit=quiet_exit, here=here,
+                   in_place=in_place, console=console)
+      if not in_place:
+        handed = through_steam(cfg, launch.target, interactive)
+        if handed is not False:
+          return 0 if handed else 130
+      from_desktop = not interactive and unread_output(1) is not None and bool(cfg.env.get('DISPLAY') or cfg.env.get('WAYLAND_DISPLAY'))
+      console = console or (from_desktop and bool(cfg.get('console', True))
+                            and (kind['console'] or os.path.splitext(launch.target)[1].lower() in ('.bat', '.cmd')))
+    if here:
+      launch.cwd = os.getcwd()
+    warning = ''
     if os.path.splitext(path)[1].lower() != '.lnk' or not launch.target:
       digest = pe.sha256(path)
       if needs_confirm(cfg, path, digest, no_confirm, sys.stdin.isatty()):
         info = pe.info(path, with_hash=False)
-        answer = ask(cfg, path, info)
+        warning = anticheat.warning(cfg, path, info)
+        answer = ask(cfg, path, info, warning)
         if answer == 'cancel':
           return 130
         if answer == 'always':
           remember(cfg, path, digest)
+    if launch.target and not warning and not interactive:
+      warn_once(cfg, launch.target)
 
   target = launch.target
-  tracked = launch.tracked and bool(cfg.get('track', True))
+  # A game's own copy of Windows shares the programs' folders, whose records
+  # are the shared Windows'.
+  tracked = launch.tracked and bool(cfg.get('track', True)) and not cfg.of
+  script = in_console(cfg, launch) if console and target else None
   log_path, log = open_log(cfg, launch.title)
   progress = Progress(cfg, log_path)
   started = time.time()
@@ -655,17 +851,23 @@ def run(cfg, path=None, args=(), tool=None, program=None, no_confirm=False, syst
       if target and resolved.kind == 'proton':
         # A GOG game's fixes, as Steam's copy of it would get them (gog.py).
         extras = gog.extras(cfg, extras, target)
+      if tool == 'explorer':
+        # Asked for by name, it is Wine's window that is wanted (folders.py).
+        extras = {**extras, 'env': {**(extras.get('env') or {}), folders.OWN: '1'}}
       number = shortcuts.program_number(cfg, target, program or before_ids[0]) if target else layers.GAMEID_BASE
+      path_folders = [os.path.dirname(str(p)) for p in (prefix.to_unix(cfg, a) for a in args) if p and os.path.exists(p)] if path else []
       watched = journal.roots(cfg, os.path.dirname(os.path.realpath(target)) if target else None)
       others_before = active_runs(cfg, os.getpid())
       own_folders = [str(p) for key, p, _ in watched if key == 'folder']
       write_json(me, {'pid': os.getpid(), 'program': program or before_ids[0], 'name': before_ids[1],
                       'folders': own_folders, 'started': time.time(), 'layer': resolved.layer, 'path': resolved.path})
       busy = prefix.server_alive(cfg) or bool(others_before)
-      if busy and target and resolved.kind == 'proton' and gog.fixes_for(resolved, extras.get('gameId')):
+      if busy and target and resolved.kind == 'proton' and gog.fixes_for(
+          resolved, extras.get('gameId'), (extras.get('env') or {}).get('STORE', 'gog')):
         # Proton runs a game's fixes only when it may wait for the prefix.
         note = (f'{launch.title} has fixes from umu ({extras["gameId"]}), which run only when no other Windows '
-                'program is open. Close them and start it again to have them.')
+                'program is open. Close them and start it again to have them, or give it a Windows of its own in Settings > '
+                'Compatibility > Installed programs.')
         say(note)
         log.write(f'{note}\n'.encode())
         notify(cfg, f'{launch.title} runs without its fixes', note)
@@ -679,11 +881,12 @@ def run(cfg, path=None, args=(), tool=None, program=None, no_confirm=False, syst
              'If it saves beside itself, that will fail. Copy its folder somewhere in your home first.')
     # Timed by itself: getting ready can take a download, and settling a while.
     launched = time.monotonic()
-    code = spawn(cfg, resolved, launch.args, launch.cwd, log, number=number, busy=busy,
-                 show=[target] if target else [], extras=extras, stdout=unread_output(log))
-    lasted = time.monotonic() - launched
-    if tracked or quiet_exit:
-      settle(cfg)
+    with folders.Watcher(cfg):
+      code = spawn(cfg, resolved, launch.args, launch.cwd, log, number=number, busy=busy,
+                   show=[*([target] if target else []), *path_folders], extras=extras, stdout=unread_output(log))
+      lasted = time.monotonic() - launched
+      if tracked or quiet_exit:
+        settle(cfg)
     with locked(cfg):
       if tracked:
         others = {r['pid']: r for r in others_before + active_runs(cfg, os.getpid())}
@@ -698,9 +901,11 @@ def run(cfg, path=None, args=(), tool=None, program=None, no_confirm=False, syst
       me.unlink()
     except OSError:
       pass
+    if script:
+      script.unlink(missing_ok=True)
     progress.close()
     log.close()
-  if code != 0:
+  if code != 0 and not script:
     say(f'{launch.title} ended with exit code {code}. Log: {log_path}')
     reason = failure(resolved, log_path, lasted)
     if reason is not None and explain(log_path):
@@ -998,6 +1203,11 @@ def uninstall(cfg, program, leftovers=False, silent=False, system=None):
       log.close()
     result['uninstalled'] = find_entry(cfg, program) is None
   record = journal.load(cfg, program)
+  if result['uninstalled'] and not cfg.environment and cfg.program_extras(program).get('environment'):
+    try:
+      own_off(cfg, program)
+    except Refused as refusal:
+      say(str(refusal))
   if leftovers and record and result['uninstalled']:
     # Everything that may go: each removable group of what is left.
     result['removed'] = remove_leftovers(cfg, program, journal.REMOVABLE, system)
@@ -1022,7 +1232,7 @@ def environment_name(text):
   return name if name and name != 'program' else 'windows'
 
 
-def create_environment(cfg, name):
+def create_environment(cfg, name, of=''):
   """A separate Windows of this name (or the one there already), starting
   from the layer and version in use now. Returns its configuration."""
   from .config import valid_name
@@ -1037,7 +1247,7 @@ def create_environment(cfg, name):
       now = layers.resolve(cfg)
       version = now.name if now.layer in (*layers.FAMILIES, 'proton-steam') and now.path else version
     separate.set_environment(layer=cfg.get('layer', 'proton'), version=version,
-                             customPath=cfg.get('customPath', ''), created=int(time.time()))
+                             customPath=cfg.get('customPath', ''), created=int(time.time()), **({'of': of} if of else {}))
   return separate
 
 
@@ -1052,6 +1262,63 @@ def remove_environment(cfg, name):
   shortcuts.remove_entries(separate)
   shutil.rmtree(separate.state, ignore_errors=True)
   shutil.rmtree(cfg.environments / name, ignore_errors=True)
+  shared = cfg.for_environment('')
+  if separate.of and shared.program_extras(separate.of).get('environment') == name:
+    shared.set_program(separate.of, environment=None)
+
+
+# ---------- A game's own Windows ----------
+
+def own_windows(cfg, target, program=None):
+  """The Windows of its own a program of the shared Windows was given."""
+  if cfg.environment or not any((p or {}).get('environment') for p in (cfg.c.get('programs') or {}).values()):
+    return None
+  program = program or journal.program_for_file(cfg, target)[0]
+  name = cfg.program_extras(program).get('environment')
+  own = cfg.for_environment(name) if name in cfg.environment_names() else None
+  return own if own and own.of == program else None
+
+
+def own_on(cfg, program):
+  """Gives a program of the shared Windows a Windows of its own: a copy of the
+  shared one as it is now. The registry is copied; Program Files, AppData
+  and the rest stay the same folders, so it finds its files, its settings,
+  its saves and other games as before. It can then have its own Proton, and
+  Proton's fixes whatever else is open."""
+  listed = next((p for p in journal.programs(cfg) if p['id'] == program), None) if not cfg.environment else None
+  if not listed or not prefix.exists(cfg):
+    raise Refused(f'There is no program {program} in the shared Windows.')
+  if cfg.program_extras(program).get('environment') in cfg.environment_names():
+    raise Refused(f'{listed["name"]} has a Windows of its own already.')
+  if in_use(cfg):
+    raise Refused('Windows programs are running. Close them first: what is copied has to be at rest.')
+  base = environment_name(listed['name'])
+  name, n = base, 1
+  while name in cfg.environment_names() or (cfg.environments / name).exists():
+    n += 1
+    name = f'{base}-{n}'
+  with locked(cfg):
+    own = create_environment(cfg, name, of=program)
+    copied = subprocess.run(['cp', '-a', '--reflink=auto', str(cfg.prefix), str(own.prefix)], capture_output=True, text=True, check=False)
+    if copied.returncode != 0:
+      shutil.rmtree(cfg.environments / name, ignore_errors=True)
+      raise Refused('Windows could not be copied: ' + (copied.stderr.strip().splitlines() or ['the copy failed'])[-1])
+    # umu's way in from the prefix's own folder names the folder it was made in.
+    pfx = own.prefix / 'pfx'
+    if pfx.is_symlink():
+      pfx.unlink()
+    cfg.set_program(program, environment=name)
+  return name
+
+
+def own_off(cfg, program):
+  """Back to the shared Windows. The copy goes; files and saves are shared."""
+  name = cfg.program_extras(program).get('environment')
+  if not name:
+    raise Refused(f'{program} is in the shared Windows already.')
+  if name in cfg.environment_names():
+    remove_environment(cfg, name)
+  cfg.set_program(program, environment=None)
 
 
 def undo(cfg, program, system=None):

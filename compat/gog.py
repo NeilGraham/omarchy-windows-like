@@ -1,4 +1,4 @@
-"""GOG games: what their installers leave beside them (goggame-<id>.info:
+"""GOG games (and Epic's, for their fixes): what their installers leave beside them (goggame-<id>.info:
 the game's id and how GOG Galaxy starts it), used for two things.
 
 Per-game fixes, as Steam gets them. umu-launcher applies the fixes known for
@@ -29,7 +29,7 @@ from . import lnk, prefix, releases
 from .config import read_json, write_json
 
 INFO = re.compile(r'(?i)^goggame-(\d+)\.info$')
-API = 'https://umu.openwinecomponents.org/umu_api.php?codename={id}&store=gog'
+API = 'https://umu.openwinecomponents.org/umu_api.php?codename={id}&store={store}'
 # How far up from a program its game's folder may be (bin\x64\game.exe).
 LEVELS = 4
 # A game umu doesn't know is asked about again after this long; a failed
@@ -125,29 +125,56 @@ def databases(cfg):
   return found
 
 
-def local_umu(cfg, gog_id):
-  """umu's id for a GOG game from the database a Proton here carries."""
+def epic_game(cfg, exe):
+  """The Epic game a program belongs to, from what the Epic Games Launcher
+  notes of each one it installed: {code, title}, or None."""
+  real = os.path.realpath(exe)
+  try:
+    notes = sorted((cfg.programdata / 'Epic' / 'EpicGamesLauncher' / 'Data' / 'Manifests').glob('*.item'))
+  except OSError:
+    notes = []
+  for note in notes:
+    item = read_json(note)
+    if not isinstance(item, dict) or not item.get('InstallLocation') or not item.get('AppName'):
+      continue
+    home = prefix.to_unix(cfg, item['InstallLocation'])
+    if home and real.startswith(os.path.realpath(home) + os.sep):
+      return {'code': str(item['AppName']), 'title': str(item.get('DisplayName') or '')}
+  return None
+
+
+def store_game(cfg, exe):
+  """(store, the store's id, title) of the game a program is, or None."""
+  info = game_info(exe)
+  if info:
+    return None if is_tool(info, exe) else ('gog', str(info.get('rootGameId') or info['gameId']), info.get('name', ''))
+  game = epic_game(cfg, exe)
+  return ('egs', game['code'], game['title']) if game else None
+
+
+def local_umu(cfg, code, store='gog'):
+  """umu's id for a store's game from the database a Proton here carries."""
   for path in databases(cfg):
     try:
       with open(path, newline='', encoding='utf-8') as f:
         for row in csv.reader(f):
-          if len(row) > 3 and row[1] == 'gog' and row[2] == str(gog_id) and row[3].startswith('umu-'):
+          if len(row) > 3 and row[1] == store and row[2] == str(code) and row[3].startswith('umu-'):
             return row[3]
     except OSError:
       continue
   return None
 
 
-def fixes_for(resolved, umu):
-  """Whether the layer's Proton has a fix of its own for this GOG game
+def fixes_for(resolved, umu, store='gog'):
+  """Whether the layer's Proton has a fix of its own for this store's game
   (protonfixes/gamefixes-gog/<umu id>.py)."""
-  return bool(resolved.path and umu and (Path(resolved.path) / 'protonfixes' / 'gamefixes-gog' / f'{umu}.py').is_file())
+  return bool(resolved.path and umu and (Path(resolved.path) / 'protonfixes' / f'gamefixes-{store}' / f'{umu}.py').is_file())
 
 
-def ask_umu(gog_id, fetcher=releases.fetch):
-  """umu's id for a GOG game: 'umu-<n>', or '' when umu doesn't know it.
+def ask_umu(code, fetcher=releases.fetch, store='gog'):
+  """umu's id for a store's game: 'umu-<n>', or '' when umu doesn't know it.
   Raises OSError or ValueError when it can't be asked."""
-  _, body = fetcher(API.format(id=urllib.parse.quote(str(gog_id))), timeout=5)
+  _, body = fetcher(API.format(id=urllib.parse.quote(str(code)), store=store), timeout=5)
   answer = json.loads(body or b'[]')
   for item in answer if isinstance(answer, list) else []:
     umu = str(item.get('umu_id') or '')
@@ -157,19 +184,20 @@ def ask_umu(gog_id, fetcher=releases.fetch):
 
 
 def umu_id(cfg, exe, fetcher=releases.fetch, ask=True):
-  """The umu id of the GOG game a program belongs to, from the answers kept
-  or (ask) from umu's database; None when it has none or isn't a GOG game."""
+  """The umu id of the GOG or Epic game a program belongs to, from the answers
+  kept or (ask) from umu's database; None when it has none or is neither."""
   if not enabled(cfg) or not exe:
     return None
-  info = game_info(exe)
-  if not info or is_tool(info, exe):
+  game = store_game(cfg, exe)
+  if not game:
     return None
-  gog_id = str(info.get('rootGameId') or info['gameId'])
-  local = local_umu(cfg, gog_id)
+  store, code, title = game
+  key = f'{store}:{code}'
+  local = local_umu(cfg, code, store)
   if local:
     return local
   cache = read_json(_cache_file(cfg), {}) or {}
-  known = cache.get(f'gog:{gog_id}')
+  known = cache.get(key)
   now = time.time()
   if known:
     if known.get('id'):
@@ -180,17 +208,17 @@ def umu_id(cfg, exe, fetcher=releases.fetch, ask=True):
   if not ask:
     return None
   try:
-    found = ask_umu(gog_id, fetcher)
-    cache[f'gog:{gog_id}'] = {'id': found, 'title': info.get('name', ''), 'time': int(now)}
+    found = ask_umu(code, fetcher, store)
+    cache[key] = {'id': found, 'title': title, 'time': int(now)}
   except (OSError, ValueError) as error:
     found = ''
-    cache[f'gog:{gog_id}'] = {'id': '', 'error': str(error)[:200], 'time': int(now)}
+    cache[key] = {'id': '', 'error': str(error)[:200], 'time': int(now)}
   write_json(_cache_file(cfg), cache)
   return found or None
 
 
 def extras(cfg, extras, exe, fetcher=releases.fetch):
-  """A program's extras with its game's umu id (and STORE=gog) added, when
+  """A program's extras with its game's umu id (and STORE=gog or egs) added, when
   its own settings name none."""
   extras = dict(extras or {})
   if extras.get('gameId'):
@@ -199,5 +227,5 @@ def extras(cfg, extras, exe, fetcher=releases.fetch):
   if not found:
     return extras
   extras['gameId'] = found
-  extras['env'] = {'STORE': 'gog', **(extras.get('env') or {})}
+  extras['env'] = {'STORE': store_game(cfg, exe)[0], **(extras.get('env') or {})}
   return extras

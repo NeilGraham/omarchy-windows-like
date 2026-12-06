@@ -253,6 +253,8 @@ from a terminal:
 
 ```sh
 omarchy-windows-like run ~/Downloads/setup.exe          # an installer, a program, a .msi, a .bat, a .lnk
+omarchy-windows-like run tool.exe ~/roms/base.z64        # Linux paths become Windows ones
+omarchy-windows-like run --here tool.exe                # in the folder you are in, not the program's
 omarchy-windows-like run --tool winecfg                 # or regedit, control, uninstaller, taskmgr, explorer, winetricks, cmd
 ```
 
@@ -297,6 +299,23 @@ own button on the taskbar. A GOG game's shortcut that would start it through
 GOG Galaxy starts the game itself, so it is its own program, with its own
 fixes, rather than part of Galaxy. Windows programs draw at your display's scale
 (`compatibility.scale`, `"auto"` or a number).
+
+**Files, folders and consoles, as on Windows.** *Open folder* and *Show in
+folder* in a Windows program open the real folder in Files
+(`compatibility.openFolders`). A batch file or command-line program opened from
+Files gets a console window to read and type in, which waits for a key at the
+end (`compatibility.console`). In a terminal its output goes there; under Proton
+it can't read what you type there, so use `run --console` for that. A file that
+can't run (a PowerShell script, a Store package, a DLL, a DOS or ARM program)
+is refused with the reason.
+
+**Games.** An `.exe` in a Steam game's folder asks once whether Steam should
+start it or it should run here, which is what a mod tool, decomp or recomp
+needs (`compatibility.steamGames`; `run --steam`, `run --in-place`). GOG and Epic
+games get the fixes Proton has for them. Easy Anti-Cheat and BattlEye use
+Steam's two Proton runtimes when they are installed, and a game known not to
+allow Linux says so first. A program's page in Settings has HDR, Wayland, the
+latest DLSS and a performance overlay.
 
 **A record of what they created.** Each run is compared before and after:
 the files, folders and registry keys it added are kept as a journal per run
@@ -343,6 +362,12 @@ in Start run it there; `run --environment <name> <file>` and
 `compat environments` lists them, `compat environment remove <name> --yes`
 removes one.
 
+**A game's own copy.** `compat own <id> on` (or *A Windows of its own* on its
+page) copies the shared Windows for one installed program: the registry is its
+own from then on, while its files, settings and saves are the same folders. It
+can then have its own Proton version, and Proton's fixes while other programs
+are open. `compat own <id> off` goes back. Nothing is moved by itself.
+
 More settings, in `~/.config/omarchy-windows-like/settings.json` under
 `compatibility` (and in Settings > Compatibility):
 
@@ -378,8 +403,15 @@ More settings, in `~/.config/omarchy-windows-like/settings.json` under
 - `theme`: `"auto"` (Windows programs light or dark as your Omarchy theme
   is), `"dark"` or `"light"`; set before each launch, so a program that is
   open already changes when it next starts.
+- `showFolders`: other folders Proton's programs may see. They have your home,
+  `/mnt`, `/media`, `/run/media`, `/opt` and `/tmp`, and where the program is.
+- `pathArguments` (on by default): arguments that are Linux files become Windows
+  paths.
 - `programs.<id>`: a program's own extras on the shared Windows,
-  `{"env": {"NAME": "value"}, "gameId": "umu-…"}`.
+  `{"env": {"NAME": "value"}, "gameId": "umu-…", "hdr": true, "wayland": true,
+  "dlss": true, "overlay": true}`.
+- `games.vrr`, `games.tearing` (beside `compatibility`, off by default): variable
+  refresh rate in full screen, and letting Windows games tear.
 - `env`: variables for every Windows program.
 
 What a program left behind after its uninstaller can be removed group by
@@ -396,8 +428,14 @@ Programs with a web page inside (GOG Galaxy, and other Qt WebEngine apps)
 run with Chromium's sandbox off, `QTWEBENGINE_DISABLE_SANDBOX=1`: under Wine
 its renderer can't start, and every Windows program runs as you anyway.
 
-What it can't do: kernel-level anti-cheat and drivers, and Store packages
-(`.msix`). Files a program creates while others are running are put down to
+`compat open-with <id> on` offers a program under *Open with* for the files it
+opens (`links`: its links too); what opens them now stays the default.
+`compat associate clean` removes entries that a Wine run outside of this made,
+which open files past the runner.
+
+What it can't do: kernel-level anti-cheat and drivers, Store packages (`.msix`),
+PowerShell (it ends without running anything, winetricks' version too), DOS
+programs, most 16-bit ones, and Windows updates (`.msu`). Files a program creates while others are running are put down to
 it by a best guess. Under *Proton from Steam* a console program runs but its
 output doesn't reach the terminal (Valve's build starts programs through its
 stand-in for Steam); the other layers pass it on.
@@ -424,7 +462,7 @@ omarchy plugin add https://github.com/NeilGraham/omarchy-windows-like --enable
    `omarchy update` brings a new Hyprland,
 5. makes floating the default workspace layout,
 6. links `omarchy-windows-like` into `~/.local/bin`,
-7. makes `.exe`, `.msi` and Windows shortcuts open with
+7. makes `.exe`, `.msi`, Windows shortcuts, batch, `.vbs`, `.reg` and help files open with
    `omarchy-windows-like run` (a hidden `windows-like-run.desktop` in
    `~/.local/share/applications`, set as their default app); *Open Windows
    programs from Files* in Settings, or `compat associate off`, undoes it.
@@ -508,8 +546,9 @@ rest: `compat install`, winetricks, the custom layer, a program on another
 mount (a tmpfs it mounts with `sudo` for the moment, skipped without
 passwordless sudo), the desktop's file associations in a throwaway
 `XDG_CONFIG_HOME`, the Windows version, per-program variables, leftovers,
-separate environments, Wayland, the setup window and the DirectX shader
-compiler. It needs `umu-launcher` and `wine`; the
+separate environments, a new Proton arriving while a program is open, folders,
+scripts and consoles (on a display of their own, with `Xvfb` and `xdotool`),
+Wayland, the setup window and the DirectX shader compiler. It needs `umu-launcher` and `wine`; the
 variables that point the runner at throwaway folders are listed at the top
 of `compat/__init__.py`.
 

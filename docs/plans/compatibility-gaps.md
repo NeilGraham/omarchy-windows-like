@@ -2,9 +2,9 @@
 
 Review of the Windows-program runner (`compat/`, its file associations and its
 tests) at `c6af6da`, 2026-12-06. It starts from a three-item list by Qwen4,
-checks each item, and adds what that list missed. **Step A (gaps 1 to 3) is
-done**; their sections describe the code as it was before. The rest is not
-started.
+checks each item, and adds what that list missed. **All of it is built**, but
+games haven't been tried yet ("What to test with"). The sections below describe
+the code as it was before; "How it was done" says where the result differs.
 
 ## What it is for
 
@@ -37,7 +37,7 @@ Gaps keep their numbers; this is the order to do them in.
 
 | Step | # | Gap | Size |
 |---|---|---|---|
-| **A. Launches work, and say so when they don't** (done) | 1 | The layer's version drifts under a running prefix | M |
+| **A. Launches work, and say so when they don't** | 1 | The layer's version drifts under a running prefix | M |
 | | 2 | A removed or mis-matched Proton version | S |
 | | 3 | Failures that nobody sees | S |
 | **B. Decomps, recomps and their tools** | 10a | Linux paths as arguments | S |
@@ -45,6 +45,7 @@ Gaps keep their numbers; this is the order to do them in.
 | | 8 | Batch files with spaces in path and argument fail | S |
 | | 11 | Folders Proton can't see | S |
 | | 5 | PowerShell | S |
+| | 17 | Folders opened by programs open in Files | M |
 | **C. Games** | 12 | Steam games should go to Steam | M |
 | | 13 | A Windows of its own, by choice | M |
 | | 14 | Fixes for stores other than GOG | M |
@@ -271,6 +272,16 @@ can't open a ROM in `/srv/roms`, and only sees that it isn't there.
 **Do:** add `compatibility.showFolders`, a list of extra folders, with a place for
 it in Settings. Also show the folders of path arguments (10a).
 
+### 17. Folders opened by programs open in Files
+
+**Tested:** *Open folder* and *Show in folder* in a Windows program start Wine's
+own file window. A registry setting doesn't change that, and replacing
+`explorer.exe` is risky: the same program holds every session's desktop.
+
+**Done** by watching instead (`compat/folders.py`): the runner sees
+`explorer.exe` being opened, stops the one that was asked for a folder, and shows
+the real folder in Files.
+
 ## Games
 
 This PC is mostly ready: an RTX 5090 with current 64-bit and 32-bit drivers,
@@ -343,10 +354,33 @@ performance overlay. HDR needs a build with the Wayland driver, such as
 Proton-GE. A Proton version per game needs its own Windows (gap 13). Offer
 variable refresh rate and tearing as display settings, off unless chosen.
 
+## How it was done
+
+Where the result differs from the plan above:
+
+- **5:** PowerShell 7 was tried, alone and with winetricks' wrapper. It starts
+  and can complain about its arguments, but runs no script. Refused.
+- **7:** a console window of Wine's, not a terminal. Under Proton a program can't
+  read a terminal's input, whichever way it is started. `run --console` opens
+  the window from a terminal too.
+- **4:** `.vbe`, `.jse` and `.wsf` are refused; `.wsf` was tried and doesn't run.
+- **12:** which `.exe` is the game can't be told from Steam's manifests, so it is
+  asked once per file and remembered.
+- **13:** a copy of the shared Windows that keeps the same Program Files, AppData
+  and saves, so a recomp still finds the original game. What is installed
+  afterwards isn't in its registry, and its runs aren't recorded.
+- **14:** Epic only. A game its launcher starts still runs as the launcher's.
+- **15:** the list of games that refuse Linux is short and built in.
+- **17:** one Windows call for *Show in folder* fails inside Proton. Programs that
+  use it usually fall back to opening the folder.
+
+Not tried with the real thing: Steam hand-off, Epic ids, the anti-cheat
+runtimes, HDR, DLSS, the overlay, variable refresh rate and tearing.
+
 ## Limits to document, not fix
 
-Anti-cheat that refuses Linux, drivers and Store packages are in the README already. Add
-PowerShell, 16-bit and DOS programs, and Windows updates (`.msu`).
+In the README: anti-cheat that refuses Linux, drivers, Store packages,
+PowerShell, DOS and most 16-bit programs, and Windows updates.
 
 ## Not covered by this review
 

@@ -112,6 +112,11 @@ public:
     // A separate Windows' own layer ("layer") or version ("version").
     Q_INVOKABLE void setEnvironment(const QString &name, const QString &key, const QString &value);
     Q_INVOKABLE void removeEnvironment(const QString &name);
+    // Gives a program a Windows of its own (a copy of the shared one with the
+    // same files, settings and saves), or takes it back.
+    Q_INVOKABLE void setOwnWindows(const QString &program, bool on);
+    // Offers a program under Open with: "on", "links" (its links too) or "off".
+    Q_INVOKABLE void offerFor(const QString &program, const QString &what);
     Q_INVOKABLE void snapshot(const QString &label = {});
     Q_INVOKABLE void restore(const QString &snapshot);
     Q_INVOKABLE void reset();

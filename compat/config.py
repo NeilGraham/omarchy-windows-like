@@ -81,6 +81,7 @@ class Config:
   def __init__(self, env=None, environment=''):
     self.env = dict(os.environ if env is None else env)
     self.environment = environment or ''
+    self.of = ''
     e = self.env
     self.home = Path(e.get('HOME') or Path.home())
     self.settings_file = Path(e.get('OWL_SETTINGS') or self.home / '.config/omarchy-windows-like/settings.json')
@@ -132,9 +133,12 @@ class Config:
     home = self.environments / self.environment
     self.prefix = home / 'windows'
     self.snapshots = home / 'snapshots'
-    appdata = self.profile / 'AppData'
-    self.folders.update(programs=self.drive_c / 'Program Files', data=appdata, temp=appdata / 'Local' / 'Temp')
     own = read_json(home / 'environment.json', {}) or {}
+    # One game's own copy of the shared Windows (own.py) keeps its folders.
+    self.of = str(own.get('of') or '')
+    if self.inside:
+      appdata = self.profile / 'AppData'
+      self.folders.update(programs=self.drive_c / 'Program Files', data=appdata, temp=appdata / 'Local' / 'Temp')
     for key in ('layer', 'version', 'customPath'):
       if own.get(key):
         self.c[key] = own[key]
@@ -166,26 +170,38 @@ class Config:
     value = self.c.get(key, fallback)
     return fallback if value is None else value
 
+  @property
+  def inside(self):
+    """Whether Program Files, AppData and ProgramData are inside the prefix."""
+    return bool(self.environment) and not self.of
+
+  def shown_folders(self):
+    """compatibility.showFolders: folders Proton's container is shown besides
+    the ones it has anyway."""
+    chosen = self.c.get('showFolders') or []
+    paths = [self.path(p) for p in (chosen if isinstance(chosen, list) else [chosen])]
+    return [p for p in paths if p and p.is_absolute() and p.is_dir()]
+
   # The parts of the data folder Windows' own folders link to.
   @property
   def roaming(self):
-    return self.folders['data'] / ('Roaming' if self.environment else 'roaming')
+    return self.folders['data'] / ('Roaming' if self.inside else 'roaming')
 
   @property
   def local(self):
-    return self.folders['data'] / ('Local' if self.environment else 'local')
+    return self.folders['data'] / ('Local' if self.inside else 'local')
 
   @property
   def locallow(self):
-    return self.folders['data'] / ('LocalLow' if self.environment else 'locallow')
+    return self.folders['data'] / ('LocalLow' if self.inside else 'locallow')
 
   @property
   def programdata(self):
-    return self.drive_c / 'ProgramData' if self.environment else self.folders['data'] / 'programdata'
+    return self.drive_c / 'ProgramData' if self.inside else self.folders['data'] / 'programdata'
 
   @property
   def programs_x86(self):
-    return self.drive_c / 'Program Files (x86)' if self.environment else self.folders['programs'] / 'x86'
+    return self.drive_c / 'Program Files (x86)' if self.inside else self.folders['programs'] / 'x86'
 
   @property
   def drive_c(self):
@@ -200,7 +216,7 @@ class Config:
     order they have to be made (Temp is inside Local, My Games inside
     Documents)."""
     c, u, f = self.drive_c, self.profile, self.folders
-    if self.environment:
+    if self.inside:
       return [(u / name, f[key]) for name, key in (
         ('Desktop', 'desktop'), ('Documents', 'documents'), ('Downloads', 'downloads'), ('Music', 'music'),
         ('Pictures', 'pictures'), ('Videos', 'videos'), ('Saved Games', 'saves'))] + [
@@ -241,6 +257,16 @@ class Config:
     program's own additions on the shared Windows."""
     extras = (self.c.get('programs') or {}).get(program) or {}
     return extras if isinstance(extras, dict) else {}
+
+  def set_program(self, program, **values):
+    """Changes a program's own settings; None takes one out."""
+    programs = dict(self.c.get('programs') or {})
+    mine = {**(programs.get(program) or {}), **values}
+    mine = {k: v for k, v in mine.items() if v is not None}
+    programs.pop(program, None)
+    if mine:
+      programs[program] = mine
+    self.set_setting('compatibility.programs', programs)
 
   # ---------- A separate environment's own settings ----------
 
