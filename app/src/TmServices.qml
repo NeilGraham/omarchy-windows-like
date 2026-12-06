@@ -65,10 +65,11 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: services.model
+            name: "services"
             sortKey: services.sortKey
             sortDescending: services.sortDescending
             columns: [
-                { key: "name", title: qsTr("Name"), fill: 2 },
+                { key: "name", title: qsTr("Name"), fill: 2, fixed: true },
                 { key: "description", title: qsTr("Description"), fill: 3 },
                 { key: "status", title: qsTr("Status"), width: 100 },
                 { key: "group", title: qsTr("Group"), width: 100 }

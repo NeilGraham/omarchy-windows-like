@@ -49,15 +49,18 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: processes.details
+            name: "details"
             sortKey: processes.detailsSortKey
             sortDescending: processes.detailsSortDescending
             columns: [
-                { key: "name", title: qsTr("Name"), fill: 3 },
+                { key: "name", title: qsTr("Name"), fill: 3, fixed: true },
                 { key: "pid", title: qsTr("PID"), width: 76, right: true },
+                { key: "ppid", title: qsTr("Parent PID"), width: 88, right: true, hidden: true },
                 { key: "status", title: qsTr("Status"), width: 92 },
                 { key: "user", title: qsTr("User name"), width: 96 },
                 { key: "cpu", text: "cpuText", title: qsTr("CPU"), width: 64, right: true },
                 { key: "memory", text: "memoryText", title: qsTr("Memory"), width: 104, right: true },
+                { key: "disk", text: "diskText", title: qsTr("Disk"), width: 96, right: true, hidden: true },
                 { key: "threads", title: qsTr("Threads"), width: 72, right: true },
                 { key: "command", title: qsTr("Command line"), fill: 4 }
             ]
@@ -66,7 +69,7 @@ Item {
                     processes.detailsSortDescending = !processes.detailsSortDescending
                 } else {
                     processes.detailsSortKey = key
-                    processes.detailsSortDescending = ["cpu", "memory", "threads"].includes(key)
+                    processes.detailsSortDescending = ["cpu", "memory", "disk", "threads"].includes(key)
                 }
             }
             onDeleteRequested: row => win.endTask(row, false)

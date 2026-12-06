@@ -32,7 +32,10 @@ cards. Three categories: **Display**, **Package** and **Compatibility**
   leave a screen blank (resolution, refresh rate, orientation, HDR and color,
   turning a display on, off or into a copy) asks *Keep these display
   settings?*, and goes back by itself after 15 seconds, as on Windows; closing
-  Settings meanwhile goes back too. Kept changes are saved to
+  Settings meanwhile goes back too. **Revert** is the button with the focus,
+  so Enter or Space on a dialog that came up unexpectedly, or on a screen
+  that can't be read any more, puts the displays back; keeping takes a click
+  on *Keep changes*. Kept changes are saved to
   `~/.config/hypr/monitors.lua`, in the block the Displays app keeps there
   (`-- BEGIN Displays` … `-- END Displays`), one rule per display, by its
   description, so it follows the display from port to port. Only the displays
@@ -256,6 +259,12 @@ once a second. Started again, it brings the one already open to the front.
   magenta, green, yellow, cyan), or its accent where the theme has none.
 - **Details**: every process on its own line with its PID, status, user,
   CPU, memory, threads and command line; sorted by any column.
+- **Columns, as on Windows**, on Processes, Details and Services: drag the
+  line at the end of a heading to make its column wider or narrower
+  (double-click it for the width it began with), and right-click the headings
+  to tick which columns show. Details has two more to tick, Parent PID and
+  Disk. Kept between runs in
+  `~/.config/omarchy-windows-like/task-manager.ini`.
 - **Services**: systemd's services, the system's and your own, with whether
   each is running, and Start, Stop and Restart (a system service asks for
   your password the usual way).

@@ -104,6 +104,9 @@ int main(int argc, char *argv[]) {
         engine.rootContext()->setContextProperty("processes", processes.get());
         engine.rootContext()->setContextProperty("perf", performance.get());
         engine.rootContext()->setContextProperty("services", services.get());
+        // Where the tables' columns are kept: their widths and which show.
+        engine.rootContext()->setContextProperty(
+            "columnsFile", QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/omarchy-windows-like/task-manager.ini");
         engine.load(QUrl("qrc:/TaskManager.qml"));
     } else if (thisPc) {
         drives = std::make_unique<Drives>();

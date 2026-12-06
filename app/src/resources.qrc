@@ -30,6 +30,9 @@
         <file alias="ThisPC.qml">ThisPC.qml</file>
         <file alias="TaskManager.qml">TaskManager.qml</file>
         <file alias="Tile.qml">Tile.qml</file>
+        <file alias="TmColumnHandle.qml">TmColumnHandle.qml</file>
+        <file alias="TmColumnMenu.qml">TmColumnMenu.qml</file>
+        <file alias="TmColumns.qml">TmColumns.qml</file>
         <file alias="TmCommand.qml">TmCommand.qml</file>
         <file alias="TmDetails.qml">TmDetails.qml</file>
         <file alias="TmGraph.qml">TmGraph.qml</file>

@@ -8,12 +8,16 @@ import "TmIcons.js" as TmIcons
 // heading to sort by it (again for the other way), a row to select it, and
 // right-click (or the Menu key) for what can be done with it.
 //
-// columns: [{ key, title, width | fill, right, text }], where `text` names
-// the row's value to show when it isn't the one sorted by ("cpuText").
+// columns: [{ key, title, width | fill, right, text, hidden, fixed }], where
+// `text` names the row's value to show when it isn't the one sorted by
+// ("cpuText"). The columns can be dragged wider or narrower, and a right-click
+// on the headings ticks which ones show (TmColumns); `name` is what the table
+// is remembered by.
 FocusScope {
     id: table
     property var model
     property var columns: []
+    property string name: ""
     property string sortKey: ""
     property bool sortDescending: false
     property string selectedKey: ""
@@ -52,18 +56,19 @@ FocusScope {
         list.forceActiveFocus()
     }
 
-    // The widths: fixed ones as given, the rest shared by `fill`.
+    readonly property TmColumns columnState: TmColumns {
+        name: table.name
+        columns: table.columns
+        available: table.width - 12
+    }
+
     function widthOf(column) {
-        if (!column.fill)
-            return column.width
-        let fixed = 0, shares = 0
-        for (const c of columns) {
-            if (c.fill)
-                shares += c.fill
-            else
-                fixed += c.width
-        }
-        return Math.max(120, (width - fixed - 12) * column.fill / shares)
+        return columnState.widthOf(column)
+    }
+
+    TmColumnMenu {
+        id: columnMenu
+        columns: table.columnState
     }
 
     ColumnLayout {
@@ -73,8 +78,9 @@ FocusScope {
         Row {
             Layout.fillWidth: true
             height: 34
+            clip: true
             Repeater {
-                model: table.columns
+                model: table.columnState.visible
                 ItemDelegate {
                     id: heading
                     required property var modelData
@@ -85,6 +91,14 @@ FocusScope {
                     focusPolicy: Qt.NoFocus
                     Accessible.name: modelData.title
                     onClicked: table.sortRequested(modelData.key)
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: columnMenu.popup()
+                    }
+                    TmColumnHandle {
+                        columns: table.columnState
+                        column: heading.modelData
+                    }
                     contentItem: Item {
                         Label {
                             anchors.fill: parent
@@ -180,8 +194,9 @@ FocusScope {
                 }
                 Row {
                     anchors.fill: parent
+                    clip: true
                     Repeater {
-                        model: table.columns
+                        model: table.columnState.visible
                         Label {
                             required property var modelData
                             width: table.widthOf(modelData)

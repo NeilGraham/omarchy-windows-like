@@ -356,6 +356,7 @@ QVariantMap Processes::processRow(const Process &p, const QString &key) const {
     return {
         {"key", key},
         {"pid", p.pid},
+        {"ppid", p.ppid},
         {"pids", QVariantList{p.pid}},
         {"name", p.name},
         {"status", statusText(p.state)},

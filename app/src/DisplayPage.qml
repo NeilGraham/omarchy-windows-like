@@ -127,14 +127,20 @@ SettingsPage {
             wrapMode: Text.WordWrap
             text: qsTr("Reverting to the previous display settings in %n second(s).", "", monitors.secondsLeft)
         }
+        // Revert has the focus and is the marked choice: Enter or Space on a
+        // dialog that came up over what was being typed, or on a screen that
+        // can no longer be read, puts the displays back. Keeping takes a
+        // click on Keep changes (or Tab to it).
+        onOpened: revertButton.forceActiveFocus()
         footer: DialogButtonBox {
             Button {
                 text: qsTr("Keep changes")
-                highlighted: true
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
             }
             Button {
+                id: revertButton
                 text: qsTr("Revert")
+                highlighted: true
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
             }
         }

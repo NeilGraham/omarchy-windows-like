@@ -16,11 +16,37 @@ Item {
     // What the menu is about.
     property var target: ({})
 
-    readonly property int statusWidth: width >= 820 ? 110 : 0
-    readonly property int cpuWidth: 92
-    readonly property int memoryWidth: 116
-    readonly property int diskWidth: 100
-    readonly property int nameWidth: Math.max(160, width - statusWidth - cpuWidth - memoryWidth - diskWidth - 12)
+    // The columns: dragged wider or narrower by the line at a heading's end,
+    // ticked on and off from a right-click on the headings (TmColumns).
+    readonly property var columnList: [
+        { key: "name", title: qsTr("Name"), width: 160, fixed: true },
+        { key: "status", title: qsTr("Status"), width: 110 },
+        { key: "cpu", title: qsTr("CPU"), width: 92, right: true },
+        { key: "memory", title: qsTr("Memory"), width: 116, right: true },
+        { key: "disk", title: qsTr("Disk"), width: 100, right: true }
+    ]
+    readonly property TmColumns columnState: TmColumns {
+        name: "processes"
+        columns: page.columnList
+        available: page.width - 12
+    }
+    function columnWidth(index) {
+        const column = columnList[index]
+        return columnState.isShown(column) ? columnState.widthOf(column) : 0
+    }
+    // Status makes way in a narrow window, unless it was asked for.
+    readonly property int statusWidth: width >= 820 || columnState.shown.status === true || columnState.widths.status !== undefined ? columnWidth(1) : 0
+    readonly property int cpuWidth: columnWidth(2)
+    readonly property int memoryWidth: columnWidth(3)
+    readonly property int diskWidth: columnWidth(4)
+    // The name takes what the others leave, until it is given a width.
+    readonly property int nameWidth: columnState.widths.name !== undefined ? columnState.widths.name
+        : Math.max(160, width - statusWidth - cpuWidth - memoryWidth - diskWidth - 12)
+
+    TmColumnMenu {
+        id: columnMenu
+        columns: page.columnState
+    }
 
     function selectedRow() {
         const i = model.indexOf(selectedKey)
@@ -107,26 +133,63 @@ Item {
         Row {
             Layout.fillWidth: true
             height: 54
+            clip: true
             Repeater {
-                model: [
-                    { key: "name", title: qsTr("Name"), width: page.nameWidth, total: "" },
-                    { key: "status", title: qsTr("Status"), width: page.statusWidth, total: "" },
-                    { key: "cpu", title: qsTr("CPU"), width: page.cpuWidth, total: Math.round(perf.cpuPercent) + "%" },
-                    { key: "memory", title: qsTr("Memory"), width: page.memoryWidth, total: Math.round(perf.memoryPercent) + "%" },
-                    { key: "disk", title: qsTr("Disk"), width: page.diskWidth, total: Math.round(perf.diskPercent) + "%" }
-                ]
+                // The list itself never changes while a line is dragged: a
+                // heading rebuilt under the pointer would drop the drag.
+                model: page.columnList
                 ItemDelegate {
                     id: heading
                     required property var modelData
-                    readonly property bool figure: modelData.total !== ""
-                    visible: modelData.width > 0
-                    width: modelData.width
+                    readonly property string total: modelData.key === "cpu" ? Math.round(perf.cpuPercent) + "%"
+                        : modelData.key === "memory" ? Math.round(perf.memoryPercent) + "%"
+                        : modelData.key === "disk" ? Math.round(perf.diskPercent) + "%" : ""
+                    readonly property bool figure: total !== ""
+                    visible: width > 0
+                    width: modelData.key === "name" ? page.nameWidth : modelData.key === "status" ? page.statusWidth
+                        : modelData.key === "cpu" ? page.cpuWidth : modelData.key === "memory" ? page.memoryWidth : page.diskWidth
                     height: 54
                     padding: 0
                     verticalPadding: 0
                     focusPolicy: Qt.NoFocus
                     Accessible.name: modelData.title
                     onClicked: page.sortBy(modelData.key)
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: columnMenu.popup()
+                    }
+                    MouseArea {
+                        // TmColumnHandle, from the width the heading has now
+                        // (the name's is worked out here).
+                        id: grip
+                        property real startX: 0
+                        property real startWidth: 0
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.right: parent.right
+                        width: 9
+                        z: 2
+                        hoverEnabled: true
+                        preventStealing: true
+                        cursorShape: Qt.SplitHCursor
+                        onPressed: mouse => {
+                            startX = mapToGlobal(mouse.x, 0).x
+                            startWidth = heading.width
+                        }
+                        onPositionChanged: mouse => {
+                            if (!pressed)
+                                return
+                            const moved = mapToGlobal(mouse.x, 0).x - startX
+                            page.columnState.resize(heading.modelData.key, startWidth + (Qt.application.layoutDirection === Qt.RightToLeft ? -moved : moved))
+                        }
+                        onDoubleClicked: page.columnState.resetWidth(heading.modelData.key)
+                        Rectangle {
+                            anchors.right: parent.right
+                            width: grip.containsMouse || grip.pressed ? 2 : 0
+                            height: parent.height
+                            color: theme.accent
+                        }
+                    }
                     contentItem: Item {
                         Icon {
                             visible: processes.sortKey === heading.modelData.key
@@ -142,7 +205,7 @@ Item {
                             anchors.right: parent.right
                             anchors.rightMargin: 10
                             y: 9
-                            text: heading.modelData.total
+                            text: heading.total
                             font.pixelSize: 18
                         }
                         Label {
@@ -257,6 +320,7 @@ Item {
                 Row {
                     visible: !line.heading
                     anchors.fill: parent
+                    clip: true
 
                     Item {
                         width: page.nameWidth
@@ -323,6 +387,7 @@ Item {
                         ]
                         Rectangle {
                             required property var modelData
+                            visible: modelData.width > 0
                             width: modelData.width
                             height: line.height
                             color: Qt.rgba(page.accent.r, page.accent.g, page.accent.b, modelData.heat)
