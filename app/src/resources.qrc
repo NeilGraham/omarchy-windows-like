@@ -27,9 +27,7 @@
         <file alias="SettingsPage.qml">SettingsPage.qml</file>
         <file alias="SnappingPage.qml">SnappingPage.qml</file>
         <file alias="TaskbarPage.qml">TaskbarPage.qml</file>
-        <file alias="ThisPC.qml">ThisPC.qml</file>
         <file alias="TaskManager.qml">TaskManager.qml</file>
-        <file alias="Tile.qml">Tile.qml</file>
         <file alias="TmColumnHandle.qml">TmColumnHandle.qml</file>
         <file alias="TmColumnMenu.qml">TmColumnMenu.qml</file>
         <file alias="TmColumns.qml">TmColumns.qml</file>

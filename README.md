@@ -124,9 +124,9 @@ the way Windows does, all on one page: arrange them by dragging, extend,
 duplicate or turn them off, and change scale, resolution, orientation,
 refresh rate, variable refresh rate, HDR and color, with *Keep these display
 settings?* for anything that could leave a screen blank.
-**This PC** shows your folders, drives and network locations with the space
-free on each, like Windows' This PC, and opens them in Files (which gets a
-*This PC* item in its right-click menu).
+**This PC** is in Files, Omarchy's file manager: a *This PC* row in its
+sidebar lists your folders, drives and network locations with the space free
+on each, like Windows' This PC, and opens them there.
 **Task Manager** (**Ctrl + Shift + Esc**, or right-click the taskbar) is
 Windows 11's: **Processes** as Windows groups them (Apps, each with what it
 started inside it; Background processes; System processes) with CPU, memory

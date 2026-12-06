@@ -7,8 +7,9 @@ Run: python -I app/tests/test_folio_plugin.py
 
 Everything is in a temporary folder under ~/.cache (which keeps extended
 attributes): a home, the runner's records, a stand-in omarchy-windows-like
-that answers `compat status`, and a stand-in windows-like-settings that
-writes down how it was started. Nothing real is asked or opened.
+that answers `compat`, a stand-in windows-like-settings that writes down how
+it was started and prints a made-up This PC, and a stand-in udisksctl.
+Nothing real is asked, mounted or opened.
 """
 import json
 import os
@@ -39,7 +40,12 @@ class FolioPluginTest(unittest.TestCase):
     (installs / '7-zip.json').write_text(json.dumps({'id': '7-zip', 'name': '7-Zip 23.01 (x64)'}))
     cls.status = cls.dir / 'status.json'
     cls.started = cls.dir / 'started.log'
-    for name, body in (('windows-like-settings', f'echo "$*" >> {cls.started}'),
+    cls.this_pc = cls.dir / 'this-pc.json'
+    cls.this_pc.write_text('{}\n')
+    for name, body in (('windows-like-settings', f'if [ "$1" = --this-pc-json ]; then while IFS= read -r line; do echo "$line"; done < {cls.this_pc}; exit 0; fi\n'
+                                                 f'echo "$*" >> {cls.started}'),
+                       ('udisksctl', 'case "$*" in "mount -b /dev/sdc1") echo "Mounted /dev/sdc1 at /run/media/you/STICK" ;; '
+                                     '*) echo "Error mounting $3: not there" >&2; exit 1 ;; esac'),
                        ('omarchy-windows-like', f'echo "$*" >> {cls.dir}/asked.log\n'
                                                 f'case "$*" in "compat status --json") while IFS= read -r line; do echo "$line"; done < {cls.status} ;; '
                                                 '"compat origin "*) echo \'{"program": "old", "name": "Old Game", "installed": true}\' ;; esac')):
@@ -89,26 +95,79 @@ class FolioPluginTest(unittest.TestCase):
     for path in (PLUGIN, PLUGIN / 'manifest.json', PLUGIN / 'windows-like'):
       self.assertEqual(path.stat().st_mode & 0o022, 0, path)
     self.assertTrue(os.access(PLUGIN / 'windows-like', os.X_OK))
-    self.assertTrue((PLUGIN / manifest_icon(self.run_plugin('poll')[1])).is_file())
     english = json.loads((PLUGIN / 'i18n' / 'en.json').read_text())
-    for text in (manifest['section']['title'], manifest['actions'][0]['label'], 'Windows program'):
+    for text in (manifest['section']['title'], manifest['view']['title'], manifest['view']['empty'],
+                 manifest['actions'][0]['label'], 'Windows program'):
       self.assertIn(text, english)
+    self.assertTrue((PLUGIN / manifest['view']['icon']).is_file())
+    # A section of the opened items needs the view the rest are found in.
+    self.assertEqual(manifest['section']['rows'], 'opened')
 
-  def test_the_section_lists_this_pc_and_where_windows_programs_are(self):
-    self.status.write_text(json.dumps({'folders': {'programs': {'path': self.env['HOME'] + '/Programs', 'exists': True}},
-                                       'prefix': {'path': str(self.dir / 'windows'), 'exists': True}}) + '\n')
+  THIS_PC = {
+    'folders': [{'id': '/home/you/Documents', 'kind': 'folder', 'folder': 'documents', 'name': 'Documents', 'title': 'Documents',
+                 'path': '/home/you/Documents', 'mounted': True},
+                {'id': '/home/you/Programs', 'kind': 'folder', 'folder': 'programs', 'name': 'Programs', 'title': 'Programs',
+                 'path': '/home/you/Programs', 'mounted': True}],
+    'drives': [{'id': '/dev/nvme0n1p2', 'kind': 'system', 'name': 'System', 'title': 'System (/)', 'path': '/', 'mounted': True,
+                'device': '/dev/nvme0n1p2', 'fstype': 'btrfs', 'model': 'Fast SSD', 'connection': 'nvme', 'hasUsage': True,
+                'usedFraction': 0.579, 'sizeText': '931 GB', 'usedText': '539 GB', 'freeText': '392 GB'},
+               {'id': 'windows:/home/you/.local/share/windows/drive_c', 'kind': 'windows', 'name': 'Windows (C:)',
+                'title': 'Windows (C:)', 'path': '/home/you/.local/share/windows/drive_c', 'mounted': True, 'hasUsage': False,
+                'usedFraction': 0, 'sizeText': '2.1 GB', 'usedText': '', 'freeText': ''},
+               {'id': '/dev/sdc1', 'kind': 'usb', 'name': 'STICK', 'title': 'STICK', 'path': '', 'mounted': False,
+                'device': '/dev/sdc1', 'fstype': 'vfat', 'hasUsage': False, 'usedFraction': 0, 'sizeText': '14.9 GB',
+                'usedText': '', 'freeText': ''},
+               {'id': '/dev/sdd1', 'kind': 'usb', 'name': 'Secrets', 'title': 'Secrets', 'path': '', 'mounted': False,
+                'locked': True, 'device': '/dev/sdd1', 'hasUsage': False, 'usedFraction': 0, 'sizeText': '58 GB'}],
+    'network': [{'id': '/mnt/nas', 'kind': 'network', 'name': 'media', 'title': 'media (nas)', 'path': '/mnt/nas', 'mounted': True,
+                 'hasUsage': True, 'usedFraction': 0.95, 'sizeText': '3.6 TB', 'usedText': '3.4 TB', 'freeText': '182 GB'}],
+  }
+
+  def test_the_view_is_this_pc(self):
+    self.this_pc.write_text(json.dumps(self.THIS_PC) + '\n')
     code, answer = self.run_plugin('poll')
     self.assertEqual(code, 0)
-    self.assertEqual([(i['id'], i['name']) for i in answer['items']],
-                     [('this-pc', 'This PC'), ('programs', 'Programs'), ('windows-c', 'Windows (C:)')])
-    self.assertEqual(answer['items'][0]['open'], {'run': ['./windows-like', 'this-pc']})
-    self.assertEqual(answer['items'][1]['open'], {'path': self.env['HOME'] + '/Programs'})
-    self.assertEqual(answer['items'][2]['open'], {'path': str(self.dir / 'windows' / 'drive_c')})
+    items = {i['id']: i for i in answer['items']}
+    # Folders, then devices and drives, then network locations, as on Windows.
+    self.assertEqual([i['name'] for i in answer['items']],
+                     ['Documents', 'Programs', 'System (/)', 'Windows (C:)', 'STICK', 'Secrets', 'media (nas)'])
+    self.assertEqual(items['/home/you/Documents']['icon'], 'documents')
+    self.assertEqual(items['/home/you/Documents']['open'], {'path': '/home/you/Documents'})
+    system = items['/dev/nvme0n1p2']
+    self.assertEqual(system['icon'], 'drive')
+    self.assertEqual(system['subtitle'], ['%1  %2 free of %3', '▰▰▰▰▰▰▱▱▱▱', '392 GB', '931 GB'])
+    self.assertEqual(system['open'], {'path': '/'})
+    self.assertIn(['File system', 'btrfs'], system['details'])
+    self.assertIn(['Free space', '392 GB'], system['details'])
+    self.assertIn(['Connection', 'NVME'], system['details'])
+    # What Windows takes up is known, not a share of a disk of its own.
+    self.assertEqual(items['windows:/home/you/.local/share/windows/drive_c']['subtitle'], '2.1 GB')
+    # One that isn't mounted is, when opened; a locked one says so.
+    self.assertEqual(items['/dev/sdc1']['subtitle'], ['%1, not mounted', '14.9 GB'])
+    self.assertEqual(items['/dev/sdc1']['open'], {'run': ['./windows-like', 'mount', '/dev/sdc1']})
+    self.assertEqual(items['/dev/sdd1']['subtitle'], ['%1, locked', '58 GB'])
+    # Nearly full is never drawn quite full.
+    self.assertEqual(items['/mnt/nas']['subtitle'][1], '▰▰▰▰▰▰▰▰▰▱')
+    self.assertEqual(items['/mnt/nas']['icon'], 'peer')
+    english = json.loads((PLUGIN / 'i18n' / 'en.json').read_text())
+    for item in answer['items']:
+      subtitle = item.get('subtitle')
+      for text in [subtitle[0] if isinstance(subtitle, list) else subtitle] + [row[0] for row in item.get('details', [])]:
+        if text and text != '2.1 GB':
+          self.assertIn(text, english)
 
-  def test_without_windows_programs_it_is_this_pc_alone(self):
-    for status in ('{}', 'null', 'not json', json.dumps({'folders': {'programs': {'path': '/nowhere/at/all'}}, 'prefix': 3})):
-      self.status.write_text(status + '\n')
-      self.assertEqual([i['id'] for i in self.run_plugin('poll')[1]['items']], ['this-pc'], status)
+  def test_nothing_to_show_is_no_items(self):
+    for answer in ('{}', 'null', 'not json', json.dumps({'drives': 3, 'folders': [4, {'kind': 'folder'}]})):
+      self.this_pc.write_text(answer + '\n')
+      self.assertEqual(self.run_plugin('poll'), (0, {'items': []}), answer)
+
+  def test_a_drive_is_mounted_when_opened(self):
+    self.this_pc.write_text(json.dumps(self.THIS_PC) + '\n')
+    self.assertEqual(self.run_plugin('mount', '/dev/sdc1'), (0, {'path': '/run/media/you/STICK'}))
+    code, answer = self.run_plugin('mount', '/dev/sdd1')
+    self.assertEqual((code, answer['error'][0]), (1, '%1 is locked. Unlock it from Devices in the sidebar.'))
+    code, answer = self.run_plugin('mount', '/dev/sdz9')
+    self.assertEqual((code, answer), (1, {'error': 'Error mounting /dev/sdz9: not there'}))
 
   def test_details_name_the_program_that_made_a_file(self):
     self.assertEqual(self.run_plugin('details', str(self.marked('7z.dll', '7-zip'))),
@@ -128,14 +187,6 @@ class FolioPluginTest(unittest.TestCase):
     code, answer = self.run_plugin('program', str(plain))
     self.assertEqual((code, answer), (1, {'error': 'No Windows program made this file.'}))
     self.assertEqual(self.started_with(), [])
-
-  def test_this_pc_opens_this_pc(self):
-    self.assertEqual(self.run_plugin('this-pc'), (0, {}))
-    self.assertEqual(self.started_with(), ['--this-pc'])
-
-
-def manifest_icon(answer):
-  return answer['items'][0]['icon']
 
 
 if __name__ == '__main__':

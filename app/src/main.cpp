@@ -2,8 +2,11 @@
 // (arranged and set up on one page, as Windows does), and what omarchy-windows-like
 // changes: the taskbar and Start, snapping, tabs, and more.
 //
-// `windows-like-settings --this-pc` is This PC instead: folders, drives and
-// network locations with the space on each, opened in Files.
+// This PC is in Files (Folio), as a view of this package's plugin there:
+// `windows-like-settings --this-pc-json` prints the folders, drives and
+// network locations with the space on each, for the plugin to list, and
+// `windows-like-settings --this-pc` opens Files, where This PC is in the
+// sidebar (Files doesn't start on a plugin's view yet; it is asked anyway).
 //
 // `windows-like-settings --task-manager` is Task Manager: what is running, as
 // Windows groups it, and the processor, memory, disks, network and graphics
@@ -18,6 +21,11 @@
 
 #include <QGuiApplication>
 #include <QDir>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTimer>
+#include <cstdio>
 #include <QIcon>
 #include <QLockFile>
 #include <QProcess>
@@ -40,17 +48,58 @@
 #include "theme.h"
 #include "translator.h"
 
+// What This PC shows, as one line of JSON, as soon as the drives are read (or
+// after a few seconds with whatever is known: Files gives a poll ten).
+static int printThisPc(int argc, char *argv[]) {
+    QCoreApplication app(argc, argv);
+    app.setApplicationName("windows-like-settings");
+    Drives::Tools tools = Drives::defaultTools();
+    tools.watch = false;
+    Drives drives(tools);
+    bool printed = false;
+    auto print = [&] {
+        if (printed)
+            return;
+        printed = true;
+        const QJsonObject all{{"folders", QJsonArray::fromVariantList(drives.folders())},
+                              {"drives", QJsonArray::fromVariantList(drives.drives())},
+                              {"network", QJsonArray::fromVariantList(drives.network())}};
+        std::fputs(QJsonDocument(all).toJson(QJsonDocument::Compact).constData(), stdout);
+        std::fputc('\n', stdout);
+        std::fflush(stdout);
+        app.quit();
+    };
+    QObject::connect(&drives, &Drives::changed, &app, print);
+    QTimer::singleShot(5000, &app, print);
+    return app.exec();
+}
+
 int main(int argc, char *argv[]) {
+    for (int i = 1; i < argc; ++i)
+        if (qstrcmp(argv[i], "--this-pc-json") == 0)
+            return printThisPc(argc, argv);
+
     QGuiApplication app(argc, argv);
     app.setApplicationName("windows-like-settings");
-    app.setApplicationVersion("0.2.0");
+    app.setApplicationVersion("0.3.0");
+
+    // This PC is a view in Files: its launcher entry, and anything that still
+    // asks for it here, opens Files there.
+    if (app.arguments().contains("--this-pc")) {
+        const bool uwsm = !QStandardPaths::findExecutable("uwsm-app").isEmpty();
+        if (!QStandardPaths::findExecutable("folio").isEmpty())
+            QProcess::startDetached(uwsm ? "uwsm-app" : "folio",
+                                    uwsm ? QStringList{"--", "folio", "plugin:windows-like"} : QStringList{"plugin:windows-like"});
+        else
+            QProcess::startDetached("xdg-open", {QDir::homePath()});
+        return 0;
+    }
 
     // Matches the window to windows-like-settings.desktop (or
-    // windows-like-this-pc.desktop), so the compositor (Wayland app_id), the
-    // taskbar and the launcher tell the two apart and pick up their icons.
-    const bool thisPc = app.arguments().contains("--this-pc");
+    // windows-like-task-manager.desktop), so the compositor (Wayland app_id),
+    // the taskbar and the launcher tell the two apart and pick up their icons.
     const bool taskManager = app.arguments().contains("--task-manager");
-    const QString id = thisPc ? "windows-like-this-pc" : taskManager ? "windows-like-task-manager" : "windows-like-settings";
+    const QString id = taskManager ? "windows-like-task-manager" : "windows-like-settings";
     app.setDesktopFileName(id);
     app.setWindowIcon(QIcon::fromTheme(id));
 
@@ -76,7 +125,6 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<Backend> backend;
     std::unique_ptr<Monitors> monitors;
     std::unique_ptr<Compat> compat;
-    std::unique_ptr<Drives> drives;
     std::unique_ptr<SetupProgress> setup;
     std::unique_ptr<Processes> processes;
     std::unique_ptr<Performance> performance;
@@ -108,10 +156,6 @@ int main(int argc, char *argv[]) {
         engine.rootContext()->setContextProperty(
             "columnsFile", QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/omarchy-windows-like/task-manager.ini");
         engine.load(QUrl("qrc:/TaskManager.qml"));
-    } else if (thisPc) {
-        drives = std::make_unique<Drives>();
-        engine.rootContext()->setContextProperty("drives", drives.get());
-        engine.load(QUrl("qrc:/ThisPC.qml"));
     } else {
         backend = std::make_unique<Backend>();
         monitors = std::make_unique<Monitors>();

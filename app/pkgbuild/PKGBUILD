@@ -1,5 +1,5 @@
 pkgname=windows-like-settings
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Settings, This PC and Task Manager, like Windows 11: display, drives, processes and performance, and the taskbar and Start, snapping and tabs of omarchy-windows-like'
 arch=('x86_64' 'aarch64')
@@ -33,14 +33,12 @@ package() {
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 "$startdir/windows-like-settings.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/windows-like-settings.svg"
   install -Dm644 "$startdir/windows-like-settings.desktop" "$pkgdir/usr/share/applications/windows-like-settings.desktop"
-  # This PC: the same binary with --this-pc, its own launcher entry and icon,
-  # and a way in from Files where nautilus-python is installed.
+  # This PC: a launcher entry and icon that open Files on the plugin's view.
   install -Dm644 "$startdir/windows-like-this-pc.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/windows-like-this-pc.svg"
   install -Dm644 "$startdir/windows-like-this-pc.desktop" "$pkgdir/usr/share/applications/windows-like-this-pc.desktop"
   # Task Manager: the same binary with --task-manager (Ctrl + Shift + Esc).
   install -Dm644 "$startdir/windows-like-task-manager.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/windows-like-task-manager.svg"
   install -Dm644 "$startdir/windows-like-task-manager.desktop" "$pkgdir/usr/share/applications/windows-like-task-manager.desktop"
-  install -Dm644 nautilus/windows-like-this-pc.py "$pkgdir/usr/share/nautilus-python/extensions/windows-like-this-pc.py"
   # Files (Folio) reads plugins from here: This PC in its sidebar, and which
   # Windows program made a file. Folio skips one anybody but its owner can write to.
   install -Dm644 folio/windows-like/manifest.json "$pkgdir/usr/share/folio/plugins/windows-like/manifest.json"

@@ -1,4 +1,4 @@
-# Settings, This PC and Task Manager
+# Settings, Task Manager and This PC in Files
 
 Settings laid out like Windows 11's: a search box and the categories down the
 left, the current page on the right under a large title, its settings in
@@ -132,42 +132,48 @@ window stops nothing.
 
 ## This PC
 
-**This PC** (`windows-like-settings --this-pc`, its own launcher entry) is
-Windows 11's This PC for Files:
+**This PC** is Windows 11's This PC, inside Files (Folio), Omarchy's file
+manager: a **This PC** row in its sidebar opens a view of
 
 - **Folders**: Desktop, Documents, Downloads, Music, Pictures and Videos, as
   your XDG user dirs name them (one that is just your home folder is left out),
   and **Programs**, where Windows programs are installed, once it exists.
-- **Devices and drives**: each filesystem worth opening, with a bar of the
-  space used (red once it's 90 % full) and "X free of Y". The system drive
-  shows once as *System (/)*, however many subvolumes it's mounted as, and
-  after it **Windows (C:)**, the Windows system's own drive with what it
-  takes up, once Windows programs have been set up. Other
-  drives show their label and where they're mounted. USB drives, SD cards,
-  discs and phones (from gvfs) have icons of their own. Drives that aren't
-  mounted show their size without a bar, and are mounted when opened. Left
-  out: swap and zram, loop devices, EFI, boot, Microsoft reserved and
-  recovery partitions, LVM, RAID and LUKS containers (the filesystem inside an
-  unlocked one shows instead) and empty card readers.
+- **Devices and drives**: each filesystem worth opening, with how full it is
+  (▰▰▰▰▰▰▱▱▱▱) and "X free of Y". The system drive shows once as
+  *System (/)*, however many subvolumes it's mounted as, and after it
+  **Windows (C:)**, the Windows system's own drive with what it takes up,
+  once Windows programs have been set up. Other drives show their label and
+  where they're mounted, USB drives, SD cards, discs and phones (from gvfs)
+  among them. Drives that aren't mounted show their size, and are mounted
+  when opened (through `udisksctl`, so polkit asks for a password where it
+  needs one). Left out: swap and zram, loop devices, EFI, boot, Microsoft
+  reserved and recovery partitions, LVM, RAID and LUKS containers (the
+  filesystem inside an unlocked one shows instead) and empty card readers.
 - **Network locations**: kernel mounts (SMB/CIFS, NFS, SSHFS, WebDAV) and
   shares opened in Files (gvfs).
 
-Double-click or Enter opens one in Files; right-click (or the Menu key) offers
-Open, Eject for removable drives (unmount, lock if encrypted, power off) and
-Properties: file system, device, disk, connection, and the space used, free
-and in all. Mounting and ejecting go through `udisksctl`, so polkit asks for a
-password where it needs one, and any failure shows at the top of the window.
-The list follows drives being plugged in, mounted and unmounted as it happens,
-and the space used every few seconds.
+Enter or a double click opens one, there in Files. In the columns layout the
+details column shows a drive's properties: its type, file system, the space
+used, free and in all, its device, disk and connection, and where it is.
+The folders and drives you open stay in the sidebar's This PC section, the
+last few of them. The list is asked again every 15 seconds and on F5.
+Ejecting a drive is Files' own, from Devices in the sidebar.
 
-**In Files.** Omarchy's file manager, Files (Folio), takes plugins, and the
-package ships one (`folio/windows-like/`, installed to
+There is no This PC window of its own any more: the launcher's *This PC*
+entry (`windows-like-settings --this-pc`) opens Files, where This PC is one
+click away in the sidebar. What Files lets a plugin draw sets the limits: a
+view is one list in the plugin's order with an icon, a name and a line of
+text each, so there are no headings between the three groups and no drawn
+bar, and Files has no way to start on a plugin's view from the command line.
+
+**The plugin.** Files takes plugins, and the package ships one
+(`folio/windows-like/`, installed to
 `/usr/share/folio/plugins/windows-like/`; Files reads it when it starts and
-on F5):
+on F5). It asks `windows-like-settings --this-pc-json` for the lists (the
+same code that reads `lsblk`, `findmnt` and gvfs, with no window) and gives
+Files:
 
-- a **This PC** section in the sidebar: This PC itself and, once Windows
-  programs are set up, Programs and Windows (C:), from
-  `omarchy-windows-like compat status --json`;
+- the **This PC** view and its section in the sidebar, as above;
 - for a file a Windows program created, a **Windows program** row in the
   details column naming it, from the mark the file carries
   (`user.windows-like.program`) and the record of its install;
@@ -178,19 +184,15 @@ on F5):
   it shows for every file there and says so when no Windows program made the
   one chosen.
 
-Where GNOME's Files (Nautilus) is used instead, with `nautilus-python`, two
-extensions do the same job from its right-click menu, as follows.
-
-Files (Nautilus) has no way for an extension to add a place to its sidebar or
-a view of its own, so the package adds a *This PC* item to Files' right-click
-menu on a folder's background instead (`nautilus/windows-like-this-pc.py`; it
-needs `nautilus-python`, and Files picks it up the next time it starts:
-`nautilus -q`).
+Where GNOME's Files (Nautilus) is used instead, with `nautilus-python`, an
+extension does the Windows-program part from its right-click menu, as
+follows. (Nautilus has no way for an extension to add a view, so This PC is
+in Omarchy's Files only.)
 
 Where Programs and Windows (C:) are comes from
 `omarchy-windows-like compat status --json`, asked now and then and kept in
-`~/.cache/windows-like-settings/compat-status.json`, so This PC opens at once
-and is the same as ever when Windows programs were never set up.
+`~/.cache/windows-like-settings/compat-status.json`, so This PC never waits
+for it and is the same as ever when Windows programs were never set up.
 
 On a file that a Windows program created, Files' right-click menu also says
 which (*Windows program: 7-Zip*), from the mark the file carries
@@ -282,8 +284,8 @@ It builds the app and installs it as an Arch package (`makepkg -fsi`, which
 asks for your password), so **Settings**, **This PC** and **Task Manager**
 appear in the launcher and in Start. The package, binary and Settings' desktop
 entry keep the id `windows-like-settings`, so pins and Start's settings button
-keep working; This PC is `windows-like-this-pc` and Task Manager
-`windows-like-task-manager`.
+keep working; This PC's entry (which opens Files) is `windows-like-this-pc`
+and Task Manager `windows-like-task-manager`.
 
 ## Shortcuts
 
@@ -294,18 +296,6 @@ keep working; This PC is `windows-like-this-pc` and Task Manager
 | Ctrl + Tab, Ctrl + Shift + Tab | Next / previous category |
 | Alt + ← | Back |
 | Space | Toggle the focused setting |
-| ? | Show or hide the shortcuts |
-| Q | Quit |
-
-In This PC:
-
-| Key | Action |
-|---|---|
-| Arrow keys | Move between folders and drives |
-| Enter | Open (mounting the drive first) |
-| Menu, Shift + F10 | Open, Eject, Properties |
-| Alt + Enter | Properties |
-| F5 | Refresh |
 | ? | Show or hide the shortcuts |
 | Q | Quit |
 
@@ -362,7 +352,7 @@ the mark, in a temporary folder under `~/.cache`. With
 is the one asked. QML
 is the window (`src/Main.qml`), a page per file (`src/*Page.qml`) built from
 cards (`src/SettingsCard.qml` and the switch, choice, slider and link cards
-on it); This PC is `src/ThisPC.qml` and its `src/Tile.qml`. The theme and language handling follow Omarchy's own apps (Omacut,
+on it). The theme and language handling follow Omarchy's own apps (Omacut,
 Monologue).
 
 **Seeing it on a screen.** `tests/onscreen.py` runs the built app, and Files

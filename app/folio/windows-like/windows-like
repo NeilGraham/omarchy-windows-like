@@ -3,14 +3,17 @@
 Files, Omarchy's file manager, runs these commands and reads the JSON they
 print.
 
-  poll        a This PC section in the sidebar: This PC itself, and once
-              Windows programs are set up, Programs (where they are
-              installed) and Windows (C:), from `compat status --json`
+  poll        This PC, as a view in Files: your folders, then devices and
+              drives with the space free on each, then network locations,
+              from `windows-like-settings --this-pc-json`; with Programs
+              (where Windows programs are installed) and Windows (C:) once
+              Windows programs are set up
+  mount D     mounts the drive D (one that isn't mounted yet, opened from
+              This PC) and says where, so Files goes there
   details F   in the details column, the Windows program that created F,
               from the mark the file carries (user.windows-like.program)
   program F   the right-click entry Windows Program: opens what that program
               created, in Settings > Compatibility
-  this-pc     opens This PC
 """
 import json
 import os
@@ -88,21 +91,107 @@ def start(command):
                      start_new_session=True)
 
 
+FOLDER_ICONS = {"documents": "documents", "downloads": "downloads", "pictures": "pictures", "music": "music",
+                "videos": "videos"}
+KINDS = {"folder": "Folder", "system": "System drive", "drive": "Local disk", "windows": "Windows system",
+         "usb": "USB drive", "sdcard": "SD card", "optical": "Disc drive", "phone": "Portable device",
+         "network": "Network location"}
+METER = 10
+
+
+def this_pc():
+    """What `windows-like-settings --this-pc-json` prints: folders, drives, network."""
+    try:
+        answer = subprocess.run(["windows-like-settings", "--this-pc-json"], capture_output=True, text=True,
+                                timeout=8, check=False, stdin=subprocess.DEVNULL)
+        lists = json.loads(answer.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+    return lists if isinstance(lists, dict) else {}
+
+
+def text(entry, key):
+    value = entry.get(key)
+    return value if isinstance(value, str) else ""
+
+
+def meter(fraction):
+    """The space used, as Windows' bar under a drive: ▰▰▰▰▱▱▱▱▱▱."""
+    filled = max(0, min(METER, round(fraction * METER)))
+    # A drive with anything on it shows it; one not quite full isn't shown full.
+    if fraction > 0 and filled == 0:
+        filled = 1
+    if fraction < 1 and filled == METER:
+        filled = METER - 1
+    return "▰" * filled + "▱" * (METER - filled)
+
+
+def item_for(entry):
+    """One folder, drive or network location, as an item of the view."""
+    kind, path = text(entry, "kind"), text(entry, "path")
+    name = text(entry, "title") or text(entry, "name")
+    if not text(entry, "id") or not name:
+        return None
+    item = {"id": text(entry, "id"), "name": name}
+    details = [["Type", KINDS[kind]]] if kind in KINDS else []
+    if kind == "folder":
+        item["icon"] = FOLDER_ICONS.get(text(entry, "folder"), "folder")
+    else:
+        item["icon"] = "peer" if kind == "network" else "drive"
+        size, free, used = text(entry, "sizeText"), text(entry, "freeText"), text(entry, "usedText")
+        fraction = entry.get("usedFraction")
+        if entry.get("hasUsage") is True and isinstance(fraction, (int, float)) and size and free:
+            item["subtitle"] = ["%1  %2 free of %3", meter(fraction), free, size]
+        elif entry.get("locked") is True:
+            item["subtitle"] = ["%1, locked", size] if size else "Locked"
+        elif entry.get("mounted") is not True:
+            item["subtitle"] = ["%1, not mounted", size] if size else "Not mounted"
+        elif size:
+            item["subtitle"] = size
+        for label, value in (("File system", text(entry, "fstype")), ("Used space", used), ("Free space", free),
+                             ("Capacity", size), ("Device", text(entry, "device")), ("Disk", text(entry, "model")),
+                             ("Connection", text(entry, "connection").upper())):
+            if value:
+                details.append([label, value])
+    if path:
+        details.append(["Location", path])
+        item["open"] = {"path": path}
+    elif text(entry, "device"):
+        item["open"] = {"run": ["./windows-like", "mount", text(entry, "device")]}
+    if details:
+        item["details"] = details
+    return item
+
+
 def poll():
-    items = [{"id": "this-pc", "name": "This PC", "icon": "this-pc.svg", "open": {"run": ["./windows-like", "this-pc"]}}]
-    status = ask(["status"], 8)
-    if isinstance(status, dict):
-        folders = status.get("folders") if isinstance(status.get("folders"), dict) else {}
-        programs = folders.get("programs") if isinstance(folders.get("programs"), dict) else {}
-        path = programs.get("path")
-        if isinstance(path, str) and os.path.isdir(path):
-            items.append({"id": "programs", "name": os.path.basename(path.rstrip("/")) or path, "icon": "folder",
-                          "open": {"path": path}})
-        prefix = status.get("prefix") if isinstance(status.get("prefix"), dict) else {}
-        drive = os.path.join(prefix["path"], "drive_c") if isinstance(prefix.get("path"), str) and prefix["path"] else ""
-        if drive and os.path.isdir(drive):
-            items.append({"id": "windows-c", "name": "Windows (C:)", "icon": "drive", "open": {"path": drive}})
+    lists = this_pc()
+    items = []
+    for group in ("folders", "drives", "network"):
+        for entry in lists.get(group) if isinstance(lists.get(group), list) else []:
+            item = item_for(entry) if isinstance(entry, dict) else None
+            if item:
+                items.append(item)
     return {"items": items}
+
+
+def mount(device):
+    """Mounts a drive opened from This PC, as Files does, and says where it is."""
+    if not shutil.which("udisksctl"):
+        return {"error": "udisksctl isn't installed, so drives can't be mounted here."}
+    for entry in this_pc().get("drives") or []:
+        if isinstance(entry, dict) and entry.get("device") == device and entry.get("locked") is True:
+            return {"error": ["%1 is locked. Unlock it from Devices in the sidebar.", text(entry, "name")]}
+    try:
+        done = subprocess.run(["udisksctl", "mount", "-b", device], capture_output=True, text=True, timeout=60,
+                              check=False, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return {"error": "Couldn't run udisksctl."}
+    # "Mounted /dev/sdc1 at /run/media/you/STICK" (older versions end in ".").
+    for line in done.stdout.splitlines():
+        if line.startswith("Mounted ") and " at " in line:
+            return {"path": line.split(" at ", 1)[1].strip().rstrip(".")}
+    message = (done.stderr.strip().splitlines() or ["udisksctl failed."])[-1]
+    return {"error": message}
 
 
 def details(path):
@@ -126,9 +215,8 @@ def main(arguments):
         result = details(rest[-1])
     elif command == "program" and rest:
         result = program(rest[-1])
-    elif command == "this-pc":
-        start(settings_command("--this-pc"))
-        result = {}
+    elif command == "mount" and rest:
+        result = mount(rest[-1])
     else:
         print(__doc__, file=sys.stderr)
         return 2

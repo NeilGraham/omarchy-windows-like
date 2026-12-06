@@ -1494,34 +1494,6 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
         QCOMPARE(lines(log), QStringList({"unmount -b /dev/mapper/stick", "lock -b /dev/sda1", "power-off -b /dev/sda"}));
     }
 
-    void thisPcLoads()
-    {
-        QTemporaryDir dir;
-        Drives::Tools tools;
-        tools.lsblk = script(dir, "lsblk", "cat '" SRCDIR "/data/lsblk.json'\n");
-        tools.gvfs = dir.filePath("gvfs");
-        QDir().mkpath(tools.gvfs + "/smb-share:server=nas,share=media");
-        tools.watch = false;
-        Theme theme(dir.path());
-        Drives drives(tools);
-        QQmlApplicationEngine engine;
-        engine.rootContext()->setContextProperty("theme", &theme);
-        engine.rootContext()->setContextProperty("drives", &drives);
-        engine.load(QUrl("qrc:/ThisPC.qml"));
-        QCOMPARE(engine.rootObjects().size(), 1);
-        QObject *window = engine.rootObjects().first();
-        auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
-        QCOMPARE(window->property("title").toString(), QString("This PC"));
-        // The drives and the share, as tiles, the first one focused.
-        QTRY_VERIFY(eval("tiles().filter(t => t.entry.kind !== 'folder').length").toInt() == 9);
-        QTRY_VERIFY(eval("tiles()[0].activeFocus").toBool());
-        const QString first = eval("tiles()[0].entry.id").toString();
-        eval("move(tiles()[0], Qt.Key_Right)");
-        QVERIFY(eval("tiles()[1].activeFocus").toBool());
-        QCOMPARE(window->property("focusedId").toString(), eval("tiles()[1].entry.id").toString());
-        QVERIFY(first != window->property("focusedId").toString());
-    }
-
 private:
     static QString script(const QTemporaryDir &dir, const QString &name, const QString &body)
     {
