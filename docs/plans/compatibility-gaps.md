@@ -5,6 +5,16 @@ tests) at `c6af6da`, 2026-12-06. It starts from a three-item list by Qwen4,
 checks each item, and adds what that list missed. Nothing here is implemented
 yet.
 
+## What it is for
+
+1. **Play current Windows-only games**, single-player ones above all.
+2. **Run decomps and recomps where they are.** They are unpacked anywhere, read
+   ROMs and assets from anywhere, and may look for the original game in the
+   registry, `C:\Program Files` or AppData.
+
+So **the shared Windows stays the default**. A separate one is chosen per game,
+never made automatically (gap 13).
+
 Evidence is marked **tested** (reproduced in a throwaway prefix, or seen on the
 live machine) or **from the code** (read, not run). File-type and batch tests
 used the system's Wine 11.23 with no display, not Proton.
@@ -17,27 +27,34 @@ used the system's Wine 11.23 with no display, not Proton.
 | 2. PowerShell is a dead end | **Half confirmed.** Wine's stub exits 0 and does nothing. Refusing `.ps1` is right for now, but "dead end" is too strong: winetricks has `powershell_core` and `powershell` verbs, which weren't tried. |
 | 3. Silent fall-through | **Real, but the cause is broader.** `.com`, `.scr` and files with no extension are handled too, and `.vbs` runs. The message exists but is thrown away, and other failures are silent as well. |
 
-The list is not complete. Gaps 3 to 10 below are new or widen item 3.
+The list is not complete. Most of the gaps below are new or widen item 3; 11 to
+16 come from the two goals above.
 
 ## Order of work
 
-| # | Gap | Priority | Size |
+Gaps keep their numbers; this is the order to do them in.
+
+| Step | # | Gap | Size |
 |---|---|---|---|
-| 1 | The layer's version drifts under a running prefix | P0 | M |
-| 2 | A removed or mis-matched Proton version | P0 | S |
-| 3 | Failures that nobody sees | P0 | S |
-| 4 | Unsupported file types don't explain themselves | P1 | M |
-| 5 | PowerShell | P1 | S |
-| 6 | Some Windows files bypass the runner | P1 | M |
-| 7 | Console programs opened from Files are invisible | P1 | M |
-| 8 | Batch files with spaces in path and argument fail | P1 | S |
-| 9 | Valid shortcuts refused or crashing | P2 | S |
-| 10 | Windows programs can't be used to open files or links | P2 | L |
+| **A. Launches work, and say so when they don't** | 1 | The layer's version drifts under a running prefix | M |
+| | 2 | A removed or mis-matched Proton version | S |
+| | 3 | Failures that nobody sees | S |
+| **B. Decomps, recomps and their tools** | 10a | Linux paths as arguments | S |
+| | 7 | Console programs opened from Files are invisible | M |
+| | 8 | Batch files with spaces in path and argument fail | S |
+| | 11 | Folders Proton can't see | S |
+| | 5 | PowerShell | S |
+| **C. Games** | 12 | Steam games should go to Steam | M |
+| | 13 | A Windows of its own, by choice | M |
+| | 14 | Fixes for stores other than GOG | M |
+| | 15 | Anti-cheat | M |
+| | 16 | Settings per game | M |
+| **D. The rest** | 4 | Unsupported file types don't explain themselves | M |
+| | 6 | Some Windows files bypass the runner | M |
+| | 9 | Valid shortcuts refused or crashing | S |
+| | 10b | Windows programs can't be used to open files or links | L |
 
-Do 1 to 3 first: 1 is what breaks every launch, and 3 is why it looked like
-nothing happened.
-
-## P0
+## Reliability, decomps and file types
 
 ### 1. The layer's version drifts under a running prefix
 
@@ -136,8 +153,6 @@ wineserver uses. Match the exact name, or the name plus an architecture suffix.
 output when there is no terminal. For `run` without a terminal, notify on every
 error. Recognise `version mismatch` in the log and say it in plain words.
 
-## P1
-
 ### 4. Unsupported file types don't explain themselves
 
 **Tested:** `start /wait /unix` exits 1 for `.ps1 .js .wsf .msix .jar .dll .sys
@@ -180,8 +195,9 @@ standalone test doesn't settle it.
 - Refuse `.ps1` in `run` and through shortcuts, and say why.
 - Leave the association alone. Files opens `.ps1` in the editor, as Windows does.
 - Add it to "What it can't do" in the README.
-- Try `run --separate` with winetricks `powershell` once, for an hour at most.
-  If it works, the refusal can point to it. Don't build it in.
+- Try winetricks `powershell` properly, in a throwaway environment, with a real
+  decomp's setup script. If it works, the refusal can point to it. Don't build
+  it in. Many such scripts also run under Linux's own `pwsh`.
 
 ### 6. Some Windows files bypass the runner
 
@@ -190,9 +206,9 @@ standalone test doesn't settle it.
 direct `wine` run also lets Wine's menu builder claim `.reg .vbs .chm .hlp .msp`
 and `.crt`. Those files then open in another Windows, without the prompt.
 
-This has happened here: six `wine-extension-*.desktop` files made on 6 December
-at 08:44 point at `/tmp/ps1-test/prefix`, which no longer exists. They are left
-over from a manual PowerShell test and should be deleted.
+This happened here: a manual PowerShell test on 6 December left six
+`wine-extension-*.desktop` files pointing at a deleted prefix in `/tmp`. They
+have been removed, but the next direct `wine` run can make new ones.
 
 **Do:** claim `.url`, `.reg`, `.vbs`, `.msp`, `.chm` and `.hlp` once gap 4 handles
 them. Leave `.crt` and `.js` to Linux. Have `compat status` report
@@ -216,8 +232,6 @@ because `cmd` strips the outer quotes. A space in only one of the two works.
 **Do:** use `cmd /c call <path> <args>` (`runner.py:132`), which passed the same
 test. Check it under Proton, and with `&`, `%` and `^` in names.
 
-## P2
-
 ### 9. Valid shortcuts refused or crashing
 
 - **Tested:** a truncated `.lnk` raises `struct.error`, which `plan` doesn't
@@ -239,27 +253,128 @@ with*. Links such as a launcher's sign-in callback don't reach the program.
 Linux paths given as arguments are passed on as they are, and many Windows
 programs read a leading `/` as a switch.
 
-**Do:** first, turn arguments that are existing absolute Linux paths into Windows
-paths. Then offer *Open with* from the program's registered types, never as the
-default. Link schemes come last, one program at a time and only when asked.
+**10a, do early:** turn arguments that are existing absolute Linux paths into
+Windows paths, so `tool.exe /home/you/baserom.z64` works. Leave everything else
+as typed: `/S` and `/qn` are switches. Have a way to turn it off.
+
+**10b, do last:** offer *Open with* from the program's registered types, never as
+the default. Then link schemes, one program at a time and only when asked.
+
+### 11. Folders Proton can't see
+
+**From the code.** Proton's container shows the home, `/mnt`, `/media`,
+`/run/media`, `/opt` and `/tmp`. The runner adds where the program and the
+Windows folders are (`layers.py:258`), but nothing else. A recomp in the home
+can't open a ROM in `/srv/roms`, and only sees that it isn't there.
+
+**Do:** add `compatibility.showFolders`, a list of extra folders, with a place for
+it in Settings. Also show the folders of path arguments (10a).
+
+## Games
+
+This PC is mostly ready: an RTX 5090 with current 64-bit and 32-bit drivers,
+`/dev/ntsync`, and a high `vm.max_map_count`. Variable refresh rate and tearing
+are off in Hyprland; MangoHud and gamescope aren't installed.
+
+### 12. Steam games should go to Steam
+
+**From the code:** an `.exe` in a Steam library is run like any other, without
+Steam's DRM, fixes, controller support, shader downloads or the game's prefix.
+
+**Do:** when a program is in `steamapps/common/<folder>`, find its app id in the
+`appmanifest_*.acf` beside it and start it through Steam. Only for the game
+itself: mod tools there, and decomps or recomps unpacked there, still run in
+place. Ask once when it isn't clear, and have an option to run it here anyway.
+
+### 13. A Windows of its own, by choice
+
+A separate environment is not a sandbox: it sees the same disk, and the same
+Documents and saves. But its registry, Program Files and AppData are its own,
+so a recomp there can't find a game installed in the shared Windows, and
+settings kept in AppData start again.
+
+In the shared Windows, a game misses Proton's fixes while another program is
+open, and everything open at once has to use one Proton build.
+
+**Do:**
+
+- Decomps, recomps and anything run from its own folder: always the shared
+  Windows.
+- Installed games and launchers: the shared Windows, with *Give this game its
+  own Windows* in Settings. Say what doesn't come along before doing it, and
+  leave the shared copy as it was.
+- A launcher and the games it starts stay together.
+- Where a fix is being missed (`runner.py:555`), the notification can offer this.
+
+### 14. Fixes for stores other than GOG
+
+**From the code.** `gog.py` finds umu ids for GOG only. GE-Proton11-17 also has
+fixes for Epic (29), Ubisoft (8), Battle.net (2) and EA (1). A game started by a
+launcher runs inside the launcher's process and gets the launcher's id.
+
+**Do:** look up Epic first, from the launcher's own manifests in
+`ProgramData\Epic`, with the umu database that Proton carries. Start games
+directly where the store allows it, as is done for Galaxy. Add others when
+there is a game that needs one.
+
+### 15. Anti-cheat
+
+**From the code:** nothing here sets `PROTON_EAC_RUNTIME` or
+`PROTON_BATTLEYE_RUNTIME`, which Lutris passes to umu. Steam's copies of those
+runtimes aren't installed on this PC.
+
+**Do:**
+
+- Use Steam's runtimes when they are installed, and say how to get them when a
+  game has Easy Anti-Cheat or BattlEye beside it. Check first what GE-Proton 11
+  still needs.
+- Say so before installing a game that is known to refuse Linux.
+- Never work around an anti-cheat: it can get the account banned. Games that
+  refuse Linux, such as Battlefield 6, need real Windows.
+
+### 16. Settings per game
+
+**From the code.** `wayland` is for everything or nothing, and other choices mean
+writing variables into `compatibility.programs.<id>.env` by hand.
+
+**Do:** on a program's page in Settings, add HDR, Wayland, DLSS upgrade and a
+performance overlay. HDR needs a build with the Wayland driver, such as
+Proton-GE. A Proton version per game needs its own Windows (gap 13). Offer
+variable refresh rate and tearing as display settings, off unless chosen.
 
 ## Limits to document, not fix
 
-Kernel anti-cheat, drivers and Store packages are in the README already. Add
+Anti-cheat that refuses Linux, drivers and Store packages are in the README already. Add
 PowerShell, 16-bit and DOS programs, and Windows updates (`.msu`). Correct two
 claims there: that a separate environment keeps its version, and that umu keeps
 Proton current (once gap 1 moves that to the runner).
 
 ## Not covered by this review
 
-Video codecs, graphics drivers, controllers, audio, and how particular games and
-programs behave. Those need real programs to test.
+Video codecs, controllers, audio, and how particular games behave. The test
+games below are the way to find out.
+
+## What to test with
+
+The actual titles are still to be chosen.
+
+- A recomp in its own folder, with its ROM on another drive.
+- A recomp or mod that finds the original game through the registry.
+- A decomp's Windows build tools: console, batch file, paths as arguments.
+- A current DirectX 12 game, with DLSS.
+- A game that starts through a store's launcher.
+- An online game whose anti-cheat allows Linux.
+- A game with a controller and HDR.
 
 ## Done when
 
 - A new Proton release while a Windows program is open doesn't stop the next
   program from starting.
 - Every failed or refused run from Files shows a reason.
+- A decomp or recomp runs from any folder and opens files from any drive, and
+  nothing moves it to a separate Windows by itself.
+- A Steam game opened from Files starts through Steam.
+- Each test above passes, or its limit is written down.
 - No Windows file type the runner claims opens outside its own Windows.
 - `python -I tests/test_compat_unit.py` passes (95 tests pass today) with the
   new cases. The end-to-end run covers drift with two Proton builds in a
