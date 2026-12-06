@@ -446,11 +446,34 @@ BarWidget {
   }
 
   // Closing a window closes all its tabs, as closing a window does on Windows.
+  // The previews let go of a window before it is asked to close: a picture
+  // asked for as Hyprland closes it ends the shell's connection ("invalid
+  // object"), and with it the whole taskbar, which then starts again.
   function closeWindow(window) {
     var members = window.members && window.members.length ? window.members : [window]
-    for (var i = 0; i < members.length; i++)
-      if (members[i].toplevel)
-        members[i].toplevel.close()
+    var leaving = members.map(function(m) { return m.toplevel }).filter(function(t) { return !!t })
+    root.closing = root.closing.concat(leaving)
+    closingTimer.restart()
+    if (root.previewOpen && root.shownWindows.every(root.isClosing))
+      root.closePreview()
+    // Once the previews have let go.
+    Qt.callLater(function() {
+      for (var i = 0; i < leaving.length; i++)
+        if (leaving[i])
+          leaving[i].close()
+    })
+  }
+
+  // Windows asked to close. One that is still there after a while (it asks
+  // whether to save) gets its preview back.
+  property var closing: []
+  function isClosing(window) {
+    return !!window && !!window.toplevel && root.closing.indexOf(window.toplevel) >= 0
+  }
+  Timer {
+    id: closingTimer
+    interval: 3000
+    onTriggered: root.closing = []
   }
 
   function launch(id) {
@@ -1271,9 +1294,46 @@ BarWidget {
   onPreviewDataChanged: {
     if (root.previewOpen && !root.previewData)
       root.closePreview()
-    root.syncShownWindows()
+    // Once the list has settled. A window that closes by itself leaves it in
+    // steps, and thumbnails made at the first would ask for a picture of a
+    // window that is gone, which ends the shell's connection (closeWindow).
+    if (!previewSettle.running)
+      previewSettle.start()
   }
   onPreviewOpenChanged: root.syncShownWindows()
+  Timer {
+    id: previewSettle
+    interval: 40
+    onTriggered: root.syncShownWindows()
+  }
+  // Whether the thumbnails hold their windows' pictures: from when the card
+  // shows until it has been gone a moment. The card blinks out and back when
+  // the buttons are rebuilt, as they are when a window closes, and taking the
+  // pictures up again just then would ask for that window's.
+  readonly property bool previewShowing: previewLoader.item ? previewLoader.item.visible : false
+  property bool previewWarm: false
+  onPreviewShowingChanged: {
+    if (root.previewShowing) {
+      previewCool.stop()
+      root.previewWarm = true
+    } else {
+      previewCool.restart()
+    }
+  }
+  Timer {
+    id: previewCool
+    interval: 200
+    onTriggered: root.previewWarm = false
+  }
+  // New pictures ten times a second rather than with every frame: each one
+  // asked for is a chance of asking as its window goes.
+  property int previewRound: 0
+  Timer {
+    interval: 100
+    repeat: true
+    running: root.previewShowing
+    onTriggered: root.previewRound++
+  }
   // The windows the card shows, kept as they were while it fades out: a
   // click closes the card and brings a window forward, which rebuilds the
   // row, and fresh thumbnails would show icons until their captures came.
@@ -1407,6 +1467,9 @@ BarWidget {
             id: thumb
             required property var modelData
             readonly property bool hovered: thumbMouse.containsMouse || closeMouse.containsMouse
+            readonly property bool leaving: root.isClosing(thumb.modelData)
+            // Gone at the click, as on Windows; the last one fades with the card.
+            visible: !thumb.leaving || root.shownWindows.every(root.isClosing)
             width: root.previewThumbWidth(modelData) + Style.space(12)
             height: root.previewTitleHeight + root.previewThumbHeight + Style.space(12)
             radius: Math.max(Style.cornerRadius, 4)
@@ -1490,8 +1553,12 @@ BarWidget {
               height: root.previewThumbHeight
               // Held until the card has faded out, not just until it closes:
               // dropped at the click, the icon would flash in its place.
-              captureSource: previewCard.visible && thumb.modelData.toplevel ? thumb.modelData.toplevel : null
-              live: previewCard.visible
+              captureSource: root.previewWarm && !thumb.leaving && thumb.modelData.toplevel ? thumb.modelData.toplevel : null
+              live: false
+              Connections {
+                target: root
+                function onPreviewRoundChanged() { if (capture.captureSource && capture.hasContent) capture.captureFrame() }
+              }
               paintCursor: false
             }
 

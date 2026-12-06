@@ -131,6 +131,103 @@ if setting("compatibility.enabled", true) then
   o.window("^.+\\.[eE][xX][eE]$", { float = true })
 end
 
+-- The blank window beside an installer. Programs made with Delphi (Inno Setup's
+-- installers, GOG's among them) keep a window of no size in the middle of the
+-- screen that stands for the program. Windows shows nothing of it; Hyprland
+-- gives a window of no size one, and it is an empty white square. It is put
+-- on a workspace that is never shown: closed, it would take the program along.
+--
+-- Hyprland doesn't tell what size was asked for, but the one it gives an X11
+-- window of none is 800 x 800 pixels. So it is a window with no title of
+-- exactly that size, or of that size less a frame whose corner is the very
+-- middle of a screen, where Delphi puts it; and the program has another
+-- window.
+if setting("compatibility.enabled", true) then
+  local BLANK = "windows-like-blank"
+  o.window({ tag = BLANK }, { no_focus = true, focus_on_activate = false })
+
+  local function from_windows(window)
+    local class = string.lower(tostring(window.initial_class or ""))
+    return window.xwayland and (class:match("^steam_app_") or class:match("%.exe$") or class:match("%.tmp$"))
+  end
+
+  local function in_the_middle(window)
+    for _, monitor in ipairs(hl.get_monitors()) do
+      local scale = monitor.scale or 1
+      local width, height = monitor.width / scale, monitor.height / scale
+      local x, y = window.at.x - monitor.x, window.at.y - monitor.y
+      -- Its frame moves it a few pixels right, and a title bar down. On a
+      -- small screen it doesn't fit there, and opens against the edges first.
+      local function at(left, top)
+        return x - left >= -1 and x - left <= 6 and y - top >= -1 and y - top <= 36
+      end
+      if at(width / 2, height / 2) or at(math.min(width / 2, width - window.size.x), math.min(height / 2, height - window.size.y)) then
+        return true
+      end
+    end
+    return false
+  end
+
+  -- "yes", "maybe" (the size fits, the place doesn't yet), or nil. In pixels,
+  -- which a scaled display has more of than Hyprland's units.
+  local function blank(window, scales)
+    local size_fits = false
+    for _, scale in ipairs(scales) do
+      local w = math.floor(window.size.x * scale + 0.5)
+      local h = math.floor(window.size.y * scale + 0.5)
+      if w == 800 and h == 800 and tostring(window.title or "") == "" then
+        return "yes"
+      end
+      size_fits = size_fits or (w >= 780 and w <= 800 and h >= 700 and h <= 800)
+    end
+    return size_fits and (in_the_middle(window) and "yes" or "maybe") or nil
+  end
+
+  local function has_another(window)
+    for _, other in ipairs(hl.get_windows()) do
+      if other.pid == window.pid and other.address ~= window.address and other.mapped then
+        return true
+      end
+    end
+    return false
+  end
+
+  -- Put away as it opens, before it is ever drawn, and brought back if it
+  -- turns out to be a real window: one of nearly that size elsewhere, after
+  -- a moment, or a program's only window, after a little longer.
+  hl.on("window.open", function(opened)
+    if not from_windows(opened) or (opened.fullscreen or 0) ~= 0 then
+      return
+    end
+    local scales = { 1, opened.monitor and opened.monitor.scale or 1 }
+    local home = opened.workspace and opened.workspace.name
+    if not home or not blank(opened, scales) then
+      return
+    end
+    local selector = "address:" .. tostring(opened.address)
+    hl.dispatch(hl.dsp.window.tag({ tag = "+" .. BLANK, window = opened }))
+    hl.dispatch(hl.dsp.window.move({ workspace = "special:" .. BLANK, follow = false, window = opened }))
+
+    local function look(last)
+      local window = hl.get_window(selector)
+      if not window or not window.mapped then
+        return
+      end
+      local verdict = blank(window, scales)
+      if verdict == "yes" and (has_another(window) or not last) then
+        if not last then
+          hl.timer(function() look(true) end, { type = "oneshot", timeout = 2000 })
+        end
+        return
+      end
+      hl.dispatch(hl.dsp.window.tag({ tag = "-" .. BLANK, window = window }))
+      hl.dispatch(hl.dsp.window.move({ workspace = home, follow = false, window = window }))
+      hl.dispatch(hl.dsp.focus({ window = window }))
+    end
+    hl.timer(function() look(false) end, { type = "oneshot", timeout = 400 })
+  end)
+end
+
 -- Games: only what is turned on is set; off leaves the user's own settings.
 if setting("games.vrr", false) then
   hl.config({ misc = { vrr = 2 } })

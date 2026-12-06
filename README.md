@@ -302,7 +302,7 @@ fixes, rather than part of Galaxy. Windows programs draw at your display's scale
 
 **Files, folders and consoles, as on Windows.** *Open folder* and *Show in
 folder* in a Windows program open the real folder in Files
-(`compatibility.openFolders`). A batch file or command-line program opened from
+(`compatibility.openFolders`; `false` is Wine's file explorer instead). A batch file or command-line program opened from
 Files gets a console window to read and type in, which waits for a key at the
 end (`compatibility.console`). In a terminal its output goes there; under Proton
 it can't read what you type there, so use `run --console` for that. A file that

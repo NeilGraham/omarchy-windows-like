@@ -28,6 +28,9 @@ OWN = 'OWL_EXPLORER'
 IN_OPEN = 0x20
 # How long after the file is opened its process is looked for.
 LOOK_FOR = 3
+# What opens a folder may stay for as long as its window does. One that hasn't
+# given up after this long has it.
+GIVES_UP_IN = 2
 
 
 def enabled(cfg):
@@ -61,12 +64,15 @@ def wanted(cfg, argv):
 
 
 def show(cfg, kind, what):
-  """Shows it on the desktop. Returns whether something took it."""
+  """Shows it on the desktop. Returns whether something took it. What is
+  started is left to itself: it can be the file manager's own window."""
   def run(*command):
     try:
-      return subprocess.run(command, env=cfg.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL, timeout=15, check=False).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
+      return subprocess.Popen(command, env=cfg.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, start_new_session=True).wait(GIVES_UP_IN) == 0
+    except subprocess.TimeoutExpired:
+      return True
+    except OSError:
       return False
 
   if kind == 'item':

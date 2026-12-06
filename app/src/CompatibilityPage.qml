@@ -295,10 +295,12 @@ SettingsPage {
         keywords: "prompt confirm warning smartscreen safety download"
     }
 
-    SettingSwitch {
-        path: "compatibility.openFolders"
-        title: qsTr("Open folders in Files")
-        description: qsTr("“Open folder” and “Show in folder” in a Windows program open the real folder in Files, not Wine's own window.")
+    ChoiceCard {
+        title: qsTr("Open folders with")
+        description: qsTr("What “Open folder” and “Show in folder” in a Windows program open: the real folder in Files, or the file explorer that comes with Proton and Wine. A program that is open already changes when it next starts.")
+        options: [{ value: true, label: qsTr("Files") }, { value: false, label: qsTr("Windows file explorer") }]
+        current: page.setting("openFolders", true)
+        onChosen: value => backend.setValue("compatibility.openFolders", value)
         keywords: "explorer open folder show in folder files location"
     }
     SettingSwitch {

@@ -1488,6 +1488,27 @@ class RunnerTest(Sandbox):
     for other in ((), ('/desktop',), ('/desktop=shell,800x600', 'x.exe'), ('shell:downloads',), (f'{inside}\\a b.txt',), ('C:\\nowhere',)):
       self.assertIsNone(ask(*other))
 
+  def test_a_file_manager_that_stays_has_the_folder(self):
+    bin_ = self.home / 'bin'
+    bin_.mkdir()
+    def opener(body):
+      (bin_ / 'xdg-open').write_text('#!/bin/sh\n' + body + '\n')
+      (bin_ / 'xdg-open').chmod(0o755)
+    self.cfg.env['PATH'] = path = f'{bin_}:/usr/bin'
+    was, wait = os.environ['PATH'], folders.GIVES_UP_IN
+    os.environ['PATH'], folders.GIVES_UP_IN = path, 0.3
+    try:
+      alive = self.home / 'alive'
+      opener(f'sleep 0.8; touch "{alive}"')
+      self.assertTrue(folders.show(self.cfg, 'folder', str(self.home)))
+      time.sleep(1)
+      self.assertTrue(alive.exists())  # and its window isn't closed
+      folders.GIVES_UP_IN = 5
+      opener('exit 3')
+      self.assertFalse(folders.show(self.cfg, 'folder', str(self.home)))
+    finally:
+      os.environ['PATH'], folders.GIVES_UP_IN = was, wait
+
   def test_offered_for_its_files(self):
     with open(self.cfg.prefix / 'system.reg', 'a') as f:
       for line in ('.txt]|@="App.txt"', 'App.txt\\\\shell\\\\open\\\\command]|@="\\"C:\\\\App\\\\app.exe\\" \\"%1\\""',
