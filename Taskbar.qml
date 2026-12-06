@@ -1268,7 +1268,20 @@ BarWidget {
         return appsRepeater.itemAt(i)
     return null
   }
-  onPreviewDataChanged: if (root.previewOpen && !root.previewData) root.closePreview()
+  onPreviewDataChanged: {
+    if (root.previewOpen && !root.previewData)
+      root.closePreview()
+    root.syncShownWindows()
+  }
+  onPreviewOpenChanged: root.syncShownWindows()
+  // The windows the card shows, kept as they were while it fades out: a
+  // click closes the card and brings a window forward, which rebuilds the
+  // row, and fresh thumbnails would show icons until their captures came.
+  property var shownWindows: []
+  function syncShownWindows() {
+    if (root.previewOpen)
+      root.shownWindows = root.previewData ? root.previewData.windows : []
+  }
   // The button the previews hang from, kept while the row is rebuilt.
   property Item shownAnchor: null
   onPreviewAnchorChanged: if (root.previewAnchor) root.shownAnchor = root.previewAnchor
@@ -1405,7 +1418,7 @@ BarWidget {
         spacing: root.previewSpacing
 
         Repeater {
-          model: root.previewData ? root.previewData.windows : []
+          model: root.shownWindows
 
           Rectangle {
             id: thumb
@@ -1492,8 +1505,10 @@ BarWidget {
               y: Style.space(6) + root.previewTitleHeight
               width: root.previewThumbWidth(thumb.modelData)
               height: root.previewThumbHeight
-              captureSource: root.previewOpen && thumb.modelData.toplevel ? thumb.modelData.toplevel : null
-              live: root.previewOpen
+              // Held until the card has faded out, not just until it closes:
+              // dropped at the click, the icon would flash in its place.
+              captureSource: previewCard.visible && thumb.modelData.toplevel ? thumb.modelData.toplevel : null
+              live: previewCard.visible
               paintCursor: false
             }
 
