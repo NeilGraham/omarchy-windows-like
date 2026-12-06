@@ -97,6 +97,40 @@ def through_galaxy(cfg, link):
   return {'target': str(exe), 'arguments': task.get('arguments') or '', 'working_dir': str(workdir)}
 
 
+# ---------- "Run as administrator" ----------
+
+AS_ADMIN = re.compile(r'("runAsAdmin"\s*:\s*)true\b')
+
+
+def without_admin(cfg):
+  """Turns runAsAdmin off in what GOG leaves beside its games. Galaxy starts
+  such a game through its Windows service, and under Wine and Proton a game
+  started there was seen to find no display and leave at once. There is no
+  administrator to become here, so nothing is lost. Galaxy reads the file
+  anew when it starts; a repair can put the flag back, and the next run takes
+  it off again. Returns the files changed."""
+  changed = []
+  if not enabled(cfg):
+    return changed
+  for root in {os.path.realpath(p) for p in (cfg.folders['programs'], cfg.programs_x86, cfg.drive_c / 'GOG Games')}:
+    for pattern in ('*/goggame-*.info', 'GOG Galaxy/Games/*/goggame-*.info'):
+      for path in Path(root).glob(pattern):
+        try:
+          text = path.read_bytes().decode('utf-8')
+          new = AS_ADMIN.sub(r'\1false', text)
+          if new == text:
+            continue
+          json.loads(new.lstrip('\ufeff'))  # not while it is being written
+          fresh = path.with_name(path.name + '.windows-like')
+          fresh.write_bytes(new.encode('utf-8'))
+          os.chmod(fresh, path.stat().st_mode)
+          os.replace(fresh, path)
+          changed.append(str(path))
+        except (OSError, ValueError):
+          continue
+  return changed
+
+
 # ---------- Per-game fixes ----------
 
 def is_tool(info, exe):

@@ -1001,6 +1001,22 @@ class GogTest(Sandbox):
     self.assertEqual(launch.args, ['C:\\Program Files (x86)\\Fallout 3\\FalloutLauncher.exe'])
     self.assertEqual(os.path.realpath(found['Fallout 3']), os.path.realpath(self.game / 'FalloutLauncher.exe'))
 
+  def test_games_galaxy_would_start_as_administrator(self):
+    game = self.cfg.programs_x86 / 'Game'
+    game.mkdir(parents=True)
+    info = game / 'goggame-1.info'
+    text = '{\n "gameId": "1",\n "playTasks": [{"path": "a.exe", "runAsAdmin": true}, {"path": "b.exe"}]\n}\n'
+    info.write_text(text[:40])
+    self.assertEqual(gog.without_admin(self.cfg), [])  # still being written
+    info.write_text(text)
+    self.settings(gameFixes=False)
+    self.assertEqual(gog.without_admin(self.cfg), [])
+    self.settings()
+    self.assertEqual(gog.without_admin(self.cfg), [str(info)])
+    self.assertEqual(info.read_text(), text.replace('true', 'false'))
+    self.assertEqual(gog.without_admin(self.cfg), [])
+    self.assertEqual([p.name for p in game.iterdir()], ['goggame-1.info'])
+
   def test_epics_games(self):
     notes = self.cfg.programdata / 'Epic/EpicGamesLauncher/Data/Manifests'
     notes.mkdir(parents=True)
@@ -1386,6 +1402,26 @@ class RunnerTest(Sandbox):
     if not layers.for_this_machine('x', 'aarch64'):
       with self.assertRaisesRegex(runner.Refused, 'ARM'):
         runner.check_program(proton, program('a.exe', machine=0xaa64))
+
+  def test_entries_appear_while_the_installer_still_runs(self):
+    app = self.cfg.folders['programs'] / 'App'
+    app.mkdir()
+    (app / 'app.exe').write_bytes(b'MZ')
+    menu = self.cfg.drive_c / 'ProgramData/Microsoft/Windows/Start Menu/Programs'
+    entry = self.cfg.applications / 'windows-like-app-my-app.desktop'
+    every, runner.NewShortcuts.EVERY = runner.NewShortcuts.EVERY, 0.05
+    try:
+      with runner.NewShortcuts(self.cfg, layers.Resolved('wine', 'wine', 'x', wine='/usr/bin/wine')):
+        time.sleep(0.3)
+        (menu / 'My App.lnk').write_bytes(shortcut('C:\\Program Files\\App\\app.exe'))
+        for _ in range(100):
+          if entry.exists():
+            break
+          time.sleep(0.05)
+        self.assertTrue(entry.exists())
+        time.sleep(0.3)
+    finally:
+      runner.NewShortcuts.EVERY = every
 
   def test_a_console_of_its_own(self):
     launch = runner.Launch(['cmd', '/c', 'call', 'Z:\\a b\\t.bat', '100%', 'x&y'], '/')

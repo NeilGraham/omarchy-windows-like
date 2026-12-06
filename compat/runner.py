@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import urllib.parse
 from contextlib import contextmanager
@@ -743,6 +744,7 @@ def _prepare(cfg, resolved, log, snapshot_label, progress):
   # Wine, Direct3D through Vulkan as Proton has it (vulkan.py).
   dxc.provide(cfg, progress, log, say)
   vulkan.provide(cfg, resolved, progress, log, say)
+  gog.without_admin(cfg)
   prefix.write_marker(cfg, resolved)
   if progress:
     progress.done()
@@ -881,7 +883,7 @@ def run(cfg, path=None, args=(), tool=None, program=None, no_confirm=False, syst
              'If it saves beside itself, that will fail. Copy its folder somewhere in your home first.')
     # Timed by itself: getting ready can take a download, and settling a while.
     launched = time.monotonic()
-    with folders.Watcher(cfg):
+    with folders.Watcher(cfg), NewShortcuts(cfg, resolved):
       code = spawn(cfg, resolved, launch.args, launch.cwd, log, number=number, busy=busy,
                    show=[*([target] if target else []), *path_folders], extras=extras, stdout=unread_output(log))
       lasted = time.monotonic() - launched
@@ -964,6 +966,47 @@ def log_tail(path, lines=8):
   except OSError:
     return ''
   return '\n'.join(text.strip().splitlines()[-lines:])
+
+
+class NewShortcuts:
+  """Start's entries while a program runs, not only after: an installer can
+  leave something open when it is done (a launcher, the game itself), and
+  the run lasts as long as that does."""
+  EVERY = 3
+
+  def __init__(self, cfg, resolved):
+    self.cfg, self.resolved, self.over = cfg, resolved, threading.Event()
+
+  def __enter__(self):
+    if not self.cfg.of:
+      threading.Thread(target=self.watch, daemon=True).start()
+    return self
+
+  def __exit__(self, *_):
+    self.over.set()
+
+  def there(self):
+    return sorted((s['path'], s['target']) for s in shortcuts.find_shortcuts(self.cfg))
+
+  def watch(self):
+    try:
+      synced = last = self.there()
+      while not self.over.wait(self.EVERY):
+        # Before an installer's Launch button hands the game to Galaxy.
+        gog.without_admin(self.cfg)
+        if not self.cfg.get('shortcuts', True):
+          continue
+        now = self.there()
+        # Once they have stopped changing: an installer makes them one by one.
+        if now != synced and now == last:
+          with locked(self.cfg):
+            if self.over.is_set():
+              return
+            shortcuts.sync(self.cfg, self.resolved)
+          synced = now
+        last = now
+    except Exception as error:  # the sync after the run makes up for it
+      say(f"Start's entries could not be updated yet ({error}).")
 
 
 def record_run(cfg, resolved, launch, program, before_ids, watched, before, keys_before, since, others,
