@@ -100,8 +100,8 @@ class FolioPluginTest(unittest.TestCase):
                  manifest['actions'][0]['label'], 'Windows program'):
       self.assertIn(text, english)
     self.assertTrue((PLUGIN / manifest['view']['icon']).is_file())
-    # A section of the opened items needs the view the rest are found in.
-    self.assertEqual(manifest['section']['rows'], 'opened')
+    # Every drive is a row in the sidebar too.
+    self.assertEqual(manifest['section']['rows'], 'all')
 
   THIS_PC = {
     'folders': [{'id': '/home/you/Documents', 'kind': 'folder', 'folder': 'documents', 'name': 'Documents', 'title': 'Documents',
@@ -128,14 +128,12 @@ class FolioPluginTest(unittest.TestCase):
     code, answer = self.run_plugin('poll')
     self.assertEqual(code, 0)
     items = {i['id']: i for i in answer['items']}
-    # Folders, then devices and drives, then network locations, as on Windows.
+    # This computer's drives, then the network's; your folders are Home's.
     self.assertEqual([i['name'] for i in answer['items']],
-                     ['Documents', 'Programs', 'System (/)', 'Windows (C:)', 'STICK', 'Secrets', 'media (nas)'])
-    self.assertEqual(items['/home/you/Documents']['icon'], 'documents')
-    self.assertEqual(items['/home/you/Documents']['open'], {'path': '/home/you/Documents'})
+                     ['System', 'Windows (C:)', 'STICK', 'Secrets', 'media'])
     system = items['/dev/nvme0n1p2']
     self.assertEqual(system['icon'], 'drive')
-    self.assertEqual(system['subtitle'], ['%1  %2 free of %3', '▰▰▰▰▰▰▱▱▱▱', '392 GB', '931 GB'])
+    self.assertEqual(system['subtitle'], ['%1 %2 free', '▰▰▰▱▱', '392 GB'])
     self.assertEqual(system['open'], {'path': '/'})
     self.assertIn(['File system', 'btrfs'], system['details'])
     self.assertIn(['Free space', '392 GB'], system['details'])
@@ -147,7 +145,7 @@ class FolioPluginTest(unittest.TestCase):
     self.assertEqual(items['/dev/sdc1']['open'], {'run': ['./windows-like', 'mount', '/dev/sdc1']})
     self.assertEqual(items['/dev/sdd1']['subtitle'], ['%1, locked', '58 GB'])
     # Nearly full is never drawn quite full.
-    self.assertEqual(items['/mnt/nas']['subtitle'][1], '▰▰▰▰▰▰▰▰▰▱')
+    self.assertEqual(items['/mnt/nas']['subtitle'][1], '▰▰▰▰▱')
     self.assertEqual(items['/mnt/nas']['icon'], 'peer')
     english = json.loads((PLUGIN / 'i18n' / 'en.json').read_text())
     for item in answer['items']:

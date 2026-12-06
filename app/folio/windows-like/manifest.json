@@ -2,7 +2,7 @@
   "folio": 1,
   "requires": ["python3", "windows-like-settings"],
   "poll": { "command": ["./windows-like", "poll"], "every": 15 },
-  "section": { "title": "This PC", "rows": "opened", "limit": 4 },
+  "section": { "title": "This PC", "rows": "all" },
   "view": { "title": "This PC", "label": "This PC", "icon": "this-pc.svg", "empty": "Nothing to show" },
   "actions": [
     { "id": "program", "label": "Windows Program", "command": ["./windows-like", "program"],

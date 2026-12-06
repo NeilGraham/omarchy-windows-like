@@ -133,38 +133,41 @@ window stops nothing.
 ## This PC
 
 **This PC** is Windows 11's This PC, inside Files (Folio), Omarchy's file
-manager: a **This PC** row in its sidebar opens a view of
+manager. A **This PC** section in its sidebar has a row for every drive, and
+a *This PC* row that opens them all as a view, tiles in Files' grid layout
+(Ctrl + 3):
 
-- **Folders**: Desktop, Documents, Downloads, Music, Pictures and Videos, as
-  your XDG user dirs name them (one that is just your home folder is left out),
-  and **Programs**, where Windows programs are installed, once it exists.
-- **Devices and drives**: each filesystem worth opening, with how full it is
-  (▰▰▰▰▰▰▱▱▱▱) and "X free of Y". The system drive shows once as
-  *System (/)*, however many subvolumes it's mounted as, and after it
+- **This computer's drives** first: each filesystem worth opening, with how
+  full it is and what is free (▰▰▰▱▱ 599 GB free). The system drive shows
+  once as *System*, however many subvolumes it's mounted as, and after it
   **Windows (C:)**, the Windows system's own drive with what it takes up,
-  once Windows programs have been set up. Other drives show their label and
-  where they're mounted, USB drives, SD cards, discs and phones (from gvfs)
-  among them. Drives that aren't mounted show their size, and are mounted
-  when opened (through `udisksctl`, so polkit asks for a password where it
-  needs one). Left out: swap and zram, loop devices, EFI, boot, Microsoft
-  reserved and recovery partitions, LVM, RAID and LUKS containers (the
-  filesystem inside an unlocked one shows instead) and empty card readers.
-- **Network locations**: kernel mounts (SMB/CIFS, NFS, SSHFS, WebDAV) and
-  shares opened in Files (gvfs).
+  once Windows programs have been set up. Other drives go by their label,
+  USB drives, SD cards, discs and phones (from gvfs) among them. Drives that
+  aren't mounted show their size, and are mounted when opened (through
+  `udisksctl`, so polkit asks for a password where it needs one). Left out:
+  swap and zram, loop devices, EFI, boot, Microsoft reserved and recovery
+  partitions, LVM, RAID and LUKS containers (the filesystem inside an
+  unlocked one shows instead) and empty card readers.
+- **Network drives** after them: kernel mounts (SMB/CIFS, NFS, SSHFS,
+  WebDAV) and shares opened in Files (gvfs).
 
-Enter or a double click opens one, there in Files. In the columns layout the
+Enter or a double click on a tile, or a click on a drive's row in the
+sidebar, opens its top folder, there in Files. In the columns layout the
 details column shows a drive's properties: its type, file system, the space
 used, free and in all, its device, disk and connection, and where it is.
-The folders and drives you open stay in the sidebar's This PC section, the
-last few of them. The list is asked again every 15 seconds and on F5.
-Ejecting a drive is Files' own, from Devices in the sidebar.
+Your own folders (Documents, Downloads…) aren't repeated here: they are
+Home's, at the top of the sidebar. The list is asked again every 15 seconds
+and on F5. Ejecting a drive is Files' own, from Devices in the sidebar.
 
 There is no This PC window of its own any more: the launcher's *This PC*
 entry (`windows-like-settings --this-pc`) opens Files, where This PC is one
-click away in the sidebar. What Files lets a plugin draw sets the limits: a
-view is one list in the plugin's order with an icon, a name and a line of
-text each, so there are no headings between the three groups and no drawn
-bar, and Files has no way to start on a plugin's view from the command line.
+click away in the sidebar. What Files lets a plugin do sets the limits: a
+view is one list in the plugin's order with an icon, a name and a short line
+of text each, so there is no heading between this computer's drives and the
+network's and no drawn bar; the layout (tiles, list or columns) is the one
+Files is in, not the view's own; Files' own Devices section stays, beside
+This PC's; a drive can't be renamed from a view; and Files has no way to
+start on a plugin's view from the command line.
 
 **The plugin.** Files takes plugins, and the package ships one
 (`folio/windows-like/`, installed to

@@ -3,11 +3,10 @@
 Files, Omarchy's file manager, runs these commands and reads the JSON they
 print.
 
-  poll        This PC, as a view in Files: your folders, then devices and
-              drives with the space free on each, then network locations,
-              from `windows-like-settings --this-pc-json`; with Programs
-              (where Windows programs are installed) and Windows (C:) once
-              Windows programs are set up
+  poll        This PC, as a view in Files and as rows in its sidebar: this
+              computer's drives with the space free on each, then network
+              drives, from `windows-like-settings --this-pc-json`; with
+              Windows (C:) among them once Windows programs are set up
   mount D     mounts the drive D (one that isn't mounted yet, opened from
               This PC) and says where, so Files goes there
   details F   in the details column, the Windows program that created F,
@@ -96,7 +95,8 @@ FOLDER_ICONS = {"documents": "documents", "downloads": "downloads", "pictures": 
 KINDS = {"folder": "Folder", "system": "System drive", "drive": "Local disk", "windows": "Windows system",
          "usb": "USB drive", "sdcard": "SD card", "optical": "Disc drive", "phone": "Portable device",
          "network": "Network location"}
-METER = 10
+# A tile's line of text is short: five cells and "599 GB free" fit it.
+METER = 5
 
 
 def this_pc():
@@ -116,7 +116,7 @@ def text(entry, key):
 
 
 def meter(fraction):
-    """The space used, as Windows' bar under a drive: ▰▰▰▰▱▱▱▱▱▱."""
+    """The space used, as Windows' bar under a drive: ▰▰▰▱▱."""
     filled = max(0, min(METER, round(fraction * METER)))
     # A drive with anything on it shows it; one not quite full isn't shown full.
     if fraction > 0 and filled == 0:
@@ -129,7 +129,9 @@ def meter(fraction):
 def item_for(entry):
     """One folder, drive or network location, as an item of the view."""
     kind, path = text(entry, "kind"), text(entry, "path")
-    name = text(entry, "title") or text(entry, "name")
+    # By its name alone: where it is mounted is among its details, and the
+    # sidebar's rows are narrow.
+    name = text(entry, "name") or text(entry, "title")
     if not text(entry, "id") or not name:
         return None
     item = {"id": text(entry, "id"), "name": name}
@@ -141,7 +143,7 @@ def item_for(entry):
         size, free, used = text(entry, "sizeText"), text(entry, "freeText"), text(entry, "usedText")
         fraction = entry.get("usedFraction")
         if entry.get("hasUsage") is True and isinstance(fraction, (int, float)) and size and free:
-            item["subtitle"] = ["%1  %2 free of %3", meter(fraction), free, size]
+            item["subtitle"] = ["%1 %2 free", meter(fraction), free]
         elif entry.get("locked") is True:
             item["subtitle"] = ["%1, locked", size] if size else "Locked"
         elif entry.get("mounted") is not True:
@@ -166,7 +168,8 @@ def item_for(entry):
 def poll():
     lists = this_pc()
     items = []
-    for group in ("folders", "drives", "network"):
+    # This computer's drives, then the network's. (Your folders are Home's.)
+    for group in ("drives", "network"):
         for entry in lists.get(group) if isinstance(lists.get(group), list) else []:
             item = item_for(entry) if isinstance(entry, dict) else None
             if item:

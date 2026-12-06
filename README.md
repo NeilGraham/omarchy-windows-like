@@ -125,8 +125,9 @@ duplicate or turn them off, and change scale, resolution, orientation,
 refresh rate, variable refresh rate, HDR and color, with *Keep these display
 settings?* for anything that could leave a screen blank.
 **This PC** is in Files, Omarchy's file manager: a *This PC* row in its
-sidebar lists your folders, drives and network locations with the space free
-on each, like Windows' This PC, and opens them there.
+sidebar shows this computer's drives and then the network's, as tiles with
+the space free on each, like Windows' This PC, and opens them there; each
+drive is a row in the sidebar too.
 **Task Manager** (**Ctrl + Shift + Esc**, or right-click the taskbar) is
 Windows 11's: **Processes** as Windows groups them (Apps, each with what it
 started inside it; Background processes; System processes) with CPU, memory
