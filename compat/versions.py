@@ -1,6 +1,7 @@
 """The versions of each layer: what is on the machine, what could be
 downloaded (Proton-GE and UMU-Proton from their GitHub releases), and
 downloading and removing them."""
+import fcntl
 import hashlib
 import json
 import os
@@ -19,6 +20,9 @@ AGENT = {'User-Agent': 'omarchy-windows-like', 'Accept': 'application/vnd.github
 # GitHub allows 60 questions an hour to someone who isn't signed in.
 CACHE_FOR = 6 * 3600
 LISTED = 12
+# A release that couldn't be asked for or downloaded keeps runs from trying
+# again for this long.
+RETRY_AFTER = 3600
 
 
 def fetch(url, timeout=15):
@@ -72,12 +76,14 @@ def listing(cfg, system=None, online=True, refresh=False, fetcher=fetch):
                 'current': bool(installed and current.path and os.path.realpath(current.path) == os.path.realpath(path))})
 
   available = remote(cfg, refresh, fetcher) if online else {}
+  kept = in_use(cfg, system)
   for layer, family in layers.FAMILIES.items():
     have = layers.tools_named(cfg, family)
     for path in have:
-      add(path.name, layer, 'proton', path, 'umu' if layer == 'proton' else 'github', True, removable=True)
+      add(path.name, layer, 'proton', path, 'umu' if layer == 'proton' else 'github', True,
+          removable=os.path.realpath(path) not in kept)
     for release in available.get(layer, []):
-      if not any(p.name == release['folder'] or p.name.startswith(release['name']) for p in have):
+      if not any(layers.same_version(p.name, release['name']) for p in have):
         add(release['name'], layer, 'proton', '', 'github', False, release.get('size', 0))
   for path in layers.steam_protons(cfg):
     add(path.name, 'proton-steam', 'proton', path, 'steam', True)
@@ -89,6 +95,32 @@ def listing(cfg, system=None, online=True, refresh=False, fetcher=fetch):
   if current.layer == 'custom' and current.path and not current.reason:
     add(current.name, 'custom', current.kind, current.path, 'custom', True)
   return out
+
+
+def newer(cfg, layer, fetcher=None):
+  """A release of the layer newer than any here, or None. GitHub is asked
+  every few hours; when it can't be, not again for RETRY_AFTER."""
+  have = layers.tools_named(cfg, layers.FAMILIES[layer])
+  failed = read_json(_failure_file(cfg), {}) or {}
+  if not have or time.time() - failed.get('time', 0) < RETRY_AFTER:
+    return None
+  releases = remote(cfg, fetcher=fetcher or (lambda url: fetch(url, timeout=5)))
+  if time.time() - (read_json(cfg.shared_state / 'versions.json', {}) or {}).get('fetched', 0) >= CACHE_FOR:
+    update_failed(cfg, "GitHub couldn't be asked for new releases.")
+    return None
+  listed = [r for r in releases.get(layer, []) if r['sum']]
+  best = max(listed, key=lambda r: layers.natural(r['folder']), default=None)
+  if not best or any(layers.same_version(p.name, best['folder']) for p in have):
+    return None
+  return best if layers.natural(best['folder']) > layers.natural(have[0].name) else None
+
+
+def _failure_file(cfg):
+  return cfg.shared_state / 'update-failed.json'
+
+
+def update_failed(cfg, why):
+  write_json(_failure_file(cfg), {'time': int(time.time()), 'error': str(why)})
 
 
 def checksum_ok(path, sums_text):
@@ -103,7 +135,15 @@ def checksum_ok(path, sums_text):
 
 def download(cfg, name, fetcher=fetch, say=lambda text: print(text, file=sys.stderr, flush=True)):
   """Downloads a release into the folder umu and Steam look in, checks it
-  against its published sha512, and unpacks it. Returns the folder."""
+  against its published sha512, and unpacks it. Returns the folder. One at a
+  time, whichever Windows asks."""
+  cfg.shared_state.mkdir(parents=True, exist_ok=True)
+  with open(cfg.shared_state / 'versions.lock', 'w') as f:
+    fcntl.flock(f, fcntl.LOCK_EX)
+    return _download(cfg, name, fetcher, say)
+
+
+def _download(cfg, name, fetcher, say):
   releases = remote(cfg, fetcher=fetcher)
   found = None
   for attempt in (False, True):
@@ -169,16 +209,31 @@ def download(cfg, name, fetcher=fetch, say=lambda text: print(text, file=sys.std
   return target
 
 
+def in_use(cfg, system=None):
+  """{folder: why it has to stay} for each Proton that programs run on now, in
+  any Windows, or that the settings of one name."""
+  kept = {}
+  for each in cfg.everywhere():
+    resolved = layers.resolve(each, system=system)
+    path = os.path.realpath(resolved.path) if resolved.kind == 'proton' and resolved.path else ''
+    if path and not layers.follows_latest(each, resolved.layer):
+      kept.setdefault(path, f'is the version {each.environment} uses; choose another for it first.' if each.environment
+                      else 'is the version in use; choose another first.')
+    if prefix.server_alive(each):
+      live = prefix.live_build(each)
+      running = live.root if live else path
+      if running:
+        kept[running] = 'is running Windows programs now; close them first.'
+  return kept
+
+
 def remove(cfg, name, system=None):
   """Removes a downloaded version. Only ones in the downloads folder: Steam's
   and the system's Wine are theirs to remove."""
   target = cfg.tools / name
   if '/' in name or name in ('', '.', '..') or not layers.is_proton(target):
     raise LookupError(f'{name} is not a downloaded version.')
-  current = layers.resolve(cfg, system=system)
-  in_use = current.path and os.path.realpath(current.path) == os.path.realpath(target)
-  if in_use and prefix.server_alive(cfg):
-    raise PermissionError(f'{name} is running Windows programs now; close them first.')
-  if in_use and str(cfg.get('version', 'latest')) != 'latest':
-    raise PermissionError(f'{name} is the version in use; choose another first.')
+  why = in_use(cfg, system).get(os.path.realpath(target))
+  if why:
+    raise PermissionError(f'{name} {why}')
   shutil.rmtree(target)

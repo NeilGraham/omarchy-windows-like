@@ -2,6 +2,7 @@
 itself): the paths the first part leaves out. See that file's docstring."""
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -426,6 +427,84 @@ def protonfix():
   settings(programs={})
 
 
+def drift():
+  """A new Proton arriving while a program is open, with the two newest GE
+  builds here. Console programs only: nothing shows on the screen."""
+  builds = sorted(GE.glob('GE-Proton*-x86_64'), key=lambda p: [int(n) for n in re.findall(r'\d+', p.name)])[-2:]
+  if len(builds) < 2:
+    skip('a new Proton while a program is open', 'needs two Proton-GE builds')
+    return
+  old, new = builds
+  tools = ROOT / 'tools'
+  tools.mkdir(parents=True, exist_ok=True)
+  (tools / old.name).symlink_to(old)
+  env = dict(ENV, OWL_TOOLS_DIR=str(tools))
+  env.pop('DISPLAY', None)
+  env.pop('WAYLAND_DISPLAY', None)
+  state = ROOT / 'state' / 'compat'
+  state.mkdir(parents=True, exist_ok=True)
+  # GitHub was just asked and had nothing: the new build arrives by hand.
+  (state / 'versions.json').write_text(json.dumps({'fetched': int(time.time()), 'releases': {}}))
+
+  def status():
+    return json.loads(owl('compat', 'status', '--json', env=env).stdout)
+
+  under('proton-ge')
+  owl('compat', 'kill', env=env)
+  folder = scripts()
+  up, stop = folder / 'up.txt', folder / 'stop.txt'
+  for file in (up, stop):
+    file.unlink(missing_ok=True)
+  (folder / 'stay.bat').write_bytes(b'@echo off\r\necho up> "%~dp0up.txt"\r\n:again\r\nping -n 2 127.0.0.1 >nul\r\n'
+                                    b'if not exist "%~dp0stop.txt" goto again\r\n')
+  quiet = {'stdin': subprocess.DEVNULL, 'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
+  first = subprocess.Popen([str(e2e.CLI), 'run', str(folder / 'stay.bat')], env=env, **quiet)
+  deadline = time.time() + 180
+  while not up.exists() and time.time() < deadline:
+    time.sleep(0.5)
+  (tools / new.name).symlink_to(new)
+  second = owl('run', folder / 'ver.bat', env=env)
+  now = status()
+  check('drift: with a new Proton here, the next program still runs beside the open one',
+        up.exists() and second.returncode == 0 and 'Windows' in second.stdout and first.poll() is None, second.stdout + second.stderr[-400:])
+  check('drift: under the build that is running', now['runningUnder'] == old.name and now['prefix']['version'] == old.name,
+        f'{now["runningUnder"]} {now["prefix"]}')
+  kept = owl('compat', 'versions', 'remove', old.name, env=env)
+  check('drift: which can\'t be removed meanwhile', kept.returncode == 1 and 'running Windows programs' in kept.stderr, kept.stderr)
+  settings(version=new.name)
+  refused = owl('run', folder / 'ver.bat', env=env)
+  check('drift: a version chosen by name is refused, naming what is open', refused.returncode == 1 and 'cmd.exe' in refused.stderr
+        and old.name in refused.stderr and first.poll() is None, refused.stderr)
+  settings(version='latest')
+  stop.write_text('x')
+  first.wait(timeout=120)
+  after = owl('run', folder / 'ver.bat', env=env)
+  check('drift: once everything is closed, the new one', after.returncode == 0 and status()['prefix']['version'] == new.name, after.stderr[-400:])
+  snapshots = json.loads(owl('compat', 'snapshots', '--json', env=env).stdout)
+  check('drift: with a snapshot first', any(s['label'] == f'Before switching to {new.name}' for s in snapshots), str(snapshots))
+
+  # A wineserver of the old build that nobody uses.
+  subprocess.run([str(old / 'files/bin/wineserver'), '-p'], env=dict(env, WINEPREFIX=str(PREFIX)), **quiet)
+  settings(version=new.name)
+  idle = owl('run', folder / 'ver.bat', env=env)
+  check('drift: an idle wineserver of another build is stopped', idle.returncode == 0 and 'Windows' in idle.stdout, idle.stderr[-400:])
+
+  # As Files starts it: no terminal, and only a notification to read.
+  fake, seen = ROOT / 'fake-bin', ROOT / 'notified.txt'
+  fake.mkdir(exist_ok=True)
+  (fake / 'notify-send').write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" >> "{seen}"\n')
+  (fake / 'notify-send').chmod(0o755)
+  (folder / 'what.xyz').write_text('x')
+  told = dict(env, PATH=f'{fake}:{env["PATH"]}')
+  told.pop('OWL_COMPAT_NOTIFY')
+  subprocess.run([str(e2e.CLI), 'run', str(folder / 'what.xyz')], env=told, timeout=180, **quiet)
+  time.sleep(1)
+  check('a file Windows can\'t open, from Files: the notification says why',
+        seen.exists() and 'no program that opens this kind of file' in seen.read_text(), seen.read_text() if seen.exists() else 'nothing')
+  owl('compat', 'kill', env=env)
+  settings(version='latest')
+
+
 def shader_compiler():
   """dxc.exe from Microsoft's release, alone in a folder: it starts only
   when it finds dxcompiler.dll in system32 (64-bit) or syswow64 (32-bit),
@@ -573,6 +652,7 @@ def run():
   from_files()
   leftovers()
   separate()
+  drift()
   wayland()
   setup_window()
   shader_compiler()

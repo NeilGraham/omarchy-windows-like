@@ -2,8 +2,9 @@
 
 Review of the Windows-program runner (`compat/`, its file associations and its
 tests) at `c6af6da`, 2026-12-06. It starts from a three-item list by Qwen4,
-checks each item, and adds what that list missed. Nothing here is implemented
-yet.
+checks each item, and adds what that list missed. **Step A (gaps 1 to 3) is
+done**; their sections describe the code as it was before. The rest is not
+started.
 
 ## What it is for
 
@@ -36,7 +37,7 @@ Gaps keep their numbers; this is the order to do them in.
 
 | Step | # | Gap | Size |
 |---|---|---|---|
-| **A. Launches work, and say so when they don't** | 1 | The layer's version drifts under a running prefix | M |
+| **A. Launches work, and say so when they don't** (done) | 1 | The layer's version drifts under a running prefix | M |
 | | 2 | A removed or mis-matched Proton version | S |
 | | 3 | Failures that nobody sees | S |
 | **B. Decomps, recomps and their tools** | 10a | Linux paths as arguments | S |
@@ -345,9 +346,7 @@ variable refresh rate and tearing as display settings, off unless chosen.
 ## Limits to document, not fix
 
 Anti-cheat that refuses Linux, drivers and Store packages are in the README already. Add
-PowerShell, 16-bit and DOS programs, and Windows updates (`.msu`). Correct two
-claims there: that a separate environment keeps its version, and that umu keeps
-Proton current (once gap 1 moves that to the runner).
+PowerShell, 16-bit and DOS programs, and Windows updates (`.msu`).
 
 ## Not covered by this review
 
@@ -376,7 +375,7 @@ The actual titles are still to be chosen.
 - A Steam game opened from Files starts through Steam.
 - Each test above passes, or its limit is written down.
 - No Windows file type the runner claims opens outside its own Windows.
-- `python -I tests/test_compat_unit.py` passes (95 tests pass today) with the
+- `python -I tests/test_compat_unit.py` passes with the
   new cases. The end-to-end run covers drift with two Proton builds in a
   throwaway prefix. That harness closes every `steam_app_*` window when it ends,
   so close your own Windows programs first.

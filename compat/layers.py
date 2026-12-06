@@ -21,6 +21,7 @@ LAYERS = (
 LAYER_IDS = tuple(l[0] for l in LAYERS)
 # The names downloaded Protons go by, per layer.
 FAMILIES = {'proton': 'UMU-Proton', 'proton-ge': 'GE-Proton'}
+ARCH_SUFFIX = re.compile(r'-(x86_64|amd64|aarch64|arm64)$')
 # Wine's menu builder writes entries that point at one layer, and under
 # Proton only empty folders; shortcuts are ours to write (shortcuts.py).
 NO_MENU_BUILDER = 'winemenubuilder.exe=d'
@@ -91,6 +92,17 @@ def for_this_machine(name, machine=None):
   return arm == ((machine or platform.machine()).lower() in ('aarch64', 'arm64'))
 
 
+def same_version(name, wanted):
+  """Whether two names are one release: GE-Proton11-1 is
+  GE-Proton11-1-x86_64, and not GE-Proton11-17."""
+  return ARCH_SUFFIX.sub('', str(name)) == ARCH_SUFFIX.sub('', str(wanted))
+
+
+def follows_latest(cfg, layer):
+  """Whether the settings leave the version of this layer to the runner."""
+  return layer in FAMILIES and str(cfg.get('version', 'latest') or 'latest') == 'latest'
+
+
 def tools_named(cfg, family):
   """Downloaded Protons of one family, newest first."""
   try:
@@ -135,6 +147,17 @@ class Resolved:
     self.protonpath, self.wine, self.reason, self.missing = protonpath, wine, reason, list(missing)
 
   @property
+  def build(self):
+    """What tells one build from another under the same name: Steam updates
+    "Proton 11.0" in place, and its version file says so."""
+    if self.kind != 'proton':
+      return self.name
+    try:
+      return (Path(self.path) / 'version').read_text(encoding='utf-8', errors='replace').strip() if self.path else ''
+    except OSError:
+      return ''
+
+  @property
   def available(self):
     return not self.reason and not self.missing
 
@@ -152,6 +175,12 @@ class Resolved:
 
   def as_json(self):
     return {'kind': self.kind, 'name': self.name, 'path': self.path}
+
+
+def proton_at(layer, folder, missing=()):
+  """A layer running the Proton in this folder, and no other: umu picks and
+  downloads one itself only when it isn't given a folder."""
+  return Resolved(layer, 'proton', Path(folder).name, folder, str(folder), missing=missing)
 
 
 def packages_for(layer, system=None):
@@ -198,16 +227,18 @@ def resolve(cfg, layer=None, version=None, system=None):
     missing = missing_packages(layer, system)
     have = tools_named(cfg, family)
     if latest:
-      # umu fetches the newest by itself and keeps it current: nothing to
-      # name for UMU-Proton, and the family's name for GE.
-      newest = have[0] if have else None
-      return Resolved(layer, 'proton', newest.name if newest else family, newest or '',
-                      None if layer == 'proton' else 'GE-Proton', missing=missing)
+      # The newest one here, by its folder. Given only the family's name, umu
+      # would fetch and run a newer one under programs that are still open;
+      # that is for the very first run, when there is none. The runner
+      # brings new releases itself, while the prefix is quiet.
+      if have:
+        return proton_at(layer, have[0], missing)
+      return Resolved(layer, 'proton', family, '', family, missing=missing)
     exact = cfg.tools / version
-    match = exact if is_proton(exact) else next((p for p in have if p.name.startswith(version)), None)
+    match = exact if is_proton(exact) else next((p for p in have if same_version(p.name, version)), None)
     if not match:
       return Resolved(layer, 'proton', version, '', missing=missing, reason=f'{version} is not downloaded.')
-    return Resolved(layer, 'proton', match.name, match, str(match), missing=missing)
+    return proton_at(layer, match, missing)
 
   if layer == 'proton-steam':
     missing = missing_packages(layer, system)

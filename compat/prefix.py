@@ -255,11 +255,15 @@ def wait_for_server_exit(cfg, timeout=60):
   return True
 
 
-def processes(cfg, everything=False):
-  """The Windows programs running in the prefix, as [{pid, exe}]; Windows'
-  own background processes too when everything."""
+# What Wine and Proton keep running beside programs. Anything else counts as a
+# program, Windows' own tools too: msiexec may be in the middle of an install.
+BACKGROUND = ('services.exe', 'winedevice.exe', 'plugplay.exe', 'svchost.exe', 'lsass.exe', 'rpcss.exe', 'tabtip.exe',
+              'conhost.exe', 'winemenubuilder.exe', 'steam.exe')
+
+
+def _in_prefix(cfg):
+  """(pid, its command line) of every process that has this prefix."""
   want = os.path.realpath(cfg.prefix)
-  found = []
   for entry in os.listdir('/proc'):
     if not entry.isdigit():
       continue
@@ -267,31 +271,104 @@ def processes(cfg, everything=False):
       with open(f'/proc/{entry}/environ', 'rb') as f:
         env = f.read().split(b'\0')
       with open(f'/proc/{entry}/cmdline', 'rb') as f:
-        argv = f.read().split(b'\0')
+        argv = [a.decode('utf-8', 'replace') for a in f.read().rstrip(b'\0').split(b'\0')]
     except OSError:
       continue
     prefix = next((v[11:].decode('utf-8', 'replace') for v in env if v.startswith(b'WINEPREFIX=')), None)
-    if not prefix or os.path.realpath(prefix) != want:
-      continue
-    exe = argv[0].decode('utf-8', 'replace') if argv else ''
-    windows = exe[1:3] == ':\\' or exe.lower().endswith('.exe')
-    if not windows and not everything:
-      continue
-    # Windows' own services, and the helper Proton runs beside every program.
-    own = (exe.lower().startswith(('c:\\windows\\', '\\\\?\\')) or 'xalia' in exe.lower()
-           or exe.lower().rsplit('\\', 1)[-1] in ('wineserver', 'start.exe'))
-    if own and not everything:
-      continue
-    found.append({'pid': int(entry), 'exe': exe})
+    if prefix and os.path.realpath(prefix) == want:
+      yield int(entry), argv
+
+
+def is_background(argv):
+  """Whether a Windows process is one of the layer's own helpers."""
+  exe = argv[0].lower().replace('/', '\\')
+  folder, _, name = exe.rpartition('\\')
+  if name in ('start.exe', 'xalia.exe'):
+    return True
+  if folder and not folder.startswith('c:\\windows'):
+    return False
+  # The desktop every session has; without /desktop it is a window of files.
+  return name in BACKGROUND or (name == 'explorer.exe' and argv[1:] == ['/desktop'])
+
+
+def processes(cfg, everything=False):
+  """The Windows programs running in the prefix, as [{pid, exe}]; every
+  process that has the prefix, the layer's own too, when everything."""
+  found = []
+  for pid, argv in _in_prefix(cfg):
+    windows = argv[0][1:3] == ':\\' or argv[0].lower().endswith('.exe')
+    if everything or (windows and not is_background(argv)):
+      found.append({'pid': pid, 'exe': argv[0]})
   return found
+
+
+def open_programs(cfg):
+  """The names of what is open in the prefix, each once. Winetricks counts,
+  though between its steps no Windows program runs."""
+  names = [p['exe'].replace('/', '\\').rsplit('\\', 1)[-1] for p in processes(cfg)]
+  if any(os.path.basename(a) == 'winetricks' for _, argv in _in_prefix(cfg) for a in argv[:3]):
+    names.append('winetricks')
+  return list(dict.fromkeys(names))
+
+
+class Live:
+  """The build whose wineserver serves the prefix now. Only programs of that
+  build can join it."""
+
+  def __init__(self, server, replaced=False):
+    self.server = os.path.realpath(server)
+    home = Path(self.server).parent.parent
+    # A Proton's is in files/bin (dist/bin in older ones); Wine's is in bin.
+    proton = home.name in ('files', 'dist') and (layers.is_proton(home.parent) or not os.path.isfile(self.server))
+    self.root = str(home.parent) if proton else ''
+    self.name = os.path.basename(self.root) if self.root else 'Wine'
+    # Its files were removed, or others put in their place, since it started.
+    self.replaced = replaced
+    self.here = not replaced and os.path.isfile(self.server) and (not self.root or layers.is_proton(self.root))
+
+  def as_layer(self, layer):
+    """The layer that runs programs with this very build."""
+    if self.root:
+      return layers.proton_at(layer, self.root)
+    wine = str(Path(self.server).parent / 'wine')
+    return layers.Resolved(layer, 'wine', self.name, wine, wine=wine)
+
+
+def live_build(cfg):
+  """The build that serves the prefix, from the wineserver itself: what the
+  marker says can be wrong. None when there is none to be found."""
+  for pid, argv in _in_prefix(cfg):
+    # With -w or -k it isn't serving but waiting for, or stopping, the one that is.
+    if os.path.basename(argv[0]) != 'wineserver' or any(a.startswith(('-w', '-k', '--wait', '--kill')) for a in argv[1:]):
+      continue
+    try:
+      exe = os.readlink(f'/proc/{pid}/exe')
+    except OSError:
+      exe = ''
+    replaced = exe.endswith(' (deleted)')
+    path = argv[0] if argv[0].startswith('/') else exe.removesuffix(' (deleted)')
+    if path:
+      return Live(path, replaced)
+  return None
+
+
+def serves(cfg, live, resolved):
+  """Whether programs of this layer can join the wineserver that runs."""
+  if not resolved.wineserver or os.path.realpath(resolved.wineserver) != live.server:
+    return False
+  return not live.replaced or bool(resolved.build) and marker(cfg).get('build') == resolved.build
 
 
 def kill(cfg, resolved=None):
   """Stops every Windows program in the prefix."""
-  server = resolved.wineserver if resolved else None
+  live = live_build(cfg)
+  server = live.server if live and live.here else resolved.wineserver if resolved else None
   if server and server_alive(cfg):
-    subprocess.run([server, '-k'], env={**cfg.env, 'WINEPREFIX': str(cfg.prefix)},
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)
+    try:
+      subprocess.run([server, '-k'], env={**cfg.env, 'WINEPREFIX': str(cfg.prefix)},
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+      pass
   if wait_for_server_exit(cfg, 5):
     return True
   # A layer that is gone, or a wineserver that won't listen: by hand.
@@ -312,11 +389,20 @@ def marker(cfg):
   return read_json(cfg.prefix / MARKER, {}) or {}
 
 
+def layer_changed(mark, resolved):
+  """Whether the prefix was last used by another layer, version or build."""
+  if not mark:
+    return False
+  return ((mark.get('layer'), mark.get('name')) != (resolved.layer, resolved.name)
+          or bool(mark.get('build') and resolved.build and mark['build'] != resolved.build))
+
+
 def write_marker(cfg, resolved, **more):
   """Notes which layer used the prefix last; what else was noted in it
   (the Windows version set) stays unless given anew."""
   kept = {k: v for k, v in marker(cfg).items() if k in ('windowsVersion',)}
   write_json(cfg.prefix / MARKER, {**kept, 'layer': resolved.layer, 'kind': resolved.kind, 'name': resolved.name,
+                                   'build': resolved.build,
                                    'version': str(cfg.get('version', 'latest')), 'used': int(time.time()), **more})
 
 

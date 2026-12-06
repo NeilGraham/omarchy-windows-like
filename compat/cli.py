@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import time
+import traceback
 import zipfile
 
 from . import associate, dxc, journal, layers, pe, prefix, runner, shortcuts, versions, vulkan
@@ -106,6 +107,7 @@ def status(cfg):
     if prefix.exists(each):
       running += [{**p, 'environment': each.environment} for p in prefix.processes(each)]
   supported, why = layers.wayland_support(cfg, resolved)
+  live = prefix.live_build(cfg) if prefix.server_alive(cfg) else None
   return {
     'ready': bool(cfg.get('enabled', True)) and resolved.available,
     'enabled': bool(cfg.get('enabled', True)),
@@ -120,6 +122,8 @@ def status(cfg):
                'layer': mark.get('layer', ''), 'version': mark.get('name', '')},
     'folders': folders,
     'running': running,
+    # The build open programs have, which a newer one waits for.
+    'runningUnder': (live.name if live.root else mark.get('name') or live.name) if live else '',
     'handlesFiles': associate.handles_files(cfg),
     'scale': prefix.display_scale(cfg),
     'wayland': {'supported': supported, 'reason': why},
@@ -359,7 +363,8 @@ def compat(cfg, args):
       else:
         said = f'shader compiler {shaders["version"]}' + ('' if shaders['linked'] else ', put in at the next run')
       print('dx12:     ' + said)
-      print('running:  ' + (', '.join(p['exe'].rsplit('\\', 1)[-1] for p in s['running']) or 'nothing'))
+      print('running:  ' + (', '.join(p['exe'].rsplit('\\', 1)[-1] for p in s['running']) or 'nothing')
+            + (f' (under {s["runningUnder"]})' if s['runningUnder'] else ''))
   elif command == 'layers':
     listed = layers.describe(cfg)
     if as_json:
@@ -621,6 +626,26 @@ def run(cfg, args):
   return runner.run(cfg, args[0], args[1:], program=program, no_confirm=no_confirm)
 
 
+def failed(cfg, argv, text, log=None):
+  """An error, said where it will be read: started from Files or Start there
+  is no terminal, so as a notification too."""
+  runner.say(text + (f' Log: {log}' if log else ''))
+  if argv[:1] == ['run'] and not sys.stdout.isatty():
+    runner.notify(cfg, 'Windows program not run', text, log, urgent=True)
+  return 1
+
+
+def error_log(cfg):
+  """The traceback of an error nobody foresaw, kept with the runs' logs."""
+  try:
+    path, log = runner.open_log(cfg, 'error')
+    with log:
+      log.write(traceback.format_exc().encode('utf-8', 'replace'))
+    return path
+  except OSError:
+    return None
+
+
 def main(argv):
   cfg = Config()
   try:
@@ -631,15 +656,14 @@ def main(argv):
     print(USAGE, end='', file=sys.stderr)
     return 2
   except runner.Refused as refusal:
-    runner.say(str(refusal))
-    if argv[:1] == ['run'] and not sys.stdout.isatty():
-      # Started from Files or Start: there is no terminal to read this in.
-      runner.notify(cfg, 'Windows program not run', str(refusal), urgent=True)
-    return 1
+    return failed(cfg, argv, str(refusal))
   except (LookupError, OSError) as error:
     if cfg.env.get('OWL_COMPAT_DEBUG'):
       raise
-    runner.say(str(error))
-    return 1
+    return failed(cfg, argv, str(error))
   except KeyboardInterrupt:
     return 130
+  except Exception as error:
+    if cfg.env.get('OWL_COMPAT_DEBUG'):
+      raise
+    return failed(cfg, argv, f'Something went wrong in the runner ({type(error).__name__}: {error}).', error_log(cfg))

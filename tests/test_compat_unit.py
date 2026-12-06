@@ -174,13 +174,16 @@ class LayersTest(Sandbox):
     (folder / 'proton').write_text('#!/usr/bin/python3\n')
     return folder
 
-  def test_proton_latest_leaves_the_choice_to_umu(self):
+  def test_proton_latest_is_the_newest_here_by_its_folder(self):
+    # None yet: umu is asked for one of the family.
+    none = layers.resolve(self.cfg, system=FakeSystem())
+    self.assertEqual((none.name, none.path, none.protonpath), ('UMU-Proton', '', 'UMU-Proton'))
     self.tool('UMU-Proton-9.0-3')
     newest = self.tool('UMU-Proton-11.0-2e-x86_64')
     r = layers.resolve(self.cfg, system=FakeSystem())
-    self.assertEqual((r.kind, r.name, r.path, r.protonpath, r.available), ('proton', newest.name, str(newest), None, True))
+    self.assertEqual((r.kind, r.name, r.path, r.protonpath, r.available), ('proton', newest.name, str(newest), str(newest), True))
     env = layers.build_env(self.cfg, r, base={'PROTONPATH': '/stale', 'PATH': '/usr/bin'}, number=3900000123)
-    self.assertNotIn('PROTONPATH', env)
+    self.assertEqual(env['PROTONPATH'], str(newest))
     self.assertEqual(env['WINEPREFIX'], str(self.cfg.prefix))
     self.assertEqual(env['GAMEID'], 'umu-3900000123')
     self.assertEqual(env['WINEDLLOVERRIDES'], 'winemenubuilder.exe=d')
@@ -210,10 +213,17 @@ class LayersTest(Sandbox):
     newest = self.tool('GE-Proton11-16')
     self.tool('GE-Proton11-17-aarch64')
     r = layers.resolve(self.cfg, system=FakeSystem())
-    self.assertEqual((r.protonpath, r.name), ('GE-Proton', newest.name))
+    self.assertEqual((r.protonpath, r.name), (str(newest), newest.name))
     self.settings(layer='proton-ge', version='GE-Proton11-9')
     r = layers.resolve(self.cfg, system=FakeSystem())
     self.assertEqual(layers.build_env(self.cfg, r, base={})['PROTONPATH'], str(self.cfg.tools / 'GE-Proton11-9'))
+
+  def test_a_version_is_not_another_that_starts_like_it(self):
+    self.tool('GE-Proton11-17-x86_64')
+    self.settings(layer='proton-ge', version='GE-Proton11-1')
+    self.assertIn('not downloaded', layers.resolve(self.cfg, system=FakeSystem()).reason)
+    one = self.tool('GE-Proton11-1-x86_64')
+    self.assertEqual(layers.resolve(self.cfg, system=FakeSystem()).path, str(one))
 
   def test_steam_protons(self):
     self.settings(layer='proton-steam')
@@ -1356,6 +1366,212 @@ class AssociateTest(Sandbox):
     self.assertEqual(self.cfg.mimeapps.read_text().strip(), '[Default Applications]')
 
 
+class RunningBuildTest(Sandbox):
+  """Which build runs a program while another has the prefix. The processes
+  are made up; the folders are real."""
+
+  def setUp(self):
+    super().setUp()
+    self.fake_prefix()
+    self.settings(layer='proton-ge')
+    self.old, self.new = self.tool('GE-Proton11-16-x86_64'), self.tool('GE-Proton11-17-x86_64')
+    self.running, self.alive, self.killed, self.spawned = [], False, 0, []
+    self.log = open(self.home / 'run.log', 'ab', buffering=0)
+    self.fakes = [(prefix, '_in_prefix', lambda cfg: list(self.running)), (prefix, 'server_alive', lambda cfg: self.alive),
+                  (prefix, 'wait_for_server_exit', lambda cfg, timeout=60: not self.alive), (prefix, 'kill', self.kill),
+                  (runner, 'spawn', self.spawn), (versions, 'newer', lambda cfg, layer: None),
+                  (runner, 'say', lambda text: None)]
+    self.fakes = [(module, name, getattr(module, name), setattr(module, name, fake)) for module, name, fake in self.fakes]
+
+  def tearDown(self):
+    for module, name, real, _ in self.fakes:
+      setattr(module, name, real)
+    self.log.close()
+    super().tearDown()
+
+  def settings(self, **compat):
+    # No downloads from here.
+    super().settings(**{'shaderCompiler': False, 'directxVulkan': False, **compat})
+
+  def tool(self, name):
+    folder = self.cfg.tools / name
+    (folder / 'files/bin').mkdir(parents=True)
+    for file in ('proton', 'version', 'files/bin/wineserver'):
+      (folder / file).write_text(name)
+    return folder
+
+  def kill(self, cfg, resolved=None):
+    self.killed, self.alive = self.killed + 1, False
+    return True
+
+  def spawn(self, cfg, resolved, args, *rest, **more):
+    self.spawned.append((resolved.name, args))
+    return 0
+
+  def serve(self, build, *programs):
+    """A wineserver of this build, the helpers every session has, and programs."""
+    self.alive = True
+    self.running = [(1, [f'{build}/files/lib/wine/../../bin/wineserver']), (2, ['C:\\windows\\system32\\services.exe']),
+                    (3, ['C:\\windows\\system32\\explorer.exe', '/desktop']), (4, ['start.exe', '/exec']),
+                    (5, ['\\\\?\\X:\\GE\\share\\wine/../xalia/xalia.exe'])]
+    (build / 'files/lib/wine').mkdir(parents=True, exist_ok=True)
+    self.running += [(10 + i, list(p)) for i, p in enumerate(programs)]
+
+  def prepare(self):
+    return runner.prepare(self.cfg, layers.resolve(self.cfg, system=FakeSystem()), self.log)
+
+  def marked(self, build):
+    prefix.write_marker(self.cfg, layers.proton_at('proton-ge', build))
+
+  def test_the_latest_joins_the_build_that_is_running(self):
+    # What the marker said when this went wrong: the new one, which never ran.
+    self.marked(self.new)
+    self.serve(self.old, ['C:\\App\\app.exe'])
+    # A newer build's wineserver waiting for this one is not the one that serves.
+    self.running.insert(0, (9, [f'{self.new}/files/bin/wineserver', '-w']))
+    self.assertEqual(self.prepare().protonpath, str(self.old))
+    self.assertEqual((prefix.marker(self.cfg)['name'], self.killed, prefix.snapshots(self.cfg)), (self.old.name, 0, []))
+    # Once everything is closed, the new one, as any change of layer.
+    self.alive, self.running = False, []
+    self.assertEqual(self.prepare().protonpath, str(self.new))
+    self.assertIn((self.new.name, ['wineboot', '-u']), self.spawned)
+    self.assertEqual([s['label'] for s in prefix.snapshots(self.cfg)], [f'Before switching to {self.new.name}'])
+    self.assertEqual(prefix.marker(self.cfg)['name'], self.new.name)
+
+  def test_a_chosen_version_is_refused_while_programs_are_open(self):
+    self.settings(layer='proton-ge', version=self.new.name)
+    self.marked(self.old)
+    for program, name in ((['C:\\App\\app.exe'], 'app.exe'), (['C:\\windows\\system32\\msiexec.exe', '/i', 'x'], 'msiexec.exe'),
+                          (['C:\\windows\\explorer.exe'], 'explorer.exe'), (['/bin/sh', '/usr/bin/winetricks', 'x'], 'winetricks')):
+      self.serve(self.old, program)
+      with self.assertRaisesRegex(runner.Refused, f'^{name} is still running under {self.old.name}'):
+        self.prepare()
+    self.assertEqual((self.killed, prefix.marker(self.cfg)['name']), (0, self.old.name))
+
+  def test_a_wineserver_nobody_uses_is_stopped(self):
+    self.settings(layer='proton-ge', version=self.new.name)
+    self.marked(self.old)
+    self.serve(self.old)
+    active = self.cfg.state / 'active'
+    active.mkdir(parents=True)
+    # A run that has only just begun may not have its program yet.
+    record = {'pid': os.getppid(), 'name': 'x', 'started': time.time()}
+    (active / 'x.json').write_text(json.dumps(record))
+    with self.assertRaises(runner.Refused):
+      self.prepare()
+    self.assertEqual(self.killed, 0)
+    # An old one only waits for the prefix to fall quiet.
+    (active / 'x.json').write_text(json.dumps({**record, 'started': time.time() - 3600}))
+    self.assertEqual((self.prepare().name, self.killed), (self.new.name, 1))
+
+  def test_a_running_build_that_is_gone_cant_be_joined(self):
+    self.serve(self.old, ['C:\\App\\app.exe'])
+    shutil.rmtree(self.old)
+    with self.assertRaisesRegex(runner.Refused, 'GE-Proton11-16'):
+      self.prepare()
+    # Nor is one that can't be found out stopped.
+    self.marked(self.new)
+    self.running = []
+    self.settings(layer='wine')
+    with self.assertRaises(runner.Refused):
+      self.prepare()
+    self.assertEqual(self.killed, 0)
+
+  def test_a_run_just_starting_has_chosen_the_build(self):
+    self.marked(self.old)
+    active = self.cfg.state / 'active'
+    active.mkdir(parents=True)
+    (active / 'x.json').write_text(json.dumps({'pid': os.getppid(), 'started': time.time(), 'layer': 'proton-ge', 'path': str(self.old)}))
+    self.assertEqual(self.prepare().name, self.old.name)
+
+  def test_an_update_in_place_is_a_change(self):
+    self.marked(self.new)
+    (self.new / 'version').write_text('later')
+    self.prepare()
+    self.assertEqual(len(prefix.snapshots(self.cfg)), 1)
+
+  def test_a_failed_update_leaves_the_marker(self):
+    self.marked(self.old)
+    self.log.write(b'wine client error:0: version mismatch 975/938.\n')
+    with self.assertRaisesRegex(runner.Refused, 'another version of Proton or Wine'):
+      self.prepare()
+    self.assertEqual(prefix.marker(self.cfg)['name'], self.old.name)
+
+  def test_a_new_release_is_brought_or_done_without(self):
+    self.marked(self.new)
+    versions.newer = lambda cfg, layer: {'name': 'GE-Proton11-18', 'folder': 'GE-Proton11-18'}
+    real = versions.download
+    try:
+      def offline(*a, **k):
+        raise OSError('offline')
+      versions.download = offline
+      self.assertEqual(self.prepare().name, self.new.name)
+      versions.download = lambda cfg, name, say=None: self.tool(name)
+      # Not while programs are open.
+      self.serve(self.new, ['C:\\App\\app.exe'])
+      self.assertEqual(self.prepare().name, self.new.name)
+      self.alive, self.running = False, []
+      self.assertEqual(self.prepare().name, 'GE-Proton11-18')
+    finally:
+      versions.download = real
+
+  def test_a_build_in_use_is_not_removed(self):
+    self.serve(self.old, ['C:\\App\\app.exe'])
+    with self.assertRaisesRegex(PermissionError, 'running Windows programs'):
+      versions.remove(self.cfg, self.old.name, FakeSystem())
+    self.alive, self.running = False, []
+    separate = runner.create_environment(self.cfg, 'game')
+    self.assertEqual(separate.get('version'), self.new.name)
+    self.tool('GE-Proton11-18')
+    with self.assertRaisesRegex(PermissionError, 'the version game uses'):
+      versions.remove(self.cfg, self.new.name, FakeSystem())
+    rows = {v['name']: v['removable'] for v in versions.listing(self.cfg, system=FakeSystem(), online=False)}
+    self.assertEqual((rows[self.old.name], rows[self.new.name]), (True, False))
+    versions.remove(self.cfg, self.old.name, FakeSystem())
+    self.assertFalse(self.old.exists())
+
+
+class FailureTest(Sandbox):
+  def test_what_is_told_about_a_failed_run(self):
+    log = self.home / 'x.log'
+    proton = layers.Resolved('proton', 'proton', 'x')
+    log.write_text("INFO: Running 'x'\nerr: no such thing\n")
+    self.assertIn('no such thing', runner.failure(proton, log, 3))
+    # A game that ran and left with a code of its own.
+    self.assertIsNone(runner.failure(proton, log, 300))
+    log.write_text('INFO: Downloading the runtime\nERROR: no space left\n')
+    self.assertIn('no space left', runner.failure(proton, log, 300))
+    log.write_text('wine client error:0: version mismatch 975/938.\n')
+    self.assertIn('another version of Proton', runner.failure(proton, log, 300))
+    log.write_text('Application could not be started, or no application associated with the specified file.\n')
+    self.assertIn('no program that opens', runner.failure(proton, log, 1))
+
+  def test_every_error_is_shown_when_there_is_no_terminal(self):
+    seen, bin_ = self.home / 'seen', self.home / 'bin'
+    bin_.mkdir()
+    (bin_ / 'notify-send').write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" >> "{seen}"\n')
+    (bin_ / 'notify-send').chmod(0o755)
+    env = dict(os.environ, **self.env, PATH=f'{bin_}:/usr/bin', OWL_SETTINGS_APP='')
+    env.pop('OWL_COMPAT_NOTIFY')
+    for name in ('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'OWL_COMPAT_DEBUG'):
+      env.pop(name, None)
+    code = ('import sys; sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True\n'
+            'from compat import cli, runner\n'
+            'def fail(*a, **k): raise {"os": OSError("the disk is full"), "odd": ZeroDivisionError("odd one")}[sys.argv[2]]\n'
+            'runner.run = fail\nsys.exit(cli.main(["run", "x.exe"]))')
+    for kind, text in (('os', 'the disk is full'), ('odd', 'odd one')):
+      seen.unlink(missing_ok=True)
+      done = subprocess.run([sys.executable, '-I', '-c', code, str(REPO), kind], env=env, capture_output=True, text=True)
+      self.assertEqual(done.returncode, 1, done.stderr)
+      for _ in range(100):
+        if seen.exists() and text in seen.read_text():
+          break
+        time.sleep(0.05)
+      self.assertIn(text, seen.read_text())
+    logs = list((self.home / '.local/state/omarchy-windows-like/compat/logs').glob('*error.log'))
+    self.assertIn('ZeroDivisionError', logs[0].read_text())
+
+
 class VersionsTest(Sandbox):
   RELEASES = json.dumps([
     {'tag_name': 'GE-Proton11-16', 'assets': [
@@ -1393,6 +1609,26 @@ class VersionsTest(Sandbox):
       raise OSError('offline')
     self.assertEqual(len(versions.listing(self.cfg, system=FakeSystem(), fetcher=offline)), 4)
     self.assertEqual(len(versions.listing(self.cfg, system=FakeSystem(), online=False)), 3)
+
+  def test_newer(self):
+    if layers.for_this_machine('x', 'aarch64'):
+      self.skipTest('the sample releases are for x86')
+    def have(name):
+      (self.cfg.tools / name).mkdir(parents=True)
+      (self.cfg.tools / name / 'proton').write_text('x')
+    self.assertIsNone(versions.newer(self.cfg, 'proton-ge', self.fetcher))  # the first is umu's to fetch
+    have('GE-Proton11-15')
+    asked = []
+    def offline(url):
+      asked.append(url)
+      raise OSError('offline')
+    self.assertIsNone(versions.newer(self.cfg, 'proton-ge', offline))
+    self.assertIsNone(versions.newer(self.cfg, 'proton-ge', offline))
+    self.assertEqual(len(asked), 1)  # not again for a while
+    versions._failure_file(self.cfg).unlink()
+    self.assertEqual(versions.newer(self.cfg, 'proton-ge', self.fetcher)['name'], 'GE-Proton11-16')
+    have('GE-Proton11-16-x86_64')
+    self.assertIsNone(versions.newer(self.cfg, 'proton-ge', self.fetcher))
 
   def test_checksum(self):
     import hashlib

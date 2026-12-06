@@ -4,14 +4,16 @@ import fcntl
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import dxc, gog, journal, layers, lnk, pe, prefix, registry, shortcuts, vulkan
+from . import dxc, gog, journal, layers, lnk, pe, prefix, registry, shortcuts, versions, vulkan
 from .config import read_json, write_json
 
 # compatibility.windowsVersion, as winecfg names them.
@@ -23,6 +25,11 @@ INSTALLER = re.compile(r'(?i)(setup|install|update|upgrade)')
 SUPPORTING = re.compile(r'(?i)(redistributable|runtime|directx|\.net framework|visual c\+\+|vcredist|physx|xna framework|openal)')
 LOGS_KEPT = 60
 QUIET_WAIT = 45
+# A run this new may not have started its program yet.
+STARTING = 120
+# A program that fails this soon didn't run; later, an exit code is its own
+# affair (many games leave one).
+FAILED_SOON = 20
 
 
 class Refused(Exception):
@@ -37,10 +44,10 @@ def notify(cfg, title, body='', log=None, urgent=False):
   """A desktop notification, with Open log when there is one."""
   if cfg.env.get('OWL_COMPAT_NOTIFY') == '0' or not shutil.which('notify-send'):
     return
-  command = ['notify-send', '-a', 'Windows programs', '-u', 'critical' if urgent else 'normal', title, body]
+  command = ['notify-send', '-a', 'Windows programs', '-u', 'critical' if urgent else 'normal', '--', title, body]
   if log:
     # notify-send waits for the click, so it is left behind to do so.
-    script = 'a=$(notify-send -a "Windows programs" -u critical -A "open=Open log" "$1" "$2"); [ "$a" = open ] && xdg-open "$3"'
+    script = 'a=$(notify-send -a "Windows programs" -u critical -A "open=Open log" -- "$1" "$2"); [ "$a" = open ] && xdg-open "$3"'
     command = ['sh', '-c', script, 'sh', title, body, str(log)]
   try:
     subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -83,6 +90,13 @@ def active_runs(cfg, but=None):
     if pid != but:
       found.append(run)
   return found
+
+
+def starting_runs(cfg):
+  """Other runs whose program may not be there to see yet. Older ones prove
+  nothing: a runner stays until the whole prefix is quiet, long after its own
+  program was closed."""
+  return [r for r in active_runs(cfg, os.getpid()) if time.time() - r.get('started', 0) < STARTING]
 
 
 def in_use(cfg):
@@ -229,6 +243,17 @@ def open_log(cfg, title):
       pass
   path = logs / f'{time.strftime("%Y%m%d-%H%M%S")}-{os.getpid()}-{journal.slug(title)[:40]}.log'
   return path, open(path, 'ab', buffering=0)
+
+
+def unread_output(log):
+  """Where a program's output goes: the log when it is started from Files or
+  Start, where nobody would read it; None (wherever ours goes) in a terminal
+  or when something collects it."""
+  try:
+    mode = os.fstat(1).st_mode
+  except OSError:
+    return log
+  return None if os.isatty(1) or stat.S_ISFIFO(mode) or stat.S_ISREG(mode) else log
 
 
 def spawn(cfg, resolved, args, cwd, log, number=layers.GAMEID_BASE, busy=None, show=(), stdout=None, stdin=None,
@@ -418,31 +443,109 @@ def set_windows_version(cfg, resolved, log, live, again=False):
     prefix.write_marker(cfg, resolved, windowsVersion=want)
 
 
+def several(names):
+  """'a.exe', 'a.exe and b.exe', 'a.exe, b.exe and 3 more'."""
+  if len(names) > 3:
+    return f'{", ".join(names[:2])} and {len(names) - 2} more'
+  return ' and '.join([', '.join(names[:-1]), names[-1]] if len(names) > 1 else names)
+
+
+def join_running(cfg, resolved):
+  """(the layer to run with, whether a wineserver runs). Programs can only join
+  the prefix with the build that is running it. Following the latest version,
+  that build goes on being used until everything is closed. Otherwise a
+  wineserver nobody uses is stopped, and one in use means no."""
+  if not prefix.server_alive(cfg):
+    return resolved, False
+  live, mark = prefix.live_build(cfg), prefix.marker(cfg)
+  if live:
+    if prefix.serves(cfg, live, resolved):
+      return resolved, True
+    family = layers.FAMILIES.get(resolved.layer)
+    if live.here and layers.follows_latest(cfg, resolved.layer) and any(
+        os.path.realpath(p) == live.root for p in layers.tools_named(cfg, family)):
+      return live.as_layer(resolved.layer), True
+    if not prefix.open_programs(cfg) and not starting_runs(cfg):
+      # It may be about to leave by itself.
+      if prefix.wait_for_server_exit(cfg, 5):
+        return resolved, False
+      if not prefix.open_programs(cfg) and not starting_runs(cfg) and prefix.kill(cfg, resolved):
+        return resolved, False
+  elif not prefix.layer_changed(mark, resolved):
+    return resolved, True
+  names = prefix.open_programs(cfg)
+  under = live.name if live and live.root else mark.get('name') or 'another version'
+  who = f'{several(names)} {"is" if len(names) == 1 else "are"}' if names else 'Windows programs are'
+  raise Refused(f'{who} still running under {under}, which can\'t be mixed with {resolved.name}. Close '
+                f'{"it" if len(names) == 1 else "them"} first, or close every Windows program with: omarchy-windows-like compat kill')
+
+
+def update_latest(cfg, resolved, log, progress):
+  """Following the latest version: brings a newer release, when there is one.
+  Only while the prefix is quiet. One that can't be had is noted, and the
+  program runs with what is here."""
+  found = versions.newer(cfg, resolved.layer)
+  if not found:
+    return resolved
+  if progress:
+    progress.begin('downloading', f'Downloading {found["name"]}…', 'A new version of what runs Windows programs.')
+  try:
+    return layers.proton_at(resolved.layer, versions.download(cfg, found['folder'], say=say))
+  except (OSError, LookupError, ValueError, EOFError, tarfile.TarError) as error:
+    versions.update_failed(cfg, error)
+    say(f'{found["name"]} could not be downloaded ({error}); running with {resolved.name}.')
+    log.write(f'{found["name"]}: {error}\n'.encode())
+    return resolved
+
+
+def take_snapshot(cfg, label):
+  try:
+    prefix.snapshot(cfg, label, automatic=True)
+  except OSError as error:
+    raise Refused(f'The copy of Windows that is kept before a change could not be made, so nothing was run: {error}')
+
+
+def fetched(cfg, resolved):
+  """The layer by its folder, once umu has fetched the first one."""
+  if resolved.path or resolved.layer not in layers.FAMILIES:
+    return resolved
+  have = layers.tools_named(cfg, layers.FAMILIES[resolved.layer])
+  return layers.proton_at(resolved.layer, have[0]) if have else resolved
+
+
 def prepare(cfg, resolved, log, snapshot_label=None, progress=None):
   """Everything before a launch, one runner at a time: a snapshot when the
   layer changed (or one was asked for), the prefix made on first use, the
   linked folders checked, the scale and Windows version set, the shader
-  compiler in place. Returns whether the prefix is already in use."""
+  compiler in place. Returns the layer to run the program with: the one the
+  settings choose, or the build that is running the prefix already."""
   try:
     return _prepare(cfg, resolved, log, snapshot_label, progress)
-  except Refused as refusal:
-    if progress:
-      progress.failed(str(refusal), log_tail(progress.log_path, 1))
+  except Exception as error:
+    if progress and progress.stage:
+      progress.failed(str(error), log_tail(progress.log_path, 1))
     raise
 
 
 def _prepare(cfg, resolved, log, snapshot_label, progress):
-  live = prefix.server_alive(cfg)
-  mark = prefix.marker(cfg)
-  changed = prefix.exists(cfg) and mark and (mark.get('layer'), mark.get('name')) != (resolved.layer, resolved.name)
-  if changed and live:
-    raise Refused(f'Windows programs are still running under {mark.get("name") or mark.get("layer")}. '
-                  f'Close them before running one under {resolved.name}.')
+  resolved, live = join_running(cfg, resolved)
+  starting = [] if live else starting_runs(cfg)
+  if not live and layers.follows_latest(cfg, resolved.layer) and resolved.path:
+    # One that is just starting has chosen its build already.
+    chosen = next((r['path'] for r in starting if r.get('layer') == resolved.layer and layers.is_proton(r.get('path') or '/')), None)
+    if chosen:
+      resolved = layers.proton_at(resolved.layer, chosen)
+    elif not starting:
+      resolved = update_latest(cfg, resolved, log, progress)
+  # While programs run, the build is the one they have.
+  changed = not live and prefix.exists(cfg) and prefix.layer_changed(prefix.marker(cfg), resolved)
+  if changed and starting:
+    raise Refused(f'Another Windows program is just starting or closing. Try again in a moment to run this one under {resolved.name}.')
   keep = int(cfg.get('snapshots', 3) or 0) > 0
   if changed and keep:
-    prefix.snapshot(cfg, f'Before switching to {resolved.name}', automatic=True)
+    take_snapshot(cfg, f'Before switching to {resolved.name}')
   elif snapshot_label and keep and not live and prefix.exists(cfg):
-    prefix.snapshot(cfg, snapshot_label, automatic=True)
+    take_snapshot(cfg, snapshot_label)
   download = needs_download(cfg, resolved)
   fetching = ('downloading', 'Downloading what Windows programs need…', 'Once only: about 2 GB.')
   if not prefix.exists(cfg):
@@ -456,8 +559,12 @@ def _prepare(cfg, resolved, log, snapshot_label, progress):
     if not prefix.wait_for_server_exit(cfg, 120):
       prefix.kill(cfg, resolved)
     if not prefix.exists(cfg):
-      raise Refused(f'Windows could not be set up (exit code {code}).')
+      raise Refused(explain(log.name) or f'Windows could not be set up (exit code {code}).')
     live = False
+    resolved = fetched(cfg, resolved)
+    if cfg.environment and layers.follows_latest(cfg, resolved.layer) and resolved.path:
+      # A separate Windows keeps the version it was made with.
+      cfg.set_environment(version=resolved.name)
   elif changed:
     # The new layer updates the prefix on its first run in it. That run is
     # given to nothing, so the program's own first run is an ordinary one
@@ -470,6 +577,10 @@ def _prepare(cfg, resolved, log, snapshot_label, progress):
           stdin=subprocess.DEVNULL, progress=progress, unseen=True)
     if not prefix.wait_for_server_exit(cfg, 120):
       prefix.kill(cfg, resolved)
+    if MISMATCH.search(log_end(log.name)):
+      # Not this build's prefix yet: the marker stays as it was.
+      raise Refused(explain(log.name))
+    resolved = fetched(cfg, resolved)
   if not live:
     prefix.ensure_links(cfg)
   set_scale(cfg, resolved, log, live)
@@ -479,14 +590,14 @@ def _prepare(cfg, resolved, log, snapshot_label, progress):
   # Wine, Direct3D through Vulkan as Proton has it (vulkan.py).
   dxc.provide(cfg, progress, log, say)
   vulkan.provide(cfg, resolved, progress, log, say)
-  prefix.write_marker(cfg, layers.resolve(cfg, resolved.layer) if resolved.kind == 'proton' else resolved)
+  prefix.write_marker(cfg, resolved)
   if progress:
     progress.done()
   if changed:
     # Each layer names windows its own way, and the taskbar pairs a window with
     # its entry by that name: bring the entries in line before the window opens.
     shortcuts.sync(cfg, resolved)
-  return live
+  return resolved
 
 
 # ---------- The run ----------
@@ -537,8 +648,7 @@ def run(cfg, path=None, args=(), tool=None, program=None, no_confirm=False, syst
         info = info or pe.info(target, with_hash=False)
         if installer_like(target, info):
           label = f'Before {os.path.basename(target)}'
-      prepare(cfg, resolved, log, label, progress)
-      resolved = layers.resolve(cfg, system=system)
+      resolved = prepare(cfg, resolved, log, label, progress)
       before_ids = journal.program_for_file(cfg, target) if target else (program or '', '')
       # The program's own additions: variables, and an id of its choosing.
       extras = cfg.program_extras(program or before_ids[0])
@@ -550,7 +660,7 @@ def run(cfg, path=None, args=(), tool=None, program=None, no_confirm=False, syst
       others_before = active_runs(cfg, os.getpid())
       own_folders = [str(p) for key, p, _ in watched if key == 'folder']
       write_json(me, {'pid': os.getpid(), 'program': program or before_ids[0], 'name': before_ids[1],
-                      'folders': own_folders, 'started': started})
+                      'folders': own_folders, 'started': time.time(), 'layer': resolved.layer, 'path': resolved.path})
       busy = prefix.server_alive(cfg) or bool(others_before)
       if busy and target and resolved.kind == 'proton' and gog.fixes_for(resolved, extras.get('gameId')):
         # Proton runs a game's fixes only when it may wait for the prefix.
@@ -567,8 +677,11 @@ def run(cfg, path=None, args=(), tool=None, program=None, no_confirm=False, syst
       # A mounted disc image, a write-protected drive: said, not left to fail in silence.
       notify(cfg, f'{launch.title} is in a folder that can\'t be written to',
              'If it saves beside itself, that will fail. Copy its folder somewhere in your home first.')
+    # Timed by itself: getting ready can take a download, and settling a while.
+    launched = time.monotonic()
     code = spawn(cfg, resolved, launch.args, launch.cwd, log, number=number, busy=busy,
-                 show=[target] if target else [], extras=extras)
+                 show=[target] if target else [], extras=extras, stdout=unread_output(log))
+    lasted = time.monotonic() - launched
     if tracked or quiet_exit:
       settle(cfg)
     with locked(cfg):
@@ -576,10 +689,10 @@ def run(cfg, path=None, args=(), tool=None, program=None, no_confirm=False, syst
         others = {r['pid']: r for r in others_before + active_runs(cfg, os.getpid())}
         record_run(cfg, resolved, launch, program, before_ids, watched, before, keys_before, since,
                    list(others.values()), own_folders, digest, info, started, code)
-      # Which build ran is only certain now: umu fetches the latest itself.
-      resolved = layers.resolve(cfg, system=system)
-      prefix.write_marker(cfg, resolved)
-      shortcuts.sync(cfg, resolved)
+      # The marker was written before the run and isn't now: by the time a
+      # long run ends, another may have moved the prefix on. The entries
+      # follow what the settings say today.
+      shortcuts.sync(cfg, layers.resolve(cfg, system=system))
   finally:
     try:
       me.unlink()
@@ -588,11 +701,56 @@ def run(cfg, path=None, args=(), tool=None, program=None, no_confirm=False, syst
     progress.close()
     log.close()
   if code != 0:
-    tail = log_tail(log_path)
     say(f'{launch.title} ended with exit code {code}. Log: {log_path}')
-    if not sys.stdout.isatty() and time.time() - started < 20:
-      notify(cfg, f'{launch.title} didn\'t run', tail[-400:], log_path, urgent=True)
+    reason = failure(resolved, log_path, lasted)
+    if reason is not None and explain(log_path):
+      say(reason)
+    if reason is not None and not sys.stdout.isatty():
+      notify(cfg, f'{launch.title} didn\'t run', reason, log_path, urgent=True)
   return code
+
+
+MISMATCH = re.compile(r'wine client error:\w+: version mismatch')
+NO_HANDLER = re.compile(r'no application associated with the specified file|no Windows program configured to open this type')
+
+
+def log_end(path, most=1 << 16):
+  try:
+    with open(path, 'rb') as f:
+      f.seek(max(0, os.fstat(f.fileno()).st_size - most))
+      return f.read().decode('utf-8', 'replace')
+  except OSError:
+    return ''
+
+
+def explain(path):
+  """What went wrong, in words, when the log's end shows something known."""
+  text = log_end(path)
+  if MISMATCH.search(text):
+    return ('Windows is still running under another version of Proton or Wine. Close every Windows program and try again, '
+            'or close them all with: omarchy-windows-like compat kill')
+  if NO_HANDLER.search(text):
+    return 'Windows has no program that opens this kind of file.'
+  return ''
+
+
+def failure(resolved, log_path, lasted):
+  """What to tell about a run that ended with an error, or None when there is
+  nothing to tell: the program ran, and later left with a code of its own."""
+  known = explain(log_path)
+  if known:
+    return known
+  never_began = False
+  if resolved.kind == 'proton' and lasted >= FAILED_SOON:
+    # umu can spend minutes on its runtime before it fails.
+    try:
+      with open(log_path, 'rb') as f:
+        never_began = not any(b"INFO: Running '" in line or b'Proton: ' in line for line in f)
+    except OSError:
+      pass
+  if lasted >= FAILED_SOON and not never_began:
+    return None
+  return log_tail(log_path)[-400:]
 
 
 def log_tail(path, lines=8):
@@ -706,9 +864,10 @@ def winetricks(cfg, resolved, args):
   log_path, log = open_log(cfg, 'winetricks')
   try:
     with locked(cfg):
-      prepare(cfg, resolved, log)
+      resolved = prepare(cfg, resolved, log)
     if resolved.kind == 'proton' and args:
-      return spawn(cfg, resolved, ['winetricks', *args], cfg.home, log)
+      code = spawn(cfg, resolved, ['winetricks', *args], cfg.home, log, stdout=unread_output(log))
+      return winetricks_ended(cfg, code, args, log_path)
     binary = shutil.which('winetricks')
     if not binary:
       raise Refused('winetricks is not installed. Run: omarchy-windows-like compat install')
@@ -719,9 +878,19 @@ def winetricks(cfg, resolved, args):
       env['WINE'] = wine
     if resolved.wineserver:
       env['WINESERVER'] = resolved.wineserver
-    return subprocess.run([binary, *args], env=env, stderr=log, check=False).returncode
+    code = subprocess.run([binary, *args], env=env, stdout=unread_output(log), stderr=log, check=False).returncode
+    return winetricks_ended(cfg, code, args, log_path)
   finally:
     log.close()
+
+
+def winetricks_ended(cfg, code, args, log_path):
+  # Without verbs it is a window, which says what went wrong itself.
+  if code != 0 and args:
+    say(f'winetricks ended with exit code {code}. Log: {log_path}')
+    if not sys.stdout.isatty():
+      notify(cfg, f'winetricks {" ".join(args)} failed', explain(log_path) or log_tail(log_path)[-400:], log_path, urgent=True)
+  return code
 
 
 # ---------- Uninstalling ----------
@@ -762,6 +931,10 @@ def registry_file(keys):
 
 def delete_registry(cfg, resolved, keys):
   """Deletes keys through the layer, for when a wineserver holds the files."""
+  live = prefix.live_build(cfg)
+  if live and live.here and not prefix.serves(cfg, live, resolved):
+    # Only the build that is running can talk to it.
+    resolved = live.as_layer(resolved.layer)
   log_path, log = open_log(cfg, 'registry')
   Path(cfg.folders['temp']).mkdir(parents=True, exist_ok=True)
   with tempfile.NamedTemporaryFile('w', suffix='.reg', dir=cfg.folders['temp'], delete=False) as f:
@@ -798,9 +971,10 @@ def uninstall(cfg, program, leftovers=False, silent=False, system=None):
     log_path, log = open_log(cfg, f'uninstall-{program}')
     try:
       with locked(cfg):
-        prepare(cfg, resolved, log, f'Before uninstalling {entry["name"]}')
+        resolved = prepare(cfg, resolved, log, f'Before uninstalling {entry["name"]}')
       me = cfg.state / 'active' / f'{os.getpid()}.json'
-      write_json(me, {'pid': os.getpid(), 'program': program, 'name': entry['name'], 'folders': [], 'started': time.time()})
+      write_json(me, {'pid': os.getpid(), 'program': program, 'name': entry['name'], 'folders': [], 'started': time.time(),
+                      'layer': resolved.layer, 'path': resolved.path})
       try:
         if exe and os.path.isfile(exe):
           cwd = os.path.dirname(str(exe))
@@ -856,7 +1030,13 @@ def create_environment(cfg, name):
     raise Refused(f'"{name}" can\'t be an environment\'s name: small letters, digits and dashes only.')
   separate = cfg.for_environment(name)
   if not separate.environment_file().is_file():
-    separate.set_environment(layer=cfg.get('layer', 'proton'), version=str(cfg.get('version', 'latest')),
+    version = str(cfg.get('version', 'latest') or 'latest')
+    if version == 'latest':
+      # The one that is the latest now, by name. Wine has only the one, and
+      # with none downloaded yet the first run says which (see _prepare).
+      now = layers.resolve(cfg)
+      version = now.name if now.layer in (*layers.FAMILIES, 'proton-steam') and now.path else version
+    separate.set_environment(layer=cfg.get('layer', 'proton'), version=version,
                              customPath=cfg.get('customPath', ''), created=int(time.time()))
   return separate
 

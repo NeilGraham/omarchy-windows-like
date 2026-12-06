@@ -262,11 +262,17 @@ It needs a compatibility layer: `omarchy-windows-like compat install` brings
 
 | Layer | What runs |
 |---|---|
-| **Proton** (default) | UMU-Proton, Valve's stable Proton, fetched and kept current by umu |
+| **Proton** (default) | UMU-Proton, Valve's stable Proton; the latest, or a version you download and pin |
 | **Proton-GE** | GloriousEggroll's build; the latest, or a version you download and pin |
 | **Proton from Steam** | A Proton that Steam has installed |
 | **Wine**, **Wine Staging** | The system's Wine |
 | **Custom** | A Proton folder or a `wine` binary you point at |
+
+The latest is looked for every few hours, when a program starts and no other is
+open. While programs are open, the next one runs under the build they have, and
+the new one waits until all are closed. Another layer or a version you choose
+can't join them: the runner says which programs to close. `compat status` shows
+the build that is running, and `compat versions remove` leaves one in use alone.
 
 **One Windows, in your own folders.** Every program installs into the same
 Windows system, and what a person would look for is a real folder in your
@@ -322,7 +328,7 @@ The first time a file from outside `~/Programs` is opened from Files, a
 prompt names it, its publisher and where it is from, with *Run*, *Cancel* and
 *Don't ask for this file again* (`compatibility.confirm`). It is a prompt,
 not a sandbox: a Windows program can read and change what you can. When a
-program fails to start, a notification shows the end of its log
+program fails to start, a notification says why, or shows the end of its log
 (`~/.local/state/omarchy-windows-like/compat/logs/`).
 
 **A Windows of its own** for the program that doesn't get along with the
