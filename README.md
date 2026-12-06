@@ -1,11 +1,39 @@
 # omarchy-windows-like
 
-Make [Omarchy](https://omarchy.org) feel familiar to people coming from Windows.
+**Make [Omarchy](https://omarchy.org) feel like Windows 11**: a taskbar and
+Start menu, window previews, snap layouts and snap assist, a Task Manager, and
+`.exe` files that run when you double-click them. One plugin, and it follows
+your Omarchy theme.
+
+![The Windows 11 style taskbar and Start menu on Omarchy](docs/screenshots/start-menu.webp)
+
+```sh
+omarchy plugin add https://github.com/NeilGraham/omarchy-windows-like --enable
+~/.config/omarchy/plugins/io.github.neilgraham.windows-like/bin/omarchy-windows-like setup
+```
+
+Requires Omarchy 4. `omarchy-windows-like uninstall` puts Omarchy's own bar and
+dock back. More under [Install](#install).
+
+## A quick look
+
+| | |
+|---|---|
+| **Window previews.** Rest on a taskbar button to see its windows; click one to bring it forward, or close it from there. | **Snap layouts.** Super + Z, or drag a window toward the top of the screen, and drop it on a zone. |
+| ![Previews of an app's windows above its taskbar button](docs/screenshots/window-previews.webp) | ![The snap layout picker](docs/screenshots/snap-layouts.webp) |
+| **Snap by dragging.** Drag a window to an edge or a corner and it shows where it will land. | **Snap assist.** Then choose what fills the space that is left. |
+| ![A window dragged to the left edge, with the half it will take highlighted](docs/screenshots/snap-drag.webp) | ![Snap assist offering the other windows for the free half](docs/screenshots/snap-assist.webp) |
+| **Workspaces as desktops.** Next to Start, each a small picture of its screen: click to go there, drag a window onto another, rename them. | **The classic layout.** Prefer Start in the corner? One setting. |
+| ![Workspaces shown as cards above the taskbar](docs/screenshots/desktops.webp) | ![The classic taskbar, with Start on the left](docs/screenshots/classic-taskbar.webp) |
+
+**Task Manager** on Ctrl + Shift + Esc, with processes, performance, details
+and services:
+
+![Task Manager listing the open apps](docs/screenshots/task-manager.webp)
 
 Omarchy already has a Windows-like **floating** layout (Super + L cycles to it):
-windows overlap, have title bars, and can be minimized to the dock. This
-project builds on it with the window management Windows users reach for
-without thinking.
+windows overlap, have title bars, and can be minimized. This project builds on
+it with the window management Windows users reach for without thinking.
 
 ## What you get
 
@@ -496,7 +524,7 @@ title bars and borders, and checks where they land. Screenshots go to
 - Restore the pre-snap size as soon as a snapped window is dragged (not on drop)
 - Tab shortcuts for every app (e.g. Super + Alt + T / W), not just foot
 - Alt + Tab window switcher with previews; Win + D to show the desktop
-- Taskbar polish on top of Omarchy's dock
+- Win + V clipboard history; jump lists on the taskbar's right-click menu
 - Multi-monitor testing (shared edges already need a short pause before snapping)
 
 ## Credits
@@ -506,4 +534,5 @@ See [CREDITS.md](CREDITS.md). The layout picker and snap assist started from
 
 ## License
 
-[MIT](LICENSE)
+[GPL-3.0-or-later](LICENSE). Copyright (c) 2026 Neil Graham. The MIT-licensed
+work it builds on is listed, with its notices, in [CREDITS.md](CREDITS.md).

@@ -4,7 +4,7 @@
   "name": "Windows-like",
   "version": "0.2.0",
   "author": "Neil Graham",
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "description": "Makes Omarchy feel like Windows: a Windows 11 or classic taskbar and start menu, snapping windows to edges, corners and layouts, Mac-style tabs, and resizing from any side.",
   "homepage": "https://github.com/NeilGraham/omarchy-windows-like",
   "repository": "https://github.com/NeilGraham/omarchy-windows-like",

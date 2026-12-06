@@ -3,7 +3,7 @@ pkgver=0.2.0
 pkgrel=1
 pkgdesc='Settings, This PC and Task Manager, like Windows 11: display, drives, processes and performance, and the taskbar and Start, snapping and tabs of omarchy-windows-like'
 arch=('x86_64' 'aarch64')
-license=('MIT')
+license=('GPL-3.0-or-later')
 depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'hicolor-icon-theme' 'jq')
 optdepends=('udisks2: mount and eject drives from This PC'
             'hwdata: the names of graphics cards and network adapters in Task Manager'

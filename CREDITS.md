@@ -1,7 +1,10 @@
 # Credits
 
-Everything here is under the [MIT license](LICENSE), and builds on the
-following MIT-licensed work.
+omarchy-windows-like is Copyright (c) 2026 Neil Graham and is free software
+under the [GNU General Public License, version 3 or later](LICENSE). It
+builds on the following MIT-licensed work, whose notices are kept here as
+that license asks; those parts remain available under the MIT terms from
+their authors.
 
 ## omarchy-snap-layouts
 
@@ -75,5 +78,6 @@ SOFTWARE.
   brings windows forward the way the dock does. Omarchy is MIT licensed,
   Copyright (c) David Heinemeier Hansson.
 - Windows-like Settings (`app/`) follows Omarchy's app templates (Omacut,
-  Monologue): its theme and language handling are copied from them; see
-  `app/LICENSE`.
+  Monologue): its theme and language handling (`app/src/theme.*`,
+  `app/src/translator.*`) and the project layout are copied from them, MIT,
+  Copyright (c) David Heinemeier Hansson (the notice above).
