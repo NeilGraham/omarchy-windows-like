@@ -80,7 +80,8 @@ with Nested(artifacts) as n:
   # Maximizing (dragging to the top) leaves the taskbar clear.
   c = reset()
   n.drag(grab(c), (c['at'][0] + 120, 0))
-  c = wait_for(lambda: (lambda c: c if c['fullscreen'] == 1 else None)(n.client(addr)), what='maximize')
+  c = wait_for(lambda: (lambda c: c if c['size'][0] > 1000 else None)(n.client(addr)), what='maximize')
+  assert c['fullscreen'] == 0, c['fullscreen']
   assert c['at'][1] + c['size'][1] <= round(height) - TASKBAR, (c['at'], c['size'])
   print('PASS: a maximized window leaves the taskbar clear', flush=True)
   n.capture('maximized-over-taskbar')

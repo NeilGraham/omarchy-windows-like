@@ -381,19 +381,81 @@ Item {
         root.placeOuter(address, root.zoneOuterRect(m, layoutIndex, zoneIndex), m.workspaceId);
     }
 
+    // Maximized, as on Windows: an ordinary window that fills the screen's
+    // work area, so a window brought forward over it is on top and takes the
+    // clicks. Hyprland's own "maximized" is a kind of fullscreen, which keeps
+    // the pointer to itself whatever is drawn over it; hypr/windows-like.lua
+    // hands every such request (the title bar's button, a double click on
+    // it) to toggleMaximize instead.
+    // address -> where the window stood before: { x, y, w, h }
+    property var maximizedFrom: ({})
+
+    function isMaximized(c, m) {
+        var saved = c ? root.restoreSizes[c.address] : null;
+        if (!c || !m || !root.maximizedFrom[c.address] || !saved || !saved.placed || !c.size)
+            return false;
+        return Math.abs(c.size[0] - saved.placed.w) <= 2 && Math.abs(c.size[1] - saved.placed.h) <= 2
+            && Math.abs(c.at[0] - (root.workArea(m).x + root.borderSize)) <= 2;
+    }
+
+    function forgetMaximized(address) {
+        if (!root.maximizedFrom[address])
+            return;
+        var from = Object.assign({}, root.maximizedFrom);
+        delete from[address];
+        root.maximizedFrom = from;
+    }
+
     function maximize(address) {
         if (!root.validAddress(address))
             return;
         var c = root.clientByAddress(address);
-        if (c && c.size)
-            root.rememberSize(address, c, -1, -1);
-        root.run(["hl.dispatch(hl.dsp.window.fullscreen({ mode = 'maximized', action = 'set', window = 'address:" + address + "' }))"]);
+        var m = c ? root.monitorById(c.monitor) : root.monitor;
+        if (!c || !m)
+            return;
+        if (!root.isMaximized(c, m) && c.at && c.size) {
+            var from = Object.assign({}, root.maximizedFrom);
+            var old = root.restoreSizes[address];
+            // Maximized out of a snap: back to the size from before the snap.
+            from[address] = { x: c.at[0], y: c.at[1], w: old ? old.w : c.size[0], h: old ? old.h : c.size[1] };
+            root.maximizedFrom = from;
+        }
+        var a = root.workArea(m);
+        root.placeOuter(address, { x: Math.round(a.x), y: Math.round(a.y), w: Math.round(a.w), h: Math.round(a.h) });
     }
+
+    // The maximize button: fills the screen, or goes back to where it was.
+    function toggleMaximize(address) {
+        if (!root.validAddress(address) || root.dragActive)
+            return;
+        var c = root.clientByAddress(address);
+        var m = c ? root.monitorById(c.monitor) : null;
+        if (!c || !m || c.floating !== true)
+            return;
+        if (!root.isMaximized(c, m)) {
+            root.maximize(address);
+            return;
+        }
+        var from = root.maximizedFrom[address];
+        root.forgetMaximized(address);
+        root.forgetSize(address);
+        var sel = "address:" + address;
+        var moveTo = "hl.dispatch(hl.dsp.window.move({ x = " + Math.round(from.x) + ", y = " + Math.round(from.y) + ", window = '" + sel + "' }))";
+        root.run([
+            moveTo,
+            "hl.dispatch(hl.dsp.window.resize({ x = " + Math.round(from.w) + ", y = " + Math.round(from.h) + ", relative = false, window = '" + sel + "' }))",
+            moveTo,
+            root.raiseLua(sel)
+        ]);
+    }
+
+    property string maximizeAddress: ""
 
     // A snapped window dragged into open space gets its old size back, with
     // the pointer keeping its place along the title bar.
     function restoreAfterDrag(address, ev) {
         var saved = root.restoreSizes[address];
+        root.forgetMaximized(address);
         if (!saved || !root.validAddress(address))
             return;
         var sizes = Object.assign({}, root.restoreSizes);
@@ -985,6 +1047,8 @@ Item {
                 root.frames = s[3] && typeof s[3] === "object" && !Array.isArray(s[3]) ? s[3] : null;
                 if (root.snapshotReason === "picker") {
                     root.startPicker();
+                } else if (root.snapshotReason === "maximize") {
+                    root.toggleMaximize(root.maximizeAddress);
                 } else if (root.snapshotReason === "drag" && root.dragActive) {
                     var c = root.clientByAddress(root.dragAddress);
                     // Only floating windows snap; a tiled drag belongs to the layout.
@@ -1025,6 +1089,11 @@ Item {
                 root.handleDragEvent(data.slice("windows-like:".length));
             else if (data === "windows-like-toggle")
                 root.toggle();
+            else if (data.indexOf("windows-like-maximize:") === 0) {
+                // Where the window stands now decides which way this goes.
+                root.maximizeAddress = data.slice("windows-like-maximize:".length);
+                root.requestSnapshot("maximize");
+            }
         }
     }
 

@@ -111,7 +111,8 @@ with Nested(artifacts) as n:
   # Top edge maximizes.
   w = reset(n, addr)
   n.drag(grab(w), (640, 0))
-  check('drag to top edge -> maximized', n, addr, fullscreen=1)
+  at, size = zone(0, 0, 1, 1)
+  check('drag to top edge -> maximized', n, addr, want_at=at, want_size=size, fullscreen=0)
 
   # The layout picker near the top: middle zone of the three-column layout.
   w = reset(n, addr)

@@ -165,6 +165,11 @@ Snapped windows meet each other and the edges of the screen, with no gaps,
 as on Windows (`snapping.gaps`, *Leave gaps between snapped windows* in
 Settings, keeps Hyprland's gaps instead).
 
+A maximized window is an ordinary window that fills the screen, as on
+Windows: one brought forward over it is on top and takes the clicks. The
+title bar's maximize button and a double click on the title bar do the same,
+and a second time puts the window back where it was.
+
 A preview shows where the window will land before you let go. After a snap,
 **snap assist** offers the other windows on that workspace (minimized ones
 included) for the rest of the layout (Tab to skip a space, Esc to stop). Dragging a snapped window away gives it back the

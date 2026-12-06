@@ -59,7 +59,14 @@ class Nested:
     subprocess.run(['cc', str(HERE / 'keyboard.c'), str(self.scratch / 'keyboard-protocol.c'), '-I', str(self.scratch),
                     '-lwayland-client', '-lxkbcommon', '-o', str(self.scratch / 'keyboard')], check=True)
     config = self.scratch / 'hyprland.lua'
-    config.write_text(CONFIG + self.extra_config)
+    # OWL_HEADLESS=1: everything happens on an output of the compositor's own
+    # that only grim sees, so its window on the real session can be hidden
+    # (a hidden window gets no frames, which would stall the output inside
+    # it). In the config, so that a reload keeps it.
+    self.headless = bool(os.environ.get('OWL_HEADLESS'))
+    headless = ('hl.monitor({ output = "OWL", mode = "%dx%d@60", position = "0x0", scale = 1 })\n'
+                'hl.monitor({ output = "WAYLAND-1", disabled = true })\n' % (WIDTH, HEIGHT)) if self.headless else ''
+    config.write_text(CONFIG + headless + self.extra_config)
 
     parents = json.loads(subprocess.check_output(['hyprctl', 'instances', '-j'], text=True))
     if len(parents) != 1:
@@ -87,6 +94,9 @@ class Nested:
     else:
       raise RuntimeError('nested compositor did not start')
     time.sleep(.3)
+    if self.headless:
+      self._hyprctl('output', 'create', 'headless', 'OWL')
+      time.sleep(1.5)
     self._listen()
     return self
 

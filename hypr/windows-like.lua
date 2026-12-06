@@ -131,6 +131,28 @@ if setting("compatibility.enabled", true) then
   o.window("^.+\\.[eE][xX][eE]$", { float = true })
 end
 
+-- Maximize, as on Windows: the window fills the screen and stays an ordinary
+-- window, so one brought forward over it is on top and takes the clicks.
+-- Hyprland's "maximized" is a kind of fullscreen that keeps the pointer to
+-- itself whatever is drawn over it, so on a floating window it is taken back
+-- at once and the shell places the window instead (WindowsLike.qml's
+-- toggleMaximize). This catches every way of asking: the title bar's button,
+-- a double click on the title bar, a key. Real fullscreen is left alone.
+hl.on("window.fullscreen", function(window)
+  if not window or not window.floating or (window.fullscreen or 0) ~= 1 then
+    return
+  end
+  local address = tostring(window.address or "")
+  if address == "" then
+    return
+  end
+  if address:sub(1, 2) ~= "0x" then
+    address = "0x" .. address
+  end
+  hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "unset", window = window }))
+  hl.dispatch(hl.dsp.event("windows-like-maximize:" .. address))
+end)
+
 -- Super + Z: the snap layout picker for the focused window, like Win + Z.
 if setting("general.superZ", true) then
   o.bind("SUPER + Z", "Snap layouts", hl.dsp.event("windows-like-toggle"))
