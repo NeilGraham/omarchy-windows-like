@@ -1153,7 +1153,7 @@ BarWidget {
               suppressClick = false
               return
             }
-            root.buttonClicked(button.modelData)
+            root.closePreview()
             if (mouse.button === Qt.RightButton)
               root.openContextAskingShift(button, button.modelData, (mouse.modifiers & Qt.ShiftModifier) !== 0)
             else if (mouse.button === Qt.MiddleButton)
@@ -1285,51 +1285,30 @@ BarWidget {
   // The button the previews hang from, kept while the row is rebuilt.
   property Item shownAnchor: null
   onPreviewAnchorChanged: if (root.previewAnchor) root.shownAnchor = root.previewAnchor
+  // What a closing card is anchored to instead. The buttons are rebuilt as
+  // windows change, and a click brings one forward: a card still anchored to
+  // its button then loses its place, and jumps aside, in the middle of its
+  // fade. A card is only placed when it opens, so this needs no place of its
+  // own (and given one over the button, it takes the pointer from it).
+  Item {
+    id: previewSpot
+  }
   property bool previewUsed: false
 
   // Another popup of the bar's (Start, a menu) is open: leave it be.
   readonly property bool otherPopout: !!root.bar && !!root.bar.activePopout && root.bar.activePopout !== previewOwner
-
-  // The button just clicked: its previews stay away until the pointer has
-  // left it, as on Windows. Otherwise they close with the click and, the
-  // pointer still resting there, open again a moment later. The row is
-  // rebuilt when a window comes forward, which looks like leaving and coming
-  // back: only staying away a moment counts as leaving.
-  property string clickedKey: ""
-  Timer {
-    id: clickedLeftTimer
-    interval: 250
-    onTriggered: root.clickedKey = ""
-  }
-  function buttonClicked(item) {
-    root.closePreview()
-    root.clickedKey = item.key
-    clickedLeftTimer.stop()
-  }
 
   // True when the button's windows show (so it needs no tooltip).
   function hoverButton(item, inside) {
     if (!inside) {
       if (root.hoveredKey === item.key)
         root.hoveredKey = ""
-      if (root.clickedKey === item.key)
-        clickedLeftTimer.restart()
       previewOpenTimer.stop()
       previewCloseTimer.restart()
       return false
     }
     root.hoveredKey = item.key
     previewCloseTimer.stop()
-    if (root.clickedKey !== "") {
-      if (root.clickedKey === item.key) {
-        clickedLeftTimer.stop()
-        // Neither its previews nor its name: it was just clicked.
-        return true
-      }
-      // On to another button.
-      clickedLeftTimer.stop()
-      root.clickedKey = ""
-    }
     if (item.windows.length === 0 || root.contextOpen || root.otherPopout) {
       root.closePreview()
       return false
@@ -1402,7 +1381,9 @@ BarWidget {
     active: root.part === "apps" && root.previewUsed
     sourceComponent: PopupCard {
       id: previewCard
-      anchorItem: root.shownAnchor
+      // Only an open card is placed again.
+      anchorItem: root.previewOpen && root.shownAnchor ? root.shownAnchor : previewSpot
+      onAnchorItemChanged: if (root.previewOpen) previewCard.reanchor()
       bar: root.bar
       owner: previewOwner
       triggerMode: "hover"
@@ -1410,8 +1391,10 @@ BarWidget {
       padding: Style.space(6)
       contentWidth: previewCard.fittedContentWidth(previewRow.implicitWidth + previewCard.padding * 2 + 2)
       contentHeight: previewCard.fittedContentHeight(previewRow.implicitHeight)
-      onAnchorItemChanged: if (anchorItem) Qt.callLater(function() { if (previewCard.anchor) previewCard.anchor.updateAnchor() })
-      onContentWidthChanged: Qt.callLater(function() { if (previewCard.anchor) previewCard.anchor.updateAnchor() })
+      function reanchor() {
+        Qt.callLater(function() { if (previewCard.anchor) previewCard.anchor.updateAnchor() })
+      }
+      onContentWidthChanged: if (root.previewOpen) previewCard.reanchor()
 
       Row {
         id: previewRow
