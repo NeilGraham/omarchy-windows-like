@@ -53,6 +53,7 @@
 #include <hyprland/src/pointer/cursor/CursorShapeOverrideController.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
+#include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/render/decorations/DecorationPositioner.hpp>
 #include <hyprland/src/render/decorations/IHyprWindowDecoration.hpp>
 
@@ -572,25 +573,53 @@ IPC::Socket1::SResponse modsJson(const IPC::Socket1::SRequest &) {
 }
 SP<IPC::Socket1::SCommand> g_modsCommand;
 
+// A layer surface by its namespace and monitor, the arguments of both functions below.
+PHLLS layerFromLua(lua_State *L) {
+  const char *ns = lua_tostring(L, 1);
+  const char *monitor = lua_tostring(L, 2);
+  if (ns && monitor) {
+    for (const auto &ls : Desktop::viewState()->layers()) {
+      const auto on = ls ? ls->m_monitor.lock() : nullptr;
+      if (validMapped(ls) && ls->m_namespace == ns && on && on->m_name == monitor && ls->resource())
+        return ls;
+    }
+  }
+  return nullptr;
+}
+
 // hl.plugin.windows_like.wake_layer(namespace, monitor): lets a layer surface
 // hidden under a fullscreen window draw once more. Hyprland sends such a
 // surface no frame events, and a program waiting for one never gets to commit
 // the change that would bring it out (the taskbar, moving to the overlay layer
 // with Start: Taskbar.qml).
 int luaWakeLayer(lua_State *L) {
-  const char *ns = lua_tostring(L, 1);
-  const char *monitor = lua_tostring(L, 2);
-  bool woken = false;
-  if (ns && monitor) {
-    for (const auto &ls : Desktop::viewState()->layers()) {
-      const auto on = ls ? ls->m_monitor.lock() : nullptr;
-      if (!validMapped(ls) || ls->m_namespace != ns || !on || on->m_name != monitor || !ls->resource())
-        continue;
-      ls->resource()->frame(Time::steadyNow());
-      woken = true;
-    }
+  const auto ls = layerFromLua(L);
+  if (ls)
+    ls->resource()->frame(Time::steadyNow());
+  lua_pushboolean(L, !!ls);
+  return 1;
+}
+
+// hl.plugin.windows_like.cover_layer(namespace, monitor): puts a surface that
+// came back from the overlay layer to the top one under the fullscreen window
+// there. Hyprland only does that as a window goes fullscreen, and goes on
+// drawing one that arrives later over it. False while it is still on overlay.
+int luaCoverLayer(lua_State *L) {
+  constexpr uint32_t TOP = 2;
+  const auto ls = layerFromLua(L);
+  if (!ls || ls->m_layer != TOP) {
+    lua_pushboolean(L, false);
+    return 1;
   }
-  lua_pushboolean(L, woken);
+  const auto monitor = ls->m_monitor.lock();
+  const auto full = Fullscreen::controller()->getFullscreenWindow(monitor);
+  if (full && Fullscreen::controller()->isFullscreen(full, Fullscreen::FSMODE_FULLSCREEN)) {
+    ls->m_flags &= ~Desktop::View::LayerFlags(Desktop::View::LAYER_FLAG_ABOVE_FULLSCREEN);
+    if (const auto key = ls->alphaGenericToKey(Desktop::View::IAlphaModifiable::ALPHA_MODIFIABLE_FADE))
+      *ls->alpha().get(*key) = 0.F;
+    g_pHyprRenderer->damageMonitor(monitor);
+  }
+  lua_pushboolean(L, true);
   return 1;
 }
 
@@ -622,6 +651,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
   Tabs::init(handle);
   HyprlandAPI::addLuaFunction(handle, "windows_like", "wake_layer", luaWakeLayer);
+  HyprlandAPI::addLuaFunction(handle, "windows_like", "cover_layer", luaCoverLayer);
   g_framesCommand = HyprlandAPI::registerHyprCtlCommand(
       handle, IPC::Socket1::SCommand{.name = "windowslike-frames", .match = IPC::Socket1::COMMAND_MATCH_EXACT, .handler = framesJson});
   g_modsCommand = HyprlandAPI::registerHyprCtlCommand(

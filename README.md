@@ -118,7 +118,8 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
 - **Over a fullscreen game or video**, Start brings the taskbar up with it.
   Click an app there, or open one from Start, and it comes forward over the
   game, which stays fullscreen; the taskbar stays up while it is in front.
-  Click the game, or its button, to go back to it. This needs the native
+  Click the game, or its button, to go back to it; it doesn't take the
+  keyboard back by itself. This needs the native
   plugin, and windows that float.
 - The bar reserves its space, so snapped, stretched and maximized windows
   never end up behind it. Omarchy's dock steps aside while the taskbar is on.

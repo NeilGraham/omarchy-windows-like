@@ -293,6 +293,21 @@ hl.on("window.active", function()
   end, { type = "oneshot", timeout = 1 })
 end)
 
+-- A game doesn't take the keyboard back by itself. Wine's fullscreen windows ask
+-- for it as they lose it, and the window just picked on the taskbar would go
+-- straight back under the game.
+hl.window_rule({ name = "windows-like-fullscreen-focus", match = { fullscreen = true, xwayland = true }, focus_on_activate = false })
+
+-- The taskbar going back under a fullscreen window (Taskbar.qml), once its move
+-- off the overlay layer has reached Hyprland.
+function __windows_like_cover_bar(monitor, tries)
+  local plugin = hl.plugin.windows_like
+  if not plugin or not plugin.cover_layer or plugin.cover_layer("omarchy-bar", monitor) or (tries or 0) >= 15 then
+    return
+  end
+  hl.timer(function() __windows_like_cover_bar(monitor, (tries or 0) + 1) end, { type = "oneshot", timeout = 20 })
+end
+
 -- Super + Z: the snap layout picker for the focused window, like Win + Z.
 if setting("general.superZ", true) then
   o.bind("SUPER + Z", "Snap layouts", hl.dsp.event("windows-like-toggle"))

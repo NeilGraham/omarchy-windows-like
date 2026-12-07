@@ -42,7 +42,7 @@ subprocess.run([str(REPO / 'bin/omarchy-windows-like'), 'apply'], check=True,
                env=dict(os.environ, HOME=str(home), PATH=f'{stubs}:{os.environ["PATH"]}'))
 
 extra = f'''
-hl.config({{ misc = {{ on_focus_under_fullscreen = 1 }}, input = {{ follow_mouse = 2 }} }})
+hl.config({{ misc = {{ on_focus_under_fullscreen = 1, focus_on_activate = true }}, input = {{ follow_mouse = 2 }} }})
 o = {{ bind = function(k, d, a, opts) hl.bind(k, a, opts or {{ description = d }}) end, window = function() end }}
 o.rebind = o.bind
 dofile("{REPO / 'hypr/windows-like.lua'}")
@@ -68,6 +68,26 @@ def bar_layer():
         return int(level)
 
 
+def x11_display():
+  """The nested session's own Xwayland, as a program it starts sees it."""
+  out = n.scratch / 'display'
+  n.ctl('dispatch', f'hl.dsp.exec_cmd("echo $DISPLAY > {out}")')
+  for _ in range(50):
+    if out.exists() and out.read_text().strip():
+      break
+    time.sleep(.1)
+  display = out.read_text().strip()
+  assert display and display != os.environ.get('DISPLAY'), display
+  return display
+
+
+def bar_seen():
+  """Whether the taskbar is on screen: the game is one flat color under it."""
+  shot = subprocess.run(['grim', '-g', f'0,{n.height - 40} {n.width}x40', '-t', 'ppm', '-'], env=n.env, capture_output=True, check=True).stdout
+  pixels = shot[-n.width * 40 * 3:]
+  return len({pixels[i:i + 3] for i in range(0, len(pixels), 3)}) > 20
+
+
 def click(x, y):
   n.pointer([f'move {x} {y}', 'wait 250', 'down', 'wait 60', 'up', 'wait 400'])
 
@@ -86,25 +106,33 @@ with Nested(artifacts, extra_config=extra, extra_env={'OMARCHY_WINDOWS_LIKE_NATI
   # As apps that come with Omarchy, so each window has its own button, in this order.
   other = n.open_window('other', app_id='chromium')
   app = n.open_window('app', app_id='omacalc')
-  game = n.open_window('game', app_id='omawrite')
+  subprocess.run(['cc', str(HERE / 'x11_game.c'), '-lX11', '-o', str(n.scratch / 'x11-game')], check=True)
+  n._clients.append(subprocess.Popen([str(n.scratch / 'x11-game')], env=dict(n.env, DISPLAY=x11_display()), stdout=n.log, stderr=n.log))
+  wait('the game is there', lambda: any(c['title'] == 'game' for c in n.clients()))
+  game = next(c for c in n.clients() if c['title'] == 'game')
   sel = {w['title']: "window = 'address:%s'" % w['address'] for w in (other, app, game)}
   n.ctl('dispatch', 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set", %s })' % sel['game'])
+  wait('and fullscreen', lambda: n.client(game['address'])['fullscreen'] == 2)
   over = lambda w: n.client(w['address'])['allowedOverFullscreen']
   covering = lambda: n.client(game['address'])['fullscreen'] == 2
   start = lambda: n.shortcut('Super_L')
   time.sleep(1)
   n.capture('1-game')
-  assert bar_layer() == 2, bar_layer()
+  assert bar_layer() == 2 and not bar_seen(), bar_layer()
 
   start()
-  wait('Start brings the taskbar over the fullscreen window', lambda: bar_layer() == 3)
+  wait('Start brings the taskbar over the fullscreen window', lambda: bar_layer() == 3 and bar_seen())
   time.sleep(.6)
   n.capture('2-start')
   start()
-  wait('closing Start puts it away', lambda: bar_layer() == 2)
+  wait('closing Start puts it away', lambda: bar_layer() == 2 and not bar_seen())
   wait('the game has the keyboard', lambda: active() == 'game')
 
   bar_y = n.height - 12
+  start()
+  time.sleep(.6)
+  click(600, bar_y)
+  wait('a click on the empty taskbar closes Start', lambda: bar_layer() == 2 and not bar_seen())
   # After Start and the desktops, a button every 42.
   BUTTON = {'other': 108, 'app': 150, 'game': 192}
   start()
@@ -114,13 +142,14 @@ with Nested(artifacts, extra_config=extra, extra_env={'OMARCHY_WINDOWS_LIKE_NATI
   assert covering() and not over(other)
   time.sleep(.6)
   n.capture('3-app')
-  assert bar_layer() == 3, 'the taskbar stays while the app is in front'
+  assert active() == 'app', 'the game asking for the keyboard gets nothing'
+  assert bar_layer() == 3 and bar_seen(), 'the taskbar stays while the app is in front'
   click(BUTTON['other'], bar_y)
   wait('and another, without Start', lambda: active() == 'other' and over(other) and over(app))
 
   click(60, 60)
   wait('a click on the game covers both', lambda: active() == 'game' and not over(app) and not over(other))
-  wait('and puts the taskbar away', lambda: bar_layer() == 2)
+  wait('and puts the taskbar away', lambda: bar_layer() == 2 and not bar_seen())
   n.capture('4-game')
   order = [c['title'] for c in n.clients()]
   assert order.index('app') < order.index('other'), order
@@ -134,7 +163,7 @@ with Nested(artifacts, extra_config=extra, extra_env={'OMARCHY_WINDOWS_LIKE_NATI
   time.sleep(.6)
   click(BUTTON['game'], bar_y)
   wait("the game's button brings it back", lambda: active() == 'game' and not over(app) and covering())
-  wait('and puts the taskbar away again', lambda: bar_layer() == 2)
+  wait('and puts the taskbar away again', lambda: bar_layer() == 2 and not bar_seen())
   start()
   time.sleep(.6)
   click(BUTTON['game'], bar_y)
@@ -144,10 +173,9 @@ with Nested(artifacts, extra_config=extra, extra_env={'OMARCHY_WINDOWS_LIKE_NATI
   wait('a window that opens is in front, with the taskbar', lambda: active() == 'new' and over(new) and covering() and bar_layer() == 3)
   n.capture('5-new')
   n.ctl('dispatch', 'hl.dsp.window.close({ window = "address:%s" })' % new['address'])
-  wait('closing it goes back to the game', lambda: active() == 'game' and bar_layer() == 2)
+  wait('closing it goes back to the game', lambda: active() == 'game' and bar_layer() == 2 and not bar_seen())
   n.ctl('dispatch', 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "unset", %s })' % sel['game'])
-  time.sleep(.6)
-  assert bar_layer() == 2
+  wait('out of fullscreen, the taskbar is there', lambda: bar_layer() == 2 and bar_seen())
   shell.terminate()
   shell_log.close()
 print('all passed', flush=True)

@@ -438,7 +438,9 @@ BarWidget {
     var steps = ["local w = hl.get_window('address:" + root.addressOf(window) + "')",
                  "if not w then return end",
                  "if w.group and w.group.current then w = w.group.current end"]
-    root.closeStart()
+    // After the window has the keyboard: Start closing first would hand it to
+    // the fullscreen window it was opened over, for a moment.
+    closeStartSoon.restart()
     if (window.minimized && root.workspaceId >= 1)
       steps.push("hl.dispatch(hl.dsp.window.move({ workspace = '" + root.workspaceId + "', window = w }))")
     steps.push("hl.dispatch(hl.dsp.focus({ window = w }))")
@@ -451,6 +453,11 @@ BarWidget {
 
   // Closes Start (or another panel of the bar) from the apps' buttons: the bar
   // has one open at a time, so asking for that place closes what has it.
+  Timer {
+    id: closeStartSoon
+    interval: 50
+    onTriggered: root.closeStart()
+  }
   function closeStart() {
     if (root.part !== "apps" || !root.otherPopout)
       return
@@ -642,8 +649,12 @@ BarWidget {
   // A bar hidden under a fullscreen window gets no frames from Hyprland, so it
   // can't draw the one that moves it up: the native plugin sends it one.
   onBarRaisedChanged: {
-    if (root.barRaised && root.hyprMonitor)
+    if (!root.hyprMonitor)
+      return
+    if (root.barRaised)
       Quickshell.execDetached(["hyprctl", "eval", "local p = hl.plugin.windows_like; if p and p.wake_layer then p.wake_layer('omarchy-bar', '" + root.hyprMonitor.name + "') end"])
+    else if (root.underFullscreen)
+      Quickshell.execDetached(["hyprctl", "eval", "if __windows_like_cover_bar then __windows_like_cover_bar('" + root.hyprMonitor.name + "') end"])
   }
   // Another of the bar's panels (the calendar, an app's menu) keeps the bar
   // up, but doesn't bring it up; a window preview does neither.
@@ -666,6 +677,27 @@ BarWidget {
     id: lowerBar
     interval: 250
     onTriggered: root.barRaised = false
+  }
+
+  // A click on the bar closes Start wherever it lands, as on Windows. It only
+  // watches: the click goes on to what is under it, which comes first.
+  Item {
+    parent: root.barWindow ? root.barWindow.contentItem : root
+    anchors.fill: parent
+    z: 1000
+    PointHandler {
+      enabled: root.barRaised && root.menuOpen
+      acceptedButtons: Qt.AllButtons
+      onActiveChanged: {
+        if (active && !startMouse.containsMouse)
+          closeFromBar.restart()
+      }
+    }
+  }
+  Timer {
+    id: closeFromBar
+    interval: 250
+    onTriggered: root.menuOpen = false
   }
 
   Binding {
