@@ -1714,7 +1714,7 @@ IPC::Socket1::SResponse tabsJson(const IPC::Socket1::SRequest &) {
   return out + "]";
 }
 
-CHyprSignalListener g_openListener, g_closeListener, g_unmapListener, g_axisListener;
+CHyprSignalListener g_openListener, g_unmapListener, g_axisListener;
 
 // Pointer buttons reach Hyprland's event listeners, Omarchy's title bar
 // among them, all at once: the title bar would take a click on a tab's close
@@ -1761,6 +1761,12 @@ void init(HANDLE handle) {
   g_ctlCommand = HyprlandAPI::registerHyprCtlCommand(handle, IPC::Socket1::SCommand{.name = "windowslike-tabs", .match = IPC::Socket1::COMMAND_MATCH_EXACT, .handler = tabsJson});
 
   g_openListener = Event::bus()->m_events.window.open.listen([](PHLWINDOW w) {
+    // What is known by address may be a closed window's that was there before:
+    // a browser opened where a foot was would show foot's tab. (Forgotten here
+    // as a window being destroyed can no longer be asked for its address.)
+    g_labels.erase(w.get());
+    g_alone.erase(w.get());
+    g_groups.erase(w.get());
     addBar(w);
     adoptIfPending(w);
   });
@@ -1768,13 +1774,6 @@ void init(HANDLE handle) {
   g_unmapListener = Event::bus()->m_events.window.close.listen([](PHLWINDOW w) {
     if (w && w->grouping().group() && w->grouping().group()->size() > 1)
       quietGroupOf(w, true);
-  });
-  g_closeListener = Event::bus()->m_events.window.destroy.listen([](PHLWINDOWREF w) {
-    if (const auto p = w.lock()) {
-      g_labels.erase(p.get());
-      g_alone.erase(p.get());
-      g_groups.erase(p.get());
-    }
   });
   // The wheel or touchpad over the tabs scrolls them.
   g_axisListener = Event::bus()->m_events.input.mouse.axis.listen([](IPointer::SAxisEvent e, Event::SCallbackInfo &info) {
@@ -1849,7 +1848,6 @@ void exit() {
   g_quiet.clear();
   g_openListener.reset();
   g_unmapListener.reset();
-  g_closeListener.reset();
   g_axisListener.reset();
   if (g_buttonHook) {
     HyprlandAPI::removeFunctionHook(g_handle, g_buttonHook);

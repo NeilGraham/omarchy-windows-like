@@ -527,6 +527,7 @@ python -I tests/test_drag_events.py native/drag-events/drag-events.so
 python -I tests/test_snapping.py native/drag-events/drag-events.so
 python -I tests/test_edges.py native/drag-events/drag-events.so
 python -I tests/test_tabs.py native/drag-events/drag-events.so
+python -I tests/test_tabs_only_foot.py native/drag-events/drag-events.so
 python -I tests/test_tab_drag.py native/drag-events/drag-events.so
 python -I tests/test_taskbar_space.py native/drag-events/drag-events.so
 python -I tests/test_fullscreen_start.py native/drag-events/drag-events.so

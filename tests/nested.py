@@ -110,10 +110,15 @@ class Nested:
         c.wait(timeout=3)
       except subprocess.TimeoutExpired:
         c.kill()
+    # The ones Hyprland opened itself (a new tab) are asked to close.
     for _ in range(30):
       try:
-        if not self.clients():
+        left = self.clients()
+        if not left:
+          time.sleep(.5)  # until the last ones have faded out and are let go of
           break
+        for c in left:
+          self._hyprctl('dispatch', f'hl.dsp.window.close({{ window = "address:{c["address"]}" }})')
       except (subprocess.SubprocessError, ValueError):
         break
       time.sleep(.1)

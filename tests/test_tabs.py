@@ -20,10 +20,11 @@ EXTRA = f'''
 -- Animations on, as on a real desktop, so the test can see that tabs skip them.
 hl.config({{ animations = {{ enabled = true }} }})
 hl.plugin.load("{TITLEBARS}")
--- Omarchy's helper, which the module uses for one binding.
+-- Omarchy's helpers, as far as the module uses them.
 o = o or {{
   bind = function(keys, desc, action, opts) hl.bind(keys, action, opts or {{ description = desc }}) end,
   rebind = function(keys, desc, action, opts) hl.bind(keys, action, opts or {{ description = desc }}) end,
+  window = function() end,
 }}
 dofile("{HERE.parent / 'hypr' / 'windows-like.lua'}")
 '''
@@ -189,7 +190,8 @@ with Nested(artifacts, extra_config=EXTRA, extra_env={'OMARCHY_WINDOWS_LIKE_NATI
   assert 0 < mid < bar['maxScroll'], (mid, bar)
   n.capture('tabs-scrolled')
   print('PASS: the tab bar scrolls sideways when tabs overflow', flush=True)
-  n.ctl('eval', 'hl.config({ plugin = { windows_like = { tab_min_width = 140 } } })')
+  # (Narrow enough for three to fit, so the first isn't scrolled under the logo.)
+  n.ctl('eval', 'hl.config({ plugin = { windows_like = { tab_min_width = 120 } } })')
   time.sleep(.3)
 
   # The close button of an inactive tab shows on hover, and closes it.

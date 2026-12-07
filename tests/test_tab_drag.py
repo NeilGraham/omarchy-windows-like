@@ -26,6 +26,7 @@ hl.plugin.load("{TITLEBARS}")
 o = o or {{
   bind = function(keys, desc, action, opts) hl.bind(keys, action, opts or {{ description = desc }}) end,
   rebind = function(keys, desc, action, opts) hl.bind(keys, action, opts or {{ description = desc }}) end,
+  window = function() end,
 }}
 dofile("{HERE.parent / 'hypr' / 'windows-like.lua'}")
 '''
