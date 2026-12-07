@@ -530,6 +530,7 @@ python -I tests/test_tabs.py native/drag-events/drag-events.so
 python -I tests/test_tab_drag.py native/drag-events/drag-events.so
 python -I tests/test_taskbar_space.py native/drag-events/drag-events.so
 python -I tests/test_fullscreen_start.py native/drag-events/drag-events.so
+python -I tests/test_display_loss.py
 python -I tests/test_keys.py native/drag-events/drag-events.so
 python -I tests/test_snap_fill.py native/drag-events/drag-events.so
 python -I tests/test_joint_resize.py native/drag-events/drag-events.so

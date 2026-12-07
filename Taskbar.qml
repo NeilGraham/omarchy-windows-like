@@ -52,9 +52,31 @@ BarWidget {
   implicitWidth: part === "start" || part === "desktops" ? slot : (part === "weather" ? (weatherLoader.item ? weatherLoader.item.implicitWidth : 0) : (part === "tray" ? (trayLoader.item ? trayLoader.item.implicitWidth : 0) : appsRow.implicitWidth))
   implicitHeight: barSize
 
+  // The bar window's content, for what covers the whole bar. Taken up only
+  // once Qt is done putting the bar in its window: an item that joins the
+  // content while Qt goes through it is counted in twice and out once, so it
+  // keeps the window after that is deleted (its display went), and crashes the
+  // shell when it goes itself. Kept when the window goes, for the same reason.
+  readonly property Item windowContent: root.QsWindow.contentItem
+  property Item barContent: null
+  function takeBarContent() {
+    if (root.windowContent)
+      root.barContent = root.windowContent
+  }
+  onWindowContentChanged: Qt.callLater(root.takeBarContent)
+
   // ---------- Which monitor, which workspace ----------
 
-  readonly property var hyprMonitor: QsWindow.window && QsWindow.window.screen ? Hyprland.monitorFor(QsWindow.window.screen) : null
+  // Found in the list, not with Hyprland.monitorFor(), which is asked once: the
+  // bar of a display that comes back is there before Hyprland lists the display.
+  readonly property var hyprMonitor: {
+    var screen = QsWindow.window ? QsWindow.window.screen : null
+    var monitors = Hyprland.monitors.values
+    for (var i = 0; screen && i < monitors.length; i++)
+      if (monitors[i].name === screen.name)
+        return monitors[i]
+    return null
+  }
   readonly property int workspaceId: hyprMonitor && hyprMonitor.activeWorkspace ? hyprMonitor.activeWorkspace.id : -1
   readonly property bool onFocusedMonitor: !!hyprMonitor && !!Hyprland.focusedMonitor && Hyprland.focusedMonitor.name === hyprMonitor.name
 
@@ -682,7 +704,7 @@ BarWidget {
   // A click on the bar closes Start wherever it lands, as on Windows. It only
   // watches: the click goes on to what is under it, which comes first.
   Item {
-    parent: root.barWindow ? root.barWindow.contentItem : root
+    parent: root.part === "start" ? root.barContent : root
     anchors.fill: parent
     z: 1000
     PointHandler {
@@ -862,7 +884,7 @@ BarWidget {
 
   MouseArea {
     id: barMenuArea
-    parent: root.part === "apps" && root.QsWindow.contentItem ? root.QsWindow.contentItem : root
+    parent: root.part === "apps" ? root.barContent : root
     anchors.fill: parent
     z: -1
     enabled: root.part === "apps"
