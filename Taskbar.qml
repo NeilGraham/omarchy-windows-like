@@ -438,11 +438,24 @@ BarWidget {
     var steps = ["local w = hl.get_window('address:" + root.addressOf(window) + "')",
                  "if not w then return end",
                  "if w.group and w.group.current then w = w.group.current end"]
+    root.closeStart()
     if (window.minimized && root.workspaceId >= 1)
       steps.push("hl.dispatch(hl.dsp.window.move({ workspace = '" + root.workspaceId + "', window = w }))")
     steps.push("hl.dispatch(hl.dsp.focus({ window = w }))")
     steps.push("hl.dispatch(hl.dsp.window.alter_zorder({ mode = 'top', window = w }))")
+    // A fullscreen window comes back over the windows brought forward over it
+    // (hypr/windows-like.lua).
+    steps.push("if __windows_like_fullscreen_front then __windows_like_fullscreen_front(w) end")
     root.run(steps.join("; "))
+  }
+
+  // Closes Start (or another panel of the bar) from the apps' buttons: the bar
+  // has one open at a time, so asking for that place closes what has it.
+  function closeStart() {
+    if (root.part !== "apps" || !root.otherPopout)
+      return
+    root.bar.requestPopout(root)
+    root.bar.releasePopout(root)
   }
 
   // Closing a window closes all its tabs, as closing a window does on Windows.
@@ -477,6 +490,7 @@ BarWidget {
   }
 
   function launch(id) {
+    root.closeStart()
     var entry = DesktopEntries.byId(id)
     if (root.appLibrary && entry)
       root.appLibrary.launch(entry.id, entry.name)
@@ -486,6 +500,9 @@ BarWidget {
 
   function activate(item) {
     var decision = Model.clickAction(item, root.workspaceId)
+    // From Start, the button of the window it was opened over goes back to it.
+    if (decision.action === "minimize" && root.otherPopout)
+      decision.action = "focus"
     if (decision.action === "launch")
       root.launch(item.key)
     else if (decision.action === "minimize")
@@ -595,6 +612,77 @@ BarWidget {
       root.close()
   }
 
+  // ---------- Over a fullscreen window ----------
+
+  // Omarchy's bar stays under a fullscreen window (a game, a video) and takes
+  // no clicks there. As on Windows, it comes up over one with Start, and stays
+  // while another window is in front of the fullscreen one; going back to
+  // that puts it away. The start part does it for its screen's bar, on
+  // Hyprland's overlay layer, only for as long as that lasts: a game with
+  // nothing over it can go straight to the display.
+  readonly property bool acceptsUnderFullscreen: true
+  readonly property var barWindow: root.part === "start" ? root.QsWindow.window : null
+
+  // The window focused last on the workspace shown, of those Hyprland draws
+  // at all with a fullscreen window there, isn't the fullscreen one.
+  readonly property bool windowInFront: {
+    if (root.part !== "start" || !root.underFullscreen)
+      return false
+    var windows = []
+    var toplevels = Hyprland.toplevels.values
+    for (var i = 0; i < toplevels.length; i++) {
+      var ws = toplevels[i].workspace
+      if (ws && ws.id === root.workspaceId)
+        windows.push(toplevels[i].lastIpcObject)
+    }
+    return Model.inFrontOfFullscreen(windows)
+  }
+
+  property bool barRaised: false
+  // A bar hidden under a fullscreen window gets no frames from Hyprland, so it
+  // can't draw the one that moves it up: the native plugin sends it one.
+  onBarRaisedChanged: {
+    if (root.barRaised && root.hyprMonitor)
+      Quickshell.execDetached(["hyprctl", "eval", "local p = hl.plugin.windows_like; if p and p.wake_layer then p.wake_layer('omarchy-bar', '" + root.hyprMonitor.name + "') end"])
+  }
+  // Another of the bar's panels (the calendar, an app's menu) keeps the bar
+  // up, but doesn't bring it up; a window preview does neither.
+  readonly property bool wantsBar: root.part === "start" && root.underFullscreen
+    && (root.menuOpen || root.windowInFront || (root.barRaised && !!root.bar && !!root.bar.activePopout && !root.bar.activePopout.passing))
+  onWantsBarChanged: {
+    if (root.wantsBar) {
+      lowerBar.stop()
+      root.barRaised = true
+    } else if (root.underFullscreen) {
+      lowerBar.restart()
+    } else {
+      lowerBar.stop()
+      root.barRaised = false
+    }
+  }
+  // From Start closing to the window picked coming forward, without the bar
+  // going away in between.
+  Timer {
+    id: lowerBar
+    interval: 250
+    onTriggered: root.barRaised = false
+  }
+
+  Binding {
+    target: root.barWindow ? root.barWindow.WlrLayershell : null
+    property: "layer"
+    value: WlrLayer.Overlay
+    when: root.barRaised && !!root.barWindow
+    restoreMode: Binding.RestoreBindingOrValue
+  }
+  Binding {
+    target: root.barWindow
+    property: "mask"
+    value: null
+    when: root.barRaised && !!root.barWindow
+    restoreMode: Binding.RestoreBindingOrValue
+  }
+
   Rectangle {
     id: startButton
     readonly property bool tooltipHovered: startMouse.containsMouse && !root.menuOpen
@@ -653,6 +741,7 @@ BarWidget {
       bar: root.bar
       owner: root
       open: root.menuOpen
+      barOnTop: root.barRaised
       settings: cfg
       host: root
       view: root.menuView
@@ -1411,6 +1500,9 @@ BarWidget {
 
   QtObject {
     id: previewOwner
+    // Open only for the pointer resting there: it doesn't keep the bar up over
+    // a fullscreen window (wantsBar).
+    readonly property bool passing: true
     function close() {
       root.closePreview()
     }

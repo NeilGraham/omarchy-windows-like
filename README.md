@@ -115,6 +115,11 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
   location* (the folder its program is in; a Windows program's shortcut; for
   a web app, the folder its launcher entry is in) and, for a Windows program,
   *Uninstall*, which opens Settings on the installed programs.
+- **Over a fullscreen game or video**, Start brings the taskbar up with it.
+  Click an app there, or open one from Start, and it comes forward over the
+  game, which stays fullscreen; the taskbar stays up while it is in front.
+  Click the game, or its button, to go back to it. This needs the native
+  plugin, and windows that float.
 - The bar reserves its space, so snapped, stretched and maximized windows
   never end up behind it. Omarchy's dock steps aside while the taskbar is on.
 
@@ -523,6 +528,7 @@ python -I tests/test_edges.py native/drag-events/drag-events.so
 python -I tests/test_tabs.py native/drag-events/drag-events.so
 python -I tests/test_tab_drag.py native/drag-events/drag-events.so
 python -I tests/test_taskbar_space.py native/drag-events/drag-events.so
+python -I tests/test_fullscreen_start.py native/drag-events/drag-events.so
 python -I tests/test_keys.py native/drag-events/drag-events.so
 python -I tests/test_snap_fill.py native/drag-events/drag-events.so
 python -I tests/test_joint_resize.py native/drag-events/drag-events.so

@@ -9,8 +9,10 @@ SRC = main.cpp tabs.cpp
 drag-events.so: $(SRC) tabs.hpp
 	$(CXX) $(CXXFLAGS) $(SRC) -o $@ $(LDLIBS)
 	@# A function declared in an anonymous namespace but defined elsewhere
-	@# links fine and only fails when Hyprland loads the plugin.
-	@if nm -C -u $@ | grep -q '(anonymous namespace)'; then nm -C -u $@ | grep '(anonymous namespace)'; rm -f $@; exit 1; fi
+	@# links fine and only fails when Hyprland loads the plugin. One of Lua's
+	@# included without extern "C" fails later still, when it is first called,
+	@# and takes Hyprland down with it.
+	@if nm -C -u $@ | grep -E '\(anonymous namespace\)|lua_[a-z]+\('; then rm -f $@; exit 1; fi
 
 clean:
 	rm -f drag-events.so

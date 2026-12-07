@@ -223,6 +223,18 @@ test("an entry's program: past env and interpreters; a shell command line names 
   assert.equal(M.entryForProcess({ exe: "/usr/bin/python3.14", cwd: "/home/u", args: ["python3", "-u", "/opt/pyapp/main.py"] }, entries, "", "/home/u"), "pyapp")
 })
 
+test("the taskbar comes up over a fullscreen window while another is in front of it", () => {
+  const game = { fullscreen: 2, focusHistoryID: 1, allowedOverFullscreen: true }
+  const app = { fullscreen: 0, focusHistoryID: 0, allowedOverFullscreen: true }
+  assert.equal(M.inFrontOfFullscreen([game, app]), true)
+  assert.equal(M.inFrontOfFullscreen([{ ...game, focusHistoryID: 0 }, { ...app, focusHistoryID: 1 }]), false)
+  // Focused last, but under the fullscreen window.
+  assert.equal(M.inFrontOfFullscreen([game, { ...app, allowedOverFullscreen: false }]), false)
+  // Nothing fullscreen, or only maximized; windows Hyprland hasn't described yet.
+  assert.equal(M.inFrontOfFullscreen([{ ...game, fullscreen: 1 }, app]), false)
+  assert.equal(M.inFrontOfFullscreen([{}, null, game]), false)
+})
+
 test("tray: pinned icons in their pinned order beside ^, the rest in the flyout", () => {
   assert.deepEqual(M.traySplit(["a", "b", "c", "d"], ["c", "gone", "a"]), { pinned: ["c", "a"], hidden: ["b", "d"] })
   assert.deepEqual(M.traySplit(["a"], []), { pinned: [], hidden: ["a"] })

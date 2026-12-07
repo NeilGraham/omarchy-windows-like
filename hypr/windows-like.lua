@@ -259,6 +259,40 @@ hl.on("window.fullscreen", function(window)
   hl.dispatch(hl.dsp.event("windows-like-maximize:" .. address))
 end)
 
+-- Going back to a fullscreen window, as on Windows: it covers the windows that
+-- were brought forward over it. Hyprland keeps those above it, focused or not,
+-- until each is sent to the bottom; from the top down, which keeps their
+-- order. The fullscreen program's own windows (its dialogs) and pinned ones
+-- stay. Called by the taskbar too (Taskbar.qml's bringForward).
+function __windows_like_fullscreen_front(window)
+  if not window or (window.fullscreen or 0) < 2 or not window.workspace then
+    return
+  end
+  local others, over = {}, false
+  for _, other in ipairs(hl.get_workspace_windows(window.workspace)) do
+    if other.address ~= window.address and other.floating and not other.pinned and (other.fullscreen or 0) == 0 and other.pid ~= window.pid then
+      table.insert(others, other)
+      over = over or other.allowed_over_fullscreen
+    end
+  end
+  if not over then
+    return
+  end
+  for i = #others, 1, -1 do
+    hl.dispatch(hl.dsp.window.alter_zorder({ mode = "bottom", window = others[i] }))
+  end
+end
+
+-- Only where windows are focused by a click: where the pointer passing over
+-- the fullscreen window focuses it, the window in front would be lost to that.
+hl.on("window.active", function()
+  hl.timer(function()
+    if hl.get_config("input.follow_mouse") ~= 1 then
+      __windows_like_fullscreen_front(hl.get_active_window())
+    end
+  end, { type = "oneshot", timeout = 1 })
+end)
+
 -- Super + Z: the snap layout picker for the focused window, like Win + Z.
 if setting("general.superZ", true) then
   o.bind("SUPER + Z", "Snap layouts", hl.dsp.event("windows-like-toggle"))

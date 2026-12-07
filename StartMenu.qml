@@ -33,6 +33,18 @@ KeyboardPanel {
   centerOnBar: !classic
   focusTarget: search
 
+  // Over a fullscreen window the taskbar is up beside Start (Taskbar.qml), and
+  // takes its own clicks, so one click on an app brings it forward. The panel
+  // otherwise covers the whole screen, the bar too.
+  property bool barOnTop: false
+  readonly property real barStrip: barOnTop ? barThickness : 0
+  mask: Region {
+    x: root.barPos === "left" ? root.barStrip : 0
+    y: root.barPos === "top" ? root.barStrip : 0
+    width: root.screenW - (root.barPos === "left" || root.barPos === "right" ? root.barStrip : 0)
+    height: root.screenH - (root.barPos === "top" || root.barPos === "bottom" ? root.barStrip : 0)
+  }
+
   // ---------- Data ----------
 
   property string query: ""

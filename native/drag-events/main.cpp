@@ -32,6 +32,7 @@
 #define WLR_USE_UNSTABLE
 
 #include <hyprland/src/Compositor.hpp>
+#include <hyprland/src/desktop/view/LayerSurface.hpp>
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/desktop/view/window/WindowGroupMembership.hpp>
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
@@ -50,10 +51,16 @@
 #include <hyprland/src/desktop/state/ViewState.hpp>
 #include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
 #include <hyprland/src/pointer/cursor/CursorShapeOverrideController.hpp>
+#include <hyprland/src/output/Monitor.hpp>
+#include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/render/decorations/DecorationPositioner.hpp>
 #include <hyprland/src/render/decorations/IHyprWindowDecoration.hpp>
 
 #include <linux/input-event-codes.h>
+
+extern "C" {
+#include <lua.h>
+}
 
 #include "tabs.hpp"
 
@@ -565,6 +572,28 @@ IPC::Socket1::SResponse modsJson(const IPC::Socket1::SRequest &) {
 }
 SP<IPC::Socket1::SCommand> g_modsCommand;
 
+// hl.plugin.windows_like.wake_layer(namespace, monitor): lets a layer surface
+// hidden under a fullscreen window draw once more. Hyprland sends such a
+// surface no frame events, and a program waiting for one never gets to commit
+// the change that would bring it out (the taskbar, moving to the overlay layer
+// with Start: Taskbar.qml).
+int luaWakeLayer(lua_State *L) {
+  const char *ns = lua_tostring(L, 1);
+  const char *monitor = lua_tostring(L, 2);
+  bool woken = false;
+  if (ns && monitor) {
+    for (const auto &ls : Desktop::viewState()->layers()) {
+      const auto on = ls ? ls->m_monitor.lock() : nullptr;
+      if (!validMapped(ls) || ls->m_namespace != ns || !on || on->m_name != monitor || !ls->resource())
+        continue;
+      ls->resource()->frame(Time::steadyNow());
+      woken = true;
+    }
+  }
+  lua_pushboolean(L, woken);
+  return 1;
+}
+
 } // namespace
 
 void reportDragSoon() { checkSoon(); }
@@ -592,6 +621,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
   });
 
   Tabs::init(handle);
+  HyprlandAPI::addLuaFunction(handle, "windows_like", "wake_layer", luaWakeLayer);
   g_framesCommand = HyprlandAPI::registerHyprCtlCommand(
       handle, IPC::Socket1::SCommand{.name = "windowslike-frames", .match = IPC::Socket1::COMMAND_MATCH_EXACT, .handler = framesJson});
   g_modsCommand = HyprlandAPI::registerHyprCtlCommand(

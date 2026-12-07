@@ -423,6 +423,25 @@ function keepPointer(lua) {
     + "if not ok then error(err) end"
 }
 
+// Whether another window is in front of a workspace's fullscreen one, from
+// Hyprland's descriptions of its windows: the one focused last, of those that
+// are drawn over a fullscreen window, isn't itself fullscreen (2; 1 is
+// maximized).
+function inFrontOfFullscreen(windows) {
+  var front = null
+  var covered = false
+  for (var i = 0; i < windows.length; i++) {
+    var w = windows[i]
+    if (!w || w.focusHistoryID === undefined)
+      continue
+    var full = (Number(w.fullscreen) & 2) !== 0
+    covered = covered || full
+    if ((full || w.allowedOverFullscreen) && w.focusHistoryID >= 0 && (!front || w.focusHistoryID < front.focusHistoryID))
+      front = w
+  }
+  return covered && !!front && (Number(front.fullscreen) & 2) === 0
+}
+
 // The same for a program of Omarchy's that focuses something itself
 // (minimizing a window): pointer warps off before it runs, with what they
 // were kept by Hyprland, and back after. Two `hyprctl eval`s, either side.
@@ -672,6 +691,7 @@ if (typeof module !== "undefined")
     clickAction: clickAction,
     indicator: indicator,
     keepPointer: keepPointer,
+    inFrontOfFullscreen: inFrontOfFullscreen,
     holdPointer: holdPointer,
     releasePointer: releasePointer,
     unreadIn: unreadIn,
