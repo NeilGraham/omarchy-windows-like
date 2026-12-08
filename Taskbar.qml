@@ -10,6 +10,7 @@ import qs.Commons as Commons
 import qs.Ui
 import "TaskbarModel.js" as Model
 import "Reach.js" as Reach
+import "Attention.js" as Attention
 import "Glyphs.js" as Glyphs
 
 // The taskbar, as two widgets in Omarchy's bar (bar.layout entries with
@@ -238,12 +239,96 @@ BarWidget {
     return Model.collapseTabs(windows)
   }
 
-  // Unread counts on the buttons (taskbar.badges), from the windows' titles.
+  // ---------- Apps that want attention (taskbar.badges) ----------
+
+  // What arrived for each app since it was last focused: its button gets
+  // Windows 11's red tile and the number, until it is clicked or focused.
   readonly property bool badges: cfg.get("taskbar.badges", true)
-  readonly property var items: Model.buildItems(root.pinned, root.allWindows, root.workspaceId, root.badges)
-  // The badge: Omarchy's urgent color, with whichever of black and white reads on it.
-  readonly property color badgeColor: Commons.Color.urgent !== undefined ? Commons.Color.urgent : Commons.Color.accent
-  readonly property color badgeTextColor: 0.2126 * badgeColor.r + 0.7152 * badgeColor.g + 0.0722 * badgeColor.b > 0.6 ? "black" : "white"
+  property var pending: ({})
+  readonly property var items: Model.buildItems(root.pinned, root.allWindows, root.workspaceId, root.badges ? root.pending : null)
+  // Red in every theme, with white on it, as on Windows.
+  readonly property color badgeColor: "#e81123"
+  function attentionFill(pressed, hovered) {
+    return Commons.Util.alpha("#c42b1c", pressed ? 0.4 : hovered ? 0.65 : 0.5)
+  }
+
+  onAllWindowsChanged: root.updateAttention()
+  function updateAttention() {
+    if (root.part !== "apps")
+      return
+    var active = ""
+    for (var i = 0; i < root.allWindows.length; i++)
+      if (root.allWindows[i].activated && !root.allWindows[i].minimized)
+        active = root.allWindows[i].key
+    Attention.update(Attention.shared, Model.unreadByApp(root.allWindows), active, Date.now())
+    root.showAttention()
+  }
+  // Set only when it differs: the buttons are rebuilt with it.
+  function showAttention() {
+    var next = Attention.pending(Attention.shared)
+    if (JSON.stringify(next) !== JSON.stringify(root.pending))
+      root.pending = next
+  }
+  function clearAttention(key) {
+    Attention.clear(Attention.shared, key, Date.now())
+    root.showAttention()
+  }
+
+  // Omarchy keeps its notifications from plugins, but writes them down: those
+  // on screen, and those closed or silenced. Only who sent them is used.
+  function readNotices(text) {
+    var rows = []
+    try {
+      rows = JSON.parse(text)
+    } catch (e) {
+      // Empty until the first notification.
+    }
+    if (!Array.isArray(rows))
+      return
+    Attention.addNotices(Attention.shared, rows, function(row) {
+      return Attention.ownerOf(row, root.allWindows, root.pinned, function(name) {
+        var entry = root.entryForAppId(name)
+        return entry ? entry.id : ""
+      })
+    })
+    root.updateAttention()
+  }
+  readonly property string noticesDir: part === "apps" ? Quickshell.env("HOME") + "/.local/state/omarchy/notifications" : ""
+  FileView {
+    path: root.noticesDir ? root.noticesDir + "/live.json" : ""
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.readNotices(text())
+    onFileChanged: reload()
+  }
+  FileView {
+    path: root.noticesDir ? root.noticesDir + "/history.json" : ""
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.readNotices(text())
+    onFileChanged: reload()
+  }
+
+  // The number on a button's corner.
+  component CountBadge: Rectangle {
+    id: countBadge
+    property int count: 0
+    property int slot: 0
+    visible: count > 0
+    height: Math.max(12, Math.round(slot * 0.38))
+    width: Math.max(height, countLabel.implicitWidth + Math.round(height * 0.5))
+    radius: height / 2
+    Text {
+      id: countLabel
+      anchors.centerIn: parent
+      textFormat: Text.PlainText
+      text: Model.badgeText(countBadge.count)
+      color: "white"
+      font.family: Style.font.family
+      font.pixelSize: Math.round(countBadge.height * 0.68)
+      font.bold: true
+    }
+  }
 
   // A virtual display other than this taskbar's own screen. A screen's make,
   // model and serial come with Hyprland's monitor list: until that is read,
@@ -529,6 +614,7 @@ BarWidget {
 
   function activate(item) {
     var decision = Model.clickAction(item, root.workspaceId)
+    root.clearAttention(item.key)
     // From Start, the button of the window it was opened over goes back to it.
     if (decision.action === "minimize" && root.otherPopout)
       decision.action = "focus"
@@ -1136,7 +1222,9 @@ BarWidget {
         }
         radius: Math.max(Style.cornerRadius, 4)
         color: "transparent"
-        readonly property color fill: buttonMouse.pressed ? Style.pressedFill
+        readonly property bool wantsAttention: modelData.fresh > 0
+        readonly property color fill: wantsAttention ? root.attentionFill(buttonMouse.pressed, buttonMouse.containsMouse)
+             : buttonMouse.pressed ? Style.pressedFill
              : buttonMouse.containsMouse ? Style.hoverFill
              : indicator === "active" ? Commons.Util.alpha(Commons.Color.foreground, 0.08) : "transparent"
         // More than one window (a tabbed one counts once): as on Windows 11,
@@ -1236,32 +1324,17 @@ BarWidget {
           font.pixelSize: Style.font.body
         }
 
-        // How many messages the app says are unread, on the icon's corner,
-        // as Windows badges an app.
-        Rectangle {
-          id: badge
-          readonly property string count: root.badges ? Model.badgeText(Model.unreadFor(button.modelData)) : ""
-          visible: count !== ""
-          height: Math.max(12, Math.round(root.slot * 0.38))
-          width: Math.max(height, badgeLabel.implicitWidth + Math.round(height * 0.5))
-          radius: height / 2
+        // How much is new, on the icon's corner, as Windows badges an app.
+        CountBadge {
+          count: button.modelData.fresh
+          slot: root.slot
+          color: root.badgeColor
           x: Math.min(button.width - width, Math.round(icon.x + icon.width - width * 0.55))
           y: Math.max(0, Math.round(icon.y - height * 0.3))
-          color: root.badgeColor
-          Text {
-            id: badgeLabel
-            anchors.centerIn: parent
-            textFormat: Text.PlainText
-            text: badge.count
-            color: root.badgeTextColor
-            font.family: Style.font.family
-            font.pixelSize: Math.round(badge.height * 0.68)
-            font.bold: true
-          }
         }
 
         // Windows 11: a short line under a running app, a longer accent line
-        // under the focused one.
+        // under the focused one, a red one under one that wants attention.
         Rectangle {
           anchors.horizontalCenter: button.labeled ? undefined : parent.horizontalCenter
           x: button.labeled ? Math.round((parent.width - width) / 2) : 0
@@ -1271,7 +1344,7 @@ BarWidget {
           width: button.indicator === "active" ? Math.round(root.slot * 0.4) : Math.round(root.slot * 0.16)
           height: 3
           radius: 1.5
-          color: button.indicator === "active" ? Commons.Color.accent : Commons.Util.alpha(root.bar ? root.bar.foreground : Commons.Color.foreground, 0.55)
+          color: button.wantsAttention ? "#ff6b5e" : button.indicator === "active" ? Commons.Color.accent : Commons.Util.alpha(root.bar ? root.bar.foreground : Commons.Color.foreground, 0.55)
           Behavior on width {
             NumberAnimation {
               duration: Style.duration(120)
@@ -1350,7 +1423,7 @@ BarWidget {
       width: root.slot
       height: root.slot
       radius: Math.max(Style.cornerRadius, 4)
-      color: moreMouse.pressed ? Style.pressedFill : (moreMouse.containsMouse || root.overflowOpen ? Style.hoverFill : "transparent")
+      color: moreBadge.count > 0 ? root.attentionFill(moreMouse.pressed, moreMouse.containsMouse || root.overflowOpen) : moreMouse.pressed ? Style.pressedFill : (moreMouse.containsMouse || root.overflowOpen ? Style.hoverFill : "transparent")
 
       Row {
         anchors.centerIn: parent
@@ -1366,31 +1439,14 @@ BarWidget {
         }
       }
 
-      // Something unread among the apps behind it.
-      Rectangle {
-        readonly property int count: {
-          var n = 0
-          for (var i = 0; root.badges && i < root.overflowItems.length; i++)
-            n += Model.unreadFor(root.overflowItems[i])
-          return n
-        }
-        visible: count > 0
-        height: Math.max(12, Math.round(root.slot * 0.38))
-        width: Math.max(height, moreBadgeLabel.implicitWidth + Math.round(height * 0.5))
-        radius: height / 2
+      // Something new among the apps behind it.
+      CountBadge {
+        id: moreBadge
+        count: root.overflowItems.reduce(function(n, item) { return n + item.fresh }, 0)
+        slot: root.slot
+        color: root.badgeColor
         anchors.right: parent.right
         anchors.top: parent.top
-        color: root.badgeColor
-        Text {
-          id: moreBadgeLabel
-          anchors.centerIn: parent
-          textFormat: Text.PlainText
-          text: Model.badgeText(parent.count)
-          color: root.badgeTextColor
-          font.family: Style.font.family
-          font.pixelSize: Math.round(parent.height * 0.68)
-          font.bold: true
-        }
       }
 
       MouseArea {
@@ -1786,7 +1842,7 @@ BarWidget {
             width: root.slot
             height: root.slot
             radius: Math.max(Style.cornerRadius, 4)
-            color: cellMouse.pressed ? Style.pressedFill : (cellMouse.containsMouse ? Style.hoverFill : "transparent")
+            color: modelData.fresh > 0 ? root.attentionFill(cellMouse.pressed, cellMouse.containsMouse) : cellMouse.pressed ? Style.pressedFill : (cellMouse.containsMouse ? Style.hoverFill : "transparent")
 
             Image {
               anchors.centerIn: parent
@@ -1806,7 +1862,15 @@ BarWidget {
               width: cell.indicator === "active" ? Math.round(root.slot * 0.4) : Math.round(root.slot * 0.16)
               height: 3
               radius: 1.5
-              color: cell.indicator === "active" ? Commons.Color.accent : Commons.Util.alpha(Commons.Color.popups.text, 0.55)
+              color: cell.modelData.fresh > 0 ? "#ff6b5e" : cell.indicator === "active" ? Commons.Color.accent : Commons.Util.alpha(Commons.Color.popups.text, 0.55)
+            }
+
+            CountBadge {
+              count: cell.modelData.fresh
+              slot: root.slot
+              color: root.badgeColor
+              anchors.right: parent.right
+              anchors.top: parent.top
             }
 
             MouseArea {

@@ -244,14 +244,16 @@ function entryForProcess(proc, entries, title, home) {
 // in the order their first window appears. Windows of one app share a button.
 //   pinned:  ["firefox.desktop", ...]  (desktop ids)
 //   windows: [{ key, address, workspaceId, minimized, activated }]
-// With `badges`, a window with something unread shows wherever it is, so
-// its count is seen from every workspace and a click goes to it.
-function buildItems(pinned, windows, workspaceId, badges) {
+// An app in `pending` (Attention.js) wants attention. Its button carries how
+// much is new (`fresh`) and shows on every workspace, with the windows that
+// ask for it wherever they are (all of the app's when none can be told), and
+// a click goes to the first of those (`asking`, its index or -1).
+function buildItems(pinned, windows, workspaceId, pending) {
   var items = []
   var byKey = {}
   function itemFor(key, isPinned) {
     if (!byKey[key]) {
-      byKey[key] = { key: key, pinned: isPinned, windows: [] }
+      byKey[key] = { key: key, pinned: isPinned, windows: [], fresh: pending && pending[key] ? pending[key].count : 0, asking: -1 }
       items.push(byKey[key])
     }
     return byKey[key]
@@ -261,8 +263,22 @@ function buildItems(pinned, windows, workspaceId, badges) {
       itemFor(pinned[i], true)
   for (var j = 0; j < (windows || []).length; j++) {
     var w = windows[j]
-    if (w && w.key && (visibleWindow(w, workspaceId) || (badges && unreadOf(w) > 0)))
-      itemFor(w.key, false).windows.push(w)
+    if (!w || !w.key)
+      continue
+    var asks = !!pending && asksAttention(w, pending[w.key])
+    if (!asks && !visibleWindow(w, workspaceId))
+      continue
+    var item = itemFor(w.key, false)
+    if (asks && item.asking < 0)
+      item.asking = item.windows.length
+    item.windows.push(w)
+  }
+  for (var k = 0; pending && k < (windows || []).length; k++) {
+    var other = windows[k]
+    if (other && other.key && pending[other.key] && (!byKey[other.key] || byKey[other.key].windows.length === 0 || byKey[other.key].elsewhere)) {
+      itemFor(other.key, false).elsewhere = true
+      byKey[other.key].windows.push(other)
+    }
   }
   return items
 }
@@ -380,8 +396,9 @@ function fitCount(widths, spacing, room, moreWidth) {
 // What clicking a button does, like Windows:
 //   no window            -> launch the app
 //   its window is active -> minimize it (one window), or go to the next one
-//   otherwise            -> bring forward the best window: one on this
-//                           workspace, else a minimized one
+//   otherwise            -> bring forward the best window: the one asking
+//                           for attention, else one on this workspace, else
+//                           a minimized one
 // Returns { action: "launch" | "focus" | "minimize", index }.
 function clickAction(item, workspaceId) {
   var list = (item && item.windows) || []
@@ -393,8 +410,9 @@ function clickAction(item, workspaceId) {
       active = i
   if (active >= 0)
     return list.length === 1 ? { action: "minimize", index: active } : { action: "focus", index: (active + 1) % list.length }
-  var best = 0
-  for (var j = 0; j < list.length; j++) {
+  var asking = item.asking >= 0 && item.asking < list.length ? item.asking : -1
+  var best = Math.max(0, asking)
+  for (var j = 0; asking < 0 && j < list.length; j++) {
     if (!list[j].minimized && list[j].workspaceId === workspaceId) {
       best = j
       break
@@ -477,13 +495,23 @@ function unreadOf(window) {
   return n
 }
 
-// A button's count: all its windows'.
-function unreadFor(item) {
-  var list = (item && item.windows) || []
-  var n = 0
-  for (var i = 0; i < list.length; i++)
-    n += unreadOf(list[i])
-  return n
+// Whether a window is one its app wants attention for (`wanted`, its app's
+// entry in Attention.js's pending): it says something is unread, or its
+// process sent a notification.
+function asksAttention(window, wanted) {
+  if (!wanted)
+    return false
+  var tabs = window.members && window.members.length ? window.members : [window]
+  return unreadOf(window) > 0 || tabs.some(function(t) { return t.pid > 0 && wanted.pids.indexOf(t.pid) >= 0 })
+}
+
+// Every app's count, by key.
+function unreadByApp(windows) {
+  var out = {}
+  for (var i = 0; i < (windows || []).length; i++)
+    if (windows[i].key)
+      out[windows[i].key] = (out[windows[i].key] || 0) + unreadOf(windows[i])
+  return out
 }
 
 // What the badge says: the count, "99+" past two figures, nothing for none.
@@ -696,7 +724,7 @@ if (typeof module !== "undefined")
     releasePointer: releasePointer,
     unreadIn: unreadIn,
     unreadOf: unreadOf,
-    unreadFor: unreadFor,
+    unreadByApp: unreadByApp,
     badgeText: badgeText,
     pushRecent: pushRecent,
     recentlyInstalled: recentlyInstalled,

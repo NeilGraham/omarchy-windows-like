@@ -51,7 +51,7 @@ SettingsPage {
     SettingSwitch {
         path: "taskbar.badges"
         title: qsTr("Show badges on taskbar apps")
-        description: qsTr("The number of unread messages an app puts at the start of its window's title, like (3) in Teams, Slack or Gmail. An app with unread messages on another workspace shows on the taskbar too: click it to go there.")
+        description: qsTr("A red highlight and the number of new messages on an app that got a notification or unread messages since you last used it. Clicking the app clears them. An app on another workspace shows on the taskbar too: click it to go there.")
         keywords: "badge unread count notifications messages teams slack"
     }
 

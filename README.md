@@ -72,13 +72,16 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
   is no ^. Click, right-click and scroll do what each app asks, with
   Omarchy's tray menus. Widgets that were in Omarchy's tray drawer sit on the
   bar beside it. `taskbar.trayFlyout = false` keeps Omarchy's tray.
-- **Badges:** an app that says how many messages are unread at the start of
-  its window's title ("(3) Chat | Microsoft Teams", as Teams, Slack, Gmail,
-  WhatsApp, Discord and Outlook do) gets that number on its button, in
-  Omarchy's urgent color, until they are read. While something is unread the
-  app's button shows on every workspace, and a click goes to its window.
-  With such an app behind **•••**, the number is on that. `taskbar.badges`,
-  *Show badges on taskbar apps* in Settings.
+- **Badges:** when something new arrives for an app that isn't focused, its
+  button gets Windows 11's reddish tile and the number of new messages, white
+  on red. Clicking the button or focusing the app clears both, read or not;
+  after that only what is new counts. New is a notification from the app, or
+  a higher unread count at the start of its window's title ("(3) Chat |
+  Microsoft Teams", as Teams, Slack, Gmail, WhatsApp, Discord and Outlook
+  do). Until it is cleared the app's button shows on every workspace, and a
+  click goes to the window that asked. With such an app behind **•••**, the
+  tile and number are on that too. `taskbar.badges`, *Show badges on taskbar
+  apps* in Settings.
 - **The pointer stays where it is.** Hyprland carries the pointer to a
   window or workspace it is told to focus; nothing here lets it: clicking an
   app's button (to bring it forward or minimize it), a preview, a workspace,

@@ -105,23 +105,29 @@ test("unread counts come from the start of a window's title", () => {
   assert.equal(M.unreadIn("  (1)"), 1)
   for (const title of ["Chat | Microsoft Teams", "(Untitled) - Editor", "Report (3).pdf", "(3)rd draft", "(2024-12) Budget", "", undefined])
     assert.equal(M.unreadIn(title), 0, String(title))
-  // A tabbed window counts every tab; a button all its windows.
+  // A tabbed window counts every tab; an app all its windows.
   const tabbed = win("t", { title: "Docs", members: [{ title: "(2) Mail" }, { title: "Docs" }, { title: "(1) Chat" }] })
   assert.equal(M.unreadOf(tabbed), 3)
-  assert.equal(M.unreadFor({ windows: [tabbed, win("t", { title: "(4) More" })] }), 7)
-  assert.equal(M.unreadFor({ windows: [] }), 0)
+  assert.deepEqual(M.unreadByApp([tabbed, win("t", { title: "(4) More" }), win("u", { title: "Notes" })]), { t: 7, u: 0 })
   assert.deepEqual([0, 5, 99, 100].map(M.badgeText), ["", "5", "99", "99+"])
 })
 
-test("with badges, an app with something unread shows from every workspace, and a click goes to it", () => {
+test("an app that wants attention shows from every workspace, and a click goes to the window that asks", () => {
   const windows = [win("teams", { workspaceId: 3, title: "(3) Chat | Microsoft Teams" }), win("quiet", { workspaceId: 3, title: "Notes" }), win("here")]
   assert.deepEqual(M.buildItems([], windows, 1).map(i => i.key), ["here"])
-  const items = M.buildItems(["teams"], windows, 1, true)
-  assert.deepEqual(items.map(i => [i.key, i.windows.length]), [["teams", 1], ["here", 1]])
+  const items = M.buildItems(["teams"], windows, 1, { teams: { count: 2, pids: [] } })
+  assert.deepEqual(items.map(i => [i.key, i.windows.length, i.fresh]), [["teams", 1, 2], ["here", 1, 0]])
   assert.deepEqual(M.clickAction(items[0], 1), { action: "focus", index: 0 })
-  // Read: it is on its own workspace's taskbar only again.
-  windows[0].title = "Chat | Microsoft Teams"
-  assert.deepEqual(M.buildItems([], windows, 1, true).map(i => i.key), ["here"])
+  // Cleared, though still unread: it is on its own workspace's taskbar only again.
+  assert.deepEqual(M.buildItems([], windows, 1, {}).map(i => i.key), ["here"])
+  // A notification's process tells which window asks.
+  const terminals = [win("foot", { pid: 10 }), win("foot", { pid: 11, workspaceId: 3 }), win("foot", { pid: 12, workspaceId: 3 })]
+  const foot = M.buildItems([], terminals, 1, { foot: { count: 1, pids: [12] } })[0]
+  assert.deepEqual(foot.windows.map(w => w.pid), [10, 12])
+  assert.deepEqual(M.clickAction(foot, 1), { action: "focus", index: 1 })
+  // None can be told, and none is here: all of them show.
+  const away = M.buildItems([], terminals.slice(1), 1, { foot: { count: 1, pids: [] } })[0]
+  assert.deepEqual(away.windows.map(w => w.pid), [11, 12])
 })
 
 test("indicators", () => {
