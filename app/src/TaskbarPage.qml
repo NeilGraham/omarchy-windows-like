@@ -37,7 +37,7 @@ SettingsPage {
     SettingSwitch {
         path: "taskbar.showDesktops"
         title: qsTr("Show workspaces")
-        description: qsTr("Next to Start: the number of the workspace you're on, like Windows' Task View. Click it to switch workspaces, add or rename one, or drag windows between them.")
+        description: qsTr("Next to Start: the number of the workspace you're on, like Windows' Task View. Rest the pointer on it, or click it, to switch workspaces, add or rename one, or drag windows between them.")
     }
     SettingSwitch {
         path: "taskbar.showWorkspaces"

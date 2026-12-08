@@ -1544,18 +1544,11 @@ BarWidget {
   // The button the previews hang from, kept while the row is rebuilt.
   property Item shownAnchor: null
   onPreviewAnchorChanged: if (root.previewAnchor) root.shownAnchor = root.previewAnchor
-  // What a closing card is anchored to instead. The buttons are rebuilt as
-  // windows change, and a click brings one forward: a card still anchored to
-  // its button then loses its place, and jumps aside, in the middle of its
-  // fade. A card is only placed when it opens, so this needs no place of its
-  // own (and given one over the button, it takes the pointer from it).
-  Item {
-    id: previewSpot
-  }
   property bool previewUsed: false
 
-  // Another popup of the bar's (Start, a menu) is open: leave it be.
-  readonly property bool otherPopout: !!root.bar && !!root.bar.activePopout && root.bar.activePopout !== previewOwner
+  // Another popup of the bar's (Start, a menu) is open: leave it be. One open
+  // only for the pointer resting there (the workspaces) gives way.
+  readonly property bool otherPopout: !!root.bar && !!root.bar.activePopout && !root.bar.activePopout.passing
 
   // True when the button's windows show (so it needs no tooltip).
   function hoverButton(item, inside) {
@@ -1573,7 +1566,9 @@ BarWidget {
       return false
     }
     if (root.previewOpen) {
+      // The card's place and its windows change together.
       root.previewKey = item.key
+      root.syncShownWindows()
     } else {
       root.pendingKey = item.key
       previewOpenTimer.restart()
@@ -1588,7 +1583,9 @@ BarWidget {
 
   Timer {
     id: previewOpenTimer
-    interval: 400
+    // Sooner from the workspaces, but not for crossing a button on the way
+    // up to them.
+    interval: root.bar && root.bar.activePopout && root.bar.activePopout.passing ? 150 : 400
     onTriggered: {
       if (root.hoveredKey !== root.pendingKey || root.otherPopout)
         return
@@ -1641,22 +1638,15 @@ BarWidget {
     id: previewLoader
     // Built the first time it opens, then kept.
     active: root.part === "apps" && root.previewUsed
-    sourceComponent: PopupCard {
-      id: previewCard
-      // Only an open card is placed again.
-      anchorItem: root.previewOpen && root.shownAnchor ? root.shownAnchor : previewSpot
-      onAnchorItemChanged: if (root.previewOpen) previewCard.reanchor()
+    sourceComponent: HoverCard {
+      surfaceAnchor: appsRow
+      button: root.shownAnchor
       bar: root.bar
       owner: previewOwner
-      triggerMode: "hover"
       open: root.previewOpen
       padding: Style.space(6)
-      contentWidth: previewCard.fittedContentWidth(previewRow.implicitWidth + previewCard.padding * 2 + 2)
-      contentHeight: previewCard.fittedContentHeight(previewRow.implicitHeight)
-      function reanchor() {
-        Qt.callLater(function() { if (previewCard.anchor) previewCard.anchor.updateAnchor() })
-      }
-      onContentWidthChanged: if (root.previewOpen) previewCard.reanchor()
+      contentWidth: previewRow.implicitWidth
+      contentHeight: root.previewTitleHeight + root.previewThumbHeight + Style.space(12)
 
       Row {
         id: previewRow

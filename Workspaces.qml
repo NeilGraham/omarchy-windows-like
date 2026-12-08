@@ -11,9 +11,10 @@ import "TaskbarModel.js" as Model
 
 // Workspaces, Omarchy's equivalent of Windows' virtual desktops: the
 // taskbar's "desktops" part (its name in settings), right of Start. The
-// button shows the number of the workspace this monitor shows; a click opens
-// the workspaces along the taskbar, each with the apps open on it, to switch
-// to, rename, or add one, or to drag a window from one to another.
+// button shows the number of the workspace this monitor shows; resting on it
+// shows the workspaces along the taskbar, each with the apps open on it, to
+// switch to, rename, or add one, or to drag a window from one to another. A
+// click keeps them open.
 //
 // Each monitor has workspaces 1-10 of its own, which Hyprland numbers in a
 // block of ten per monitor (see Omarchy's default/hypr/monitor-workspaces.lua),
@@ -271,6 +272,8 @@ Item {
     else
       root.editing = -1
   }
+  // Typing a name takes the keyboard.
+  onEditingChanged: if (root.editing > 0 && root.open) root.kept = true
 
   // The background, resolved from Omarchy's link so a new one is a new
   // address: decoded once and shared by every card.
@@ -333,8 +336,57 @@ Item {
   property bool open: false
   property int editing: -1  // the number of the workspace being renamed
 
+  // Opened by a click (or a key), they have the keyboard and stay until a
+  // click elsewhere. Opened by the pointer resting on the button, they take
+  // nothing from the window in use and go when the pointer leaves.
+  property bool kept: false
+  // As the window previews (Taskbar.qml): gives way to other popups, and
+  // doesn't keep the bar up over a fullscreen window.
+  readonly property bool passing: root.open && !root.kept
+  property bool cardHovered: false
+  readonly property bool hovered: buttonMouse.containsMouse || root.cardHovered || root.dragAddress !== ""
+  onHoveredChanged: {
+    if (root.hovered)
+      leaveTimer.stop()
+    else
+      leaveTimer.restart()
+  }
+
+  Timer {
+    id: restTimer
+    // Sooner from an app's previews.
+    interval: root.bar && root.bar.activePopout && root.bar.activePopout.passing ? 150 : 400
+    onTriggered: {
+      var other = root.bar ? root.bar.activePopout : null
+      if (buttonMouse.containsMouse && !root.open && (!other || other.passing))
+        root.open = true
+    }
+  }
+  Timer {
+    id: leaveTimer
+    interval: 300
+    onTriggered: if (root.passing && !root.hovered) root.close()
+  }
+
+  function toggle() {
+    restTimer.stop()
+    if (root.open && root.kept) {
+      root.close()
+      return
+    }
+    root.kept = true
+    root.open = true
+  }
+
+  // Kept open, they cover the button, which gets the pointer back as they
+  // close: that is no new visit.
+  property double keptUntil: 0
+
   function close() {
+    if (root.kept)
+      root.keptUntil = Date.now()
     root.open = false
+    root.kept = false
     root.dragAddress = ""
     root.dropNumber = -1
   }
@@ -345,7 +397,7 @@ Item {
     target: Hyprland
     function onRawEvent(event) {
       if (event && event.name === "custom" && event.data === "windows-like-desktops" && root.host && root.host.onFocusedMonitor)
-        root.open = !root.open
+        root.toggle()
     }
   }
 
@@ -353,8 +405,6 @@ Item {
 
   Rectangle {
     id: button
-    // Omarchy's bar shows a label only for an item that says it is hovered.
-    readonly property bool tooltipHovered: buttonMouse.containsMouse && !root.open
     anchors.centerIn: parent
     width: root.slot
     height: root.slot
@@ -411,11 +461,7 @@ Item {
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
-      onClicked: {
-        root.open = !root.open
-        if (root.bar)
-          root.bar.hideTooltip(button)
-      }
+      onClicked: root.toggle()
       // The wheel does nothing here, as over Windows' Task View: scrolling a
       // window near the bottom of the screen could carry the pointer onto
       // the button and flick through workspaces.
@@ -423,14 +469,13 @@ Item {
         wheel.accepted = true
       }
       onContainsMouseChanged: {
-        if (containsMouse)
-          root.prepare()
-        if (!root.bar || root.open)
+        if (!containsMouse) {
+          restTimer.stop()
           return
-        if (containsMouse)
-          Qt.callLater(root.bar.showTooltip, button, root.nameOf(root.activeNumber))
-        else
-          root.bar.hideTooltip(button)
+        }
+        root.prepare()
+        if (!root.open && Date.now() - root.keptUntil > 400)
+          restTimer.restart()
       }
     }
   }
@@ -455,7 +500,10 @@ Item {
       owner: root
       open: root.open
       centerOnBar: false
-      focusTarget: keys
+      // Only the card takes the pointer, and nothing the keyboard.
+      yielding: !root.kept
+      // Not from a name being typed.
+      focusTarget: root.editing > 0 ? null : keys
       // The card's size includes its padding and border, the same on every
       // side (the height helper adds them; the width one doesn't).
       contentWidth: panel.fittedContentWidth(strip.implicitWidth + panel.verticalContentInset)
@@ -469,6 +517,17 @@ Item {
         width: strip.implicitWidth
         height: strip.implicitHeight
         focus: true
+
+        // The pointer on the card, its padding and border included.
+        Item {
+          anchors.fill: parent
+          anchors.margins: -panel.verticalContentInset / 2
+          HoverHandler { id: edgeHover }
+        }
+        HoverHandler { id: keysHover }
+        readonly property bool pointerInside: edgeHover.hovered || keysHover.hovered
+        onPointerInsideChanged: root.cardHovered = pointerInside
+
         // The workspace whose card is under a point, New workspace's number for
         // that card, or -1.
         function workspaceAt(x, y) {

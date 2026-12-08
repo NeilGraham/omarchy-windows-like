@@ -56,8 +56,8 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
   on the taskbar, in its previews, in snap assist and on the workspaces.
 - **Workspaces**, right of the Omarchy mark: Omarchy's workspaces are what
   Windows calls virtual desktops, and this is its Task View. The button shows
-  the number of the workspace you're on. Click it for your workspaces along
-  the taskbar, each a small picture of the screen: your background with every
+  the number of the workspace you're on. Rest the pointer on it for your
+  workspaces along the taskbar, or click it to keep them open, each a small picture of the screen: your background with every
   window where it is, as it looks, and the app's icon on it. Click a
   workspace to go there, or a window in one to go straight to that window;
   drag a window onto another workspace (or onto **+**) to move it there;
@@ -88,7 +88,7 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
   snap assist's choices or *Switch to* in Task Manager leaves the pointer
   where it clicked, as on Windows.
 - **Labels everywhere:** rest the pointer on anything on the taskbar for its
-  name or state: Start, the workspaces, pinned apps, the weather's details,
+  name or state: Start, pinned apps, the weather's details,
   ^ and each tray icon, and Omarchy's widgets that show none of their own
   ("Volume: 45%", "Wi-Fi: Home", "Bluetooth: AirPods").
 - **Right-click empty space on the taskbar** for what it shows, ticked:
