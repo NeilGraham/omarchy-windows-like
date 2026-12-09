@@ -199,6 +199,8 @@ with Nested(artifacts, extra_config=EXTRA, extra_env={'OMARCHY_WINDOWS_LIKE_NATI
   first = bar['tabs'][0]
   n.pointer([f'move {center(first["box"])[0]} {center(first["box"])[1]}', 'wait 200'])
   cx, cy = center(tabs()[0]['tabs'][0]['close'])
+  fx, _ = center(first['box'])
+  assert cx > fx, ('the close button sits at the right of its tab, as on Windows 11', first)
   click(cx, cy)
   wait_for(lambda: len(foot_windows()) == 2, what='close button')
   assert first['address'] not in [c['address'] for c in foot_windows()]

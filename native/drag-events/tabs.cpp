@@ -838,7 +838,7 @@ public:
 
   static CBox closeBoxAt(const SLayout &l, const CBox &t) {
     const double s = std::round(std::min(l.bar.h, 30.0) * 0.6);
-    return {t.x + 6, t.y + (t.h - s) / 2, s, s};
+    return {t.x + t.w - 6 - s, t.y + (t.h - s) / 2, s, s};
   }
 
   static CBox closeBox(const SLayout &l, size_t i) { return closeBoxAt(l, tabBox(l, i)); }
@@ -962,13 +962,14 @@ public:
       if (separator)
         rect({t.x + t.w - 1, t.y + t.h * 0.25, 1, t.h * 0.5}, SEP, clip);
 
-      // Title, centered in the tab, clear of the close button. A tab narrower
-      // than the minimum takes the difference from the room at its right.
+      // Title, centered in the tab, clear of the close button at its right
+      // (as in Windows 11's tabs). A tab narrower than the minimum takes the
+      // difference from the room at its left.
       const auto cb = closeBoxAt(l, t);
       const double closeW = cb.w + 12;
-      const double rightW = std::clamp(closeW - std::max(0.0, cfg.minWidth->value() - t.w), 8.0, closeW);
-      const int maxW = std::max(1, static_cast<int>((t.w - closeW - rightW) * scale));
-      tex(textTexture(labelFor(tw), isCurrent ? TEXT : TEXTIN, fontPx, maxW), {t.x + (closeW + t.w - rightW) / 2, t.y + t.h / 2}, clip);
+      const double leftW = std::clamp(closeW - std::max(0.0, cfg.minWidth->value() - t.w), 8.0, closeW);
+      const int maxW = std::max(1, static_cast<int>((t.w - closeW - leftW) * scale));
+      tex(textTexture(labelFor(tw), isCurrent ? TEXT : TEXTIN, fontPx, maxW), {t.x + (leftW + t.w - closeW) / 2, t.y + t.h / 2}, clip);
 
       if (showClose) {
         if (closeHovered)
