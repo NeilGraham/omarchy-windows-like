@@ -63,6 +63,7 @@ extern "C" {
 #include <lua.h>
 }
 
+#include "popups.hpp"
 #include "tabs.hpp"
 
 #include <chrono>
@@ -650,6 +651,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
   });
 
   Tabs::init(handle);
+  Popups::init(handle);
   HyprlandAPI::addLuaFunction(handle, "windows_like", "wake_layer", luaWakeLayer);
   HyprlandAPI::addLuaFunction(handle, "windows_like", "cover_layer", luaCoverLayer);
   g_framesCommand = HyprlandAPI::registerHyprCtlCommand(

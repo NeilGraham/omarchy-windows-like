@@ -515,6 +515,9 @@ Two parts, each kept as small as possible:
   place of Hyprland's group bar: the one place it takes input, from a hook on
   Hyprland's mouse button handler, so a press on a tab, its ✕ or **+** goes to
   the tab and not to the title bar under it (tab drags are run from there).
+  It also draws every window's popups (tooltips, menus) after all the windows,
+  as Windows does: a browser's hover text no longer goes behind the focused
+  window beside it.
 - **`WindowsLike.qml`** — an Omarchy shell plugin (Quickshell) that listens for
   those events, draws the preview and the layout picker, and places windows
   with `hyprctl eval`. Gaps, border size and title bar height are read from
@@ -538,6 +541,7 @@ python -I tests/test_tabs_only_foot.py native/drag-events/drag-events.so
 python -I tests/test_tab_drag.py native/drag-events/drag-events.so
 python -I tests/test_taskbar_space.py native/drag-events/drag-events.so
 python -I tests/test_fullscreen_start.py native/drag-events/drag-events.so
+python -I tests/test_popups_on_top.py native/drag-events/drag-events.so
 python -I tests/test_display_loss.py
 python -I tests/test_keys.py native/drag-events/drag-events.so
 python -I tests/test_snap_fill.py native/drag-events/drag-events.so
