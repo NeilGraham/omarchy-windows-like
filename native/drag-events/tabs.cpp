@@ -6,8 +6,9 @@
 // right. Apps with tab shortcuts (foot) show their tab from the start; other
 // windows once they have a second tab. Each tab has a close button (on the
 // active tab, and on any tab under the pointer), and when the tabs no longer
-// fit they keep a minimum width and scroll sideways (wheel or touchpad). A
-// window without a title bar (a tiled one) gets a bar of its own under the
+// fit they scroll sideways (wheel or touchpad), getting a little narrower the
+// more of them are out of view. An arrow lies over the tabs at each end that
+// has more: click it for the next tab, hold it to go on. A window without a title bar (a tiled one) gets a bar of its own under the
 // border instead, once it has a second tab.
 //
 // Clicks reach the tabs before the title bar does, through a hook on
@@ -101,7 +102,7 @@ HANDLE g_handle = nullptr;
 // ---------- Config ----------
 
 struct {
-  SP<Config::Values::CIntValue> height, minWidth, maxWidth, buttonsWidth, fontSize, enabled, terminalNames, sideResize, jointResize;
+  SP<Config::Values::CIntValue> height, minWidth, overflowWidth, maxWidth, buttonsWidth, fontSize, enabled, terminalNames, sideResize, jointResize;
   SP<Config::Values::CStringValue> font, tabApps, terminals, tabPrograms, terminalPrograms;
   SP<Config::Values::CColorValue> bar, titlebar, active, hover, text, textInactive, separator, button;
 } cfg;
@@ -114,6 +115,7 @@ void registerConfig() {
   cfg.terminalNames = makeShared<CIntValue>("plugin:windows_like:terminal_names", "Name terminal tabs after what runs in them (1) or use titles (0)", 1);
   cfg.height = makeShared<CIntValue>("plugin:windows_like:tab_height", "Height of the tab bar of a window without a title bar", 28);
   cfg.minWidth = makeShared<CIntValue>("plugin:windows_like:tab_min_width", "Narrowest a tab gets before the tabs scroll", 140);
+  cfg.overflowWidth = makeShared<CIntValue>("plugin:windows_like:tab_overflow_width", "What tabs narrow towards as more of them are out of view", 110);
   cfg.maxWidth = makeShared<CIntValue>("plugin:windows_like:tab_max_width", "Widest a tab gets", 220);
   cfg.buttonsWidth = makeShared<CIntValue>("plugin:windows_like:tab_buttons_width",
                                            "Room kept free at the right of the title bar for its buttons (Omarchy's: three of 20 px, 8 px apart, 10 px in)", 94);
@@ -137,7 +139,7 @@ void registerConfig() {
   cfg.separator = makeShared<CColorValue>("plugin:windows_like:col.separator", "Line between inactive tabs", 0xff3a3a3c);
   cfg.button = makeShared<CColorValue>("plugin:windows_like:col.button_hover", "Close and + buttons under the pointer", 0xff48484a);
   for (const SP<Config::Values::IValue> v : std::initializer_list<SP<Config::Values::IValue>>{
-           cfg.enabled, cfg.terminalNames, cfg.sideResize, cfg.jointResize, cfg.height, cfg.minWidth, cfg.maxWidth, cfg.buttonsWidth, cfg.fontSize, cfg.font, cfg.tabApps,
+           cfg.enabled, cfg.terminalNames, cfg.sideResize, cfg.jointResize, cfg.height, cfg.minWidth, cfg.overflowWidth, cfg.maxWidth, cfg.buttonsWidth, cfg.fontSize, cfg.font, cfg.tabApps,
            cfg.terminals, cfg.tabPrograms, cfg.terminalPrograms, cfg.bar, cfg.titlebar, cfg.active, cfg.hover, cfg.text,
            cfg.textInactive, cfg.separator, cfg.button})
     HyprlandAPI::addConfigValueV2(g_handle, v);
@@ -649,7 +651,7 @@ SP<ITexture> textTexture(const std::string &text, CHyprColor color, int sizePx, 
   return tex;
 }
 
-enum class eHit { None, Tab, Close, Plus };
+enum class eHit { None, Tab, Close, Plus, Left, Right };
 struct SHit {
   eHit kind = eHit::None;
   size_t index = 0;
@@ -660,6 +662,19 @@ enum class eMode { Hidden, TitleBar, OwnBar };
 // Room left free between the "+" and the title bar's buttons, to drag the
 // window by when the tabs fill the bar.
 constexpr double DRAG_ROOM = 24;
+
+// The arrows over the tabs' ends: held, one goes on after a moment.
+constexpr double ARROW_WIDTH = 24;
+constexpr auto ARROW_DELAY = std::chrono::milliseconds(350);
+constexpr auto ARROW_REPEAT = std::chrono::milliseconds(110);
+SP<CEventLoopTimer> g_arrowTimer;
+// The last press on an arrow. It goes when the end is reached: a quick click
+// more in its place is meant for it, not for the tab that was under it.
+struct SLastArrow {
+  CBox box;
+  std::chrono::steady_clock::time_point at;
+};
+std::optional<SLastArrow> g_lastArrow;
 
 class CTabBar : public IHyprWindowDecoration {
 public:
@@ -747,6 +762,7 @@ public:
     CBox bar;   // the whole bar
     CBox strip; // the part of it the tabs own: all of it but the title bar's buttons
     CBox logo, area, plus;
+    CBox left, right; // the arrows, empty at an end with no more tabs
     bool inTitleBar = false;
     double tabW = 0, maxScroll = 0, scroll = 0;
     size_t n = 0, current = 0;
@@ -771,27 +787,45 @@ public:
     const double areaX = l.logo.x + l.logo.w + 2;
     const double avail = std::max(0.0, l.strip.x + l.strip.w - areaX - plusW);
     const double minW = cfg.minWidth->value(), maxW = std::max<double>(minW, cfg.maxWidth->value());
-    l.tabW = std::clamp(l.n ? avail / l.n : avail, minW, maxW);
+    const double fit = l.n ? avail / l.n : avail;
+    l.tabW = std::clamp(fit, minW, maxW);
+    if (fit < minW) {
+      // More than fit: from the minimum width towards the overflow width,
+      // halfway there with three out of view, and never narrower than it
+      // takes for all to fit.
+      const double floorW = std::min<double>(minW, cfg.overflowWidth->value()), out = l.n - avail / minW;
+      l.tabW = std::max(fit, floorW + (minW - floorW) * 3 / (3 + out));
+    }
     l.tabW = std::min(l.tabW, std::max(avail, 1.0));
     l.area = {areaX, l.bar.y, std::min(avail, l.tabW * l.n), h};
     l.plus = {l.area.x + l.area.w, l.bar.y, plusW, h};
     l.maxScroll = std::max(0.0, l.tabW * l.n - l.area.w);
 
+    const double arrowW = std::min(ARROW_WIDTH, l.area.w / 4);
+
     auto &gs = g_groups[groupKey(w)];
-    // Bring the current tab into view when it changes, or the tabs do.
+    // Bring the current tab into view, clear of the arrows, when it changes,
+    // or the tabs do.
     if (gs.lastCurrent != l.current || gs.lastN != l.n || gs.lastTabW != l.tabW || gs.lastAreaW != l.area.w) {
       gs.lastCurrent = l.current;
       gs.lastN = l.n;
       gs.lastTabW = l.tabW;
       gs.lastAreaW = l.area.w;
-      const double left = l.current * l.tabW, rightEdge = left + l.tabW;
+      // (As clear as there is room for, in a narrow window.)
+      const double clear = std::clamp((l.area.w - l.tabW) / 2, 0.0, arrowW);
+      const double left = l.current * l.tabW - clear, rightEdge = (l.current + 1) * l.tabW + clear;
+      if (rightEdge > gs.scroll + l.area.w)
+        gs.scroll = rightEdge - l.area.w;
       if (left < gs.scroll)
         gs.scroll = left;
-      else if (rightEdge > gs.scroll + l.area.w)
-        gs.scroll = rightEdge - l.area.w;
     }
     gs.scroll = std::clamp(gs.scroll, 0.0, l.maxScroll);
     l.scroll = gs.scroll;
+    // (Half a pixel is rounding, not more tabs.)
+    if (l.scroll > 0.5)
+      l.left = {l.area.x, l.bar.y, arrowW, h};
+    if (l.scroll < l.maxScroll - 0.5)
+      l.right = {l.area.x + l.area.w - arrowW, l.bar.y, arrowW, h};
     return l;
   }
 
@@ -809,8 +843,10 @@ public:
 
   static CBox closeBox(const SLayout &l, size_t i) { return closeBoxAt(l, tabBox(l, i)); }
 
+  static bool onArrow(const SLayout &l, const Vector2D &pos) { return (l.left.w > 0 && l.left.containsPoint(pos)) || (l.right.w > 0 && l.right.containsPoint(pos)); }
+
   bool closeShown(const SLayout &l, size_t i) const {
-    return i == l.current || (l.area.containsPoint(g_pointer) && tabBox(l, i).containsPoint(g_pointer));
+    return i == l.current || (l.area.containsPoint(g_pointer) && !onArrow(l, g_pointer) && tabBox(l, i).containsPoint(g_pointer));
   }
 
   SHit hit(const Vector2D &pos) const { return hit(layout(), pos); }
@@ -822,6 +858,8 @@ public:
       return {eHit::Plus, 0};
     if (!l.area.containsPoint(pos))
       return {};
+    if (onArrow(l, pos))
+      return {l.left.w > 0 && l.left.containsPoint(pos) ? eHit::Left : eHit::Right, 0};
     const size_t i = std::min(l.n - 1, static_cast<size_t>((pos.x - l.area.x + l.scroll) / l.tabW));
     if (closeShown(l, i) && closeBox(l, i).containsPoint(pos))
       return {eHit::Close, i};
@@ -866,7 +904,12 @@ public:
         return;
       CRectPassElement::SRectData d;
       d.box = toMon(b);
-      color.a *= a;
+      // A hair short of opaque, which no one sees: Hyprland draws nothing
+      // under what is opaque, and on a scaled screen gets wrong where that is
+      // (it takes the clip box in pixels for logical coordinates, and rounds
+      // the rectangle outwards). A tab partly out of view left a hole in the
+      // title bar by its buttons, and the lines between tabs left thin ones.
+      color.a = std::min(color.a * a, 0.999);
       d.color = color;
       d.clipBox = clipBox;
       d.round = round;
@@ -919,11 +962,13 @@ public:
       if (separator)
         rect({t.x + t.w - 1, t.y + t.h * 0.25, 1, t.h * 0.5}, SEP, clip);
 
-      // Title, centered in the space right of the close button.
+      // Title, centered in the tab, clear of the close button. A tab narrower
+      // than the minimum takes the difference from the room at its right.
       const auto cb = closeBoxAt(l, t);
       const double closeW = cb.w + 12;
-      const int maxW = std::max(1, static_cast<int>((t.w - 2 * closeW) * scale));
-      tex(textTexture(labelFor(tw), isCurrent ? TEXT : TEXTIN, fontPx, maxW), {t.x + t.w / 2, t.y + t.h / 2}, clip);
+      const double rightW = std::clamp(closeW - std::max(0.0, cfg.minWidth->value() - t.w), 8.0, closeW);
+      const int maxW = std::max(1, static_cast<int>((t.w - closeW - rightW) * scale));
+      tex(textTexture(labelFor(tw), isCurrent ? TEXT : TEXTIN, fontPx, maxW), {t.x + (closeW + t.w - rightW) / 2, t.y + t.h / 2}, clip);
 
       if (showClose) {
         if (closeHovered)
@@ -975,7 +1020,7 @@ public:
       if (!tw)
         continue;
       const bool isCurrent = s == currentSlot;
-      const bool hovered = interactive && pointerHit.kind != eHit::None && pointerHit.kind != eHit::Plus && pointerHit.index == i;
+      const bool hovered = interactive && (pointerHit.kind == eHit::Tab || pointerHit.kind == eHit::Close) && pointerHit.index == i;
       const bool showClose = isCurrent || (interactive && closeShown(l, i));
       const bool closeHovered = interactive && pointerHit.kind == eHit::Close && pointerHit.index == i;
       const bool separator = !isCurrent && s + 1 < l.n && s + 1 != currentSlot;
@@ -991,6 +1036,20 @@ public:
         if (self)
           self->damageEntire();
       });
+
+    // More tabs to the left or right: an arrow over the tabs at that end. Out
+    // of the way while a tab is dragged there.
+    auto arrow = [&](const CBox &b, const char *glyph, bool hovered, double lineX) {
+      if (b.w <= 0 || !interactive)
+        return;
+      rect(b, l.inTitleBar ? TITLEBAR : BAR, clip);
+      rect({lineX, b.y + b.h * 0.15, 1, b.h * 0.7}, SEP, clip);
+      if (hovered)
+        rect({b.x + 2, b.y + 4, b.w - 4, b.h - 8}, BUTTON, clip, std::round(4 * scale));
+      tex(textTexture(glyph, TEXT, std::round(fontPx * 1.5), 0), b.middle(), clip);
+    };
+    arrow(l.left, "‹", pointerHit.kind == eHit::Left, l.left.x + l.left.w - 1);
+    arrow(l.right, "›", pointerHit.kind == eHit::Right, l.right.x);
 
     if (pointerHit.kind == eHit::Plus) {
       const CBox pb{l.plus.x + 4, l.plus.y + 4, l.plus.w - 8, l.plus.h - 8};
@@ -1040,6 +1099,17 @@ public:
     gs.scroll = std::clamp(gs.scroll + step, 0.0, l.maxScroll);
     damageEntire();
     return true;
+  }
+
+  // An arrow: one tab further.
+  void step(eHit arrow) {
+    const auto w = m_window.lock();
+    if (!w)
+      return;
+    const auto l = layout();
+    g_lastArrow = SLastArrow{arrow == eHit::Left ? l.left : l.right, std::chrono::steady_clock::now()};
+    g_groups[groupKey(w)].scroll = std::clamp(l.scroll + (arrow == eHit::Left ? -l.tabW : l.tabW), 0.0, l.maxScroll);
+    damageEntire();
   }
 
 private:
@@ -1157,6 +1227,20 @@ bool tabButton(const IPointer::SButtonEvent &e) {
   const auto h = bar->hit(l, pos);
   if (h.kind == eHit::None)
     return false; // the logo and the empty title bar move the window, as ever
+  if (h.kind == eHit::Left || h.kind == eHit::Right) {
+    g_press = SPress{bar, h, e.button};
+    if (e.button == BTN_LEFT) {
+      bar->step(h.kind);
+      if (g_arrowTimer)
+        g_arrowTimer->updateTimeout(ARROW_DELAY);
+    }
+    return true;
+  }
+  if (const auto now = std::chrono::steady_clock::now(); g_lastArrow && g_lastArrow->box.containsPoint(pos) && now - g_lastArrow->at < DOUBLE_CLICK) {
+    g_lastArrow->at = now;
+    g_press = SPress{bar, {}, e.button};
+    return true;
+  }
   if (h.kind == eHit::Tab && e.button == BTN_LEFT) {
     const auto tabs = tabsOf(w);
     const auto tab = h.index < tabs.size() ? tabs[h.index] : nullptr;
@@ -1184,6 +1268,16 @@ bool tabButton(const IPointer::SButtonEvent &e) {
     CTabBar::newTab(w->grouping().group() ? w->grouping().group()->current() : w);
   g_press = SPress{bar, h, e.button};
   return true;
+}
+
+// An arrow held down goes on, until the last tab (where it goes) or the
+// pointer leaves it.
+void onArrowTick() {
+  if (!g_press || g_press->button != BTN_LEFT || !g_press->bar || (g_press->hit.kind != eHit::Left && g_press->hit.kind != eHit::Right))
+    return;
+  if (g_press->bar->hit(g_pointer).kind == g_press->hit.kind)
+    g_press->bar->step(g_press->hit.kind);
+  g_arrowTimer->updateTimeout(ARROW_REPEAT);
 }
 
 // ---------- No animations for tabs ----------
@@ -1705,10 +1799,10 @@ IPC::Socket1::SResponse tabsJson(const IPC::Socket1::SRequest &) {
     const long dragging = b->reordering() ? static_cast<long>(l.current) : -1;
     const long drop = b->dropTarget() ? static_cast<long>(g_drag->slot) : -1;
     out += std::format("{}{{\"window\":\"0x{:x}\",\"current\":{},\"dragging\":{},\"drop\":{},\"titleBar\":{},\"bar\":{},\"strip\":{},\"logo\":{},\"logoLoaded\":{},\"tip\":\"{}\",\"area\":{},"
-                       "\"plus\":{},\"scroll\":{},\"maxScroll\":{},\"tabs\":[{}]}}",
+                       "\"plus\":{},\"left\":{},\"right\":{},\"scroll\":{},\"maxScroll\":{},\"tabs\":[{}]}}",
                        first ? "" : ",", reinterpret_cast<uintptr_t>(w.get()), l.current, dragging, drop, l.inTitleBar, boxJson(l.bar), boxJson(l.strip), boxJson(l.logo),
                        !appFor(w->metadata().appID()).iconPath.empty(), g_tipShown && g_tipBar.get() == b.get() ? jsonEscape(appFor(w->metadata().appID()).name) : "",
-                       boxJson(l.area), boxJson(l.plus), std::lround(l.scroll), std::lround(l.maxScroll), tabs);
+                       boxJson(l.area), boxJson(l.plus), boxJson(l.left), boxJson(l.right), std::lround(l.scroll), std::lround(l.maxScroll), tabs);
     first = false;
   }
   return out + "]";
@@ -1806,6 +1900,8 @@ void init(HANDLE handle) {
 
   g_quietTimer = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void *) { onQuietTick(); }, nullptr);
   g_pEventLoopManager->addTimer(g_quietTimer);
+  g_arrowTimer = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void *) { onArrowTick(); }, nullptr);
+  g_pEventLoopManager->addTimer(g_arrowTimer);
   g_tipTimer = makeShared<CEventLoopTimer>(
       std::nullopt,
       [](SP<CEventLoopTimer>, void *) {
@@ -1835,6 +1931,12 @@ void exit() {
     g_pEventLoopManager->removeTimer(g_quietTimer);
     g_quietTimer.reset();
   }
+  if (g_arrowTimer) {
+    g_arrowTimer->cancel();
+    g_pEventLoopManager->removeTimer(g_arrowTimer);
+    g_arrowTimer.reset();
+  }
+  g_lastArrow.reset();
   if (g_tipTimer) {
     g_tipTimer->cancel();
     g_pEventLoopManager->removeTimer(g_tipTimer);

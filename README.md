@@ -215,7 +215,10 @@ buttons left where they are at the right. foot shows its tab from the start;
 other apps once they have a second tab. Each tab has a ✕ (on the active tab,
 and on any tab you hover), middle-click closes a tab, dragging the logo or the
 empty title bar moves the window, and when tabs no longer fit they scroll
-sideways with the wheel or touchpad. Tabs drag like in Windows Terminal: along
+sideways with the wheel or touchpad, getting a little narrower the more of
+them are out of view (never less than half their full width). **‹** and **›**
+lie over the tabs at an end that has more: click for the next tab, or hold to
+go on; at the first or last tab the arrow there goes. Tabs drag like in Windows Terminal: along
 the tab strip to reorder them, or out of it to tear one off into a window of
 its own, which follows the pointer (and snaps like any dragged window). A
 window dragged by its tab (a torn-off tab, or a window with one tab, which its
@@ -530,6 +533,7 @@ python -I tests/test_drag_events.py native/drag-events/drag-events.so
 python -I tests/test_snapping.py native/drag-events/drag-events.so
 python -I tests/test_edges.py native/drag-events/drag-events.so
 python -I tests/test_tabs.py native/drag-events/drag-events.so
+python -I tests/test_tab_overflow.py native/drag-events/drag-events.so
 python -I tests/test_tabs_only_foot.py native/drag-events/drag-events.so
 python -I tests/test_tab_drag.py native/drag-events/drag-events.so
 python -I tests/test_taskbar_space.py native/drag-events/drag-events.so

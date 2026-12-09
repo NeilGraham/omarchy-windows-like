@@ -177,7 +177,7 @@ with Nested(artifacts, extra_config=EXTRA, extra_env={'OMARCHY_WINDOWS_LIKE_NATI
   wait_for(lambda: len(tabs()[0]['tabs']) == 3, what='back to three tabs')
 
   # Too many tabs to fit: the bar scrolls sideways.
-  n.ctl('eval', 'hl.config({ plugin = { windows_like = { tab_min_width = 400 } } })')
+  n.ctl('eval', 'hl.config({ plugin = { windows_like = { tab_min_width = 400, tab_overflow_width = 400 } } })')
   time.sleep(.3)
   bar = tabs()[0]
   assert bar['maxScroll'] > 0, bar
@@ -191,7 +191,7 @@ with Nested(artifacts, extra_config=EXTRA, extra_env={'OMARCHY_WINDOWS_LIKE_NATI
   n.capture('tabs-scrolled')
   print('PASS: the tab bar scrolls sideways when tabs overflow', flush=True)
   # (Narrow enough for three to fit, so the first isn't scrolled under the logo.)
-  n.ctl('eval', 'hl.config({ plugin = { windows_like = { tab_min_width = 120 } } })')
+  n.ctl('eval', 'hl.config({ plugin = { windows_like = { tab_min_width = 120, tab_overflow_width = 110 } } })')
   time.sleep(.3)
 
   # The close button of an inactive tab shows on hover, and closes it.
