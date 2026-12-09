@@ -43,7 +43,7 @@
     "enabled": true
   },
   "general": {
-    "floatingDefault": true,
+    "defaultLayout": "windows",
     "superZ": true,
     "scrollUnfocused": true,
     "taskManager": true

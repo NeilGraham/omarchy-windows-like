@@ -8,10 +8,13 @@ SettingsPage {
     title: qsTr("Windows & tabs")
 
     SectionHeader { text: qsTr("Windows") }
-    SettingSwitch {
-        path: "general.floatingDefault"
-        title: qsTr("Floating windows by default")
-        description: qsTr("New workspaces float like Windows instead of tiling. Super + L still switches one workspace.")
+    SettingChoice {
+        path: "general.defaultLayout"
+        title: qsTr("Default workspace layout")
+        description: qsTr("For workspaces without one of their own. Windows has the taskbar and Start; the others are Omarchy's, with its bar and dock. Super + L switches one workspace.")
+        keywords: "layout workspace windows tiling floating scrolling default super l mode"
+        options: [{ value: "windows", label: qsTr("Windows") }, { value: "dwindle", label: qsTr("Tiling") },
+                  { value: "floating", label: qsTr("Floating") }, { value: "scrolling", label: qsTr("Scrolling") }]
     }
     SettingSwitch {
         path: "resizing.sides"

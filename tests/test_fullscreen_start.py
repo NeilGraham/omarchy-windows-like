@@ -96,7 +96,13 @@ def active():
   return json.loads(n.ctl('activewindow', '-j')).get('title')
 
 
-with Nested(artifacts, extra_config=extra, extra_env={'OMARCHY_WINDOWS_LIKE_NATIVE': str(plugin), 'OMARCHY_WINDOWS_LIKE_SETTINGS': str(artifacts / 'none.lua')}) as n:
+# Workspaces Windows-like (floating to Omarchy, the default layout), so Super
+# opens Start.
+state = artifacts / 'state'
+(state / 'omarchy/workspace-layouts').mkdir(parents=True, exist_ok=True)
+(state / 'omarchy/workspace-layouts/default.lua').write_text('o.workspace_mode({ default = "floating" })\n')
+with Nested(artifacts, extra_config=extra, extra_env={'OMARCHY_WINDOWS_LIKE_NATIVE': str(plugin), 'OMARCHY_WINDOWS_LIKE_SETTINGS': str(artifacts / 'none.lua'),
+                                                      'XDG_STATE_HOME': str(state)}) as n:
   shell_log = (artifacts / 'omarchy-shell.log').open('w')
   shell = subprocess.Popen(['quickshell', '-n', '-p', '/usr/share/omarchy/shell'], env=dict(n.env, HOME=str(home), OMARCHY_PATH='/usr/share/omarchy'),
                            stdout=shell_log, stderr=shell_log)

@@ -45,18 +45,36 @@ local function setting(path, fallback)
   return value
 end
 
--- On a floating workspace, windows are focused as on Windows: by a click,
--- which also raises, never by the pointer passing over them; and scrolling
--- reaches whatever window is under the pointer, focused or not. That is
--- follow_mouse = 2. Tiled workspaces keep the user's own follow_mouse.
+-- ---------- Workspace layouts: Windows, a fourth one ----------
 --
--- Which workspaces float is Omarchy's choice (Appearance > Workspace
--- Layout), saved as calls to o.workspace_mode in its state folder. They are
--- read here with only that call defined, recording what each one says.
-local function floating_layouts()
+-- Omarchy gives each workspace a layout, cycled with Super + L: tiling
+-- (Hyprland's dwindle), floating and scrolling. Windows is a fourth: a
+-- floating workspace with the taskbar and Start in place of Omarchy's bar and
+-- dock, windows focused by a click, and Super alone opening Start. The other
+-- three are Omarchy's own, as it has them; snapping, tabs and the rest work
+-- wherever windows float.
+--
+-- Under the hood a Windows workspace is floating to Omarchy (its saved modes,
+-- o.workspace_mode). What tells it from plain floating is kept here: the
+-- default (general.defaultLayout), and the workspaces whose floating is the
+-- other one, in workspace-layouts.lua in this project's state folder.
+--
+-- Whenever the focused workspace turns from one look to the other, the shell
+-- hears it (custom event windows-like-layout:windows or :omarchy) and swaps
+-- the bar (WindowsLike.qml). Everything here runs inside Hyprland, so neither
+-- Super + L nor a workspace switch starts a program on the way.
+local state_home = os.getenv("XDG_STATE_HOME")
+if not state_home or state_home == "" then
+  state_home = home .. "/.local/state"
+end
+local omarchy_layouts_dir = state_home .. "/omarchy/workspace-layouts"
+local own_layouts_file = state_home .. "/omarchy-windows-like/workspace-layouts.lua"
+
+-- Omarchy's saved modes, read with only o.workspace_mode defined, recording
+-- what each file says. Kept current from then on by watching the calls.
+local function omarchy_saved_layouts()
   local found = { default = nil, modes = {} }
-  local dir = (os.getenv("XDG_STATE_HOME") or (home .. "/.local/state")) .. "/omarchy/workspace-layouts"
-  local list = io.popen("ls -1 '" .. dir:gsub("'", "'\\''") .. "' 2>/dev/null")
+  local list = io.popen("ls -1 '" .. omarchy_layouts_dir:gsub("'", "'\\''") .. "' 2>/dev/null")
   if not list then
     return found
   end
@@ -77,7 +95,7 @@ local function floating_layouts()
   }
   for name in list:lines() do
     if name:match("%.lua$") then
-      local chunk = loadfile(dir .. "/" .. name, "t", sandbox)
+      local chunk = loadfile(omarchy_layouts_dir .. "/" .. name, "t", sandbox)
       if chunk then
         pcall(chunk)
       end
@@ -87,40 +105,281 @@ local function floating_layouts()
   return found
 end
 
-if setting("general.scrollUnfocused", true) then
-  local layouts = floating_layouts()
-  local function floats(id)
-    id = tonumber(id)
-    if not id or id < 1 then
-      return false
-    end
-    local mode = layouts.modes[tostring(id)]
-    if mode then
-      return mode == "floating"
-    end
-    return layouts.default == "floating"
-  end
-  -- The user's own follow_mouse, as their config left it, for tiled ones.
-  local own = nil
-  local function scroll_unfocused()
-    local current = hl.get_config("input.follow_mouse")
-    if own == nil and current ~= 2 then
-      own = current
-    end
-    local focused = hl.get_active_workspace()
-    local want = (focused and floats(focused.id)) and 2 or own
-    if want ~= nil and current ~= want then
-      hl.config({ input = { follow_mouse = want } })
-    end
-  end
-  -- After Omarchy's own handler for the same event, whichever runs first.
-  local function soon()
-    hl.timer(scroll_unfocused, { type = "oneshot", timeout = 1 })
-  end
-  hl.on("workspace.active", soon)
-  hl.on("monitor.focused", soon)
-  hl.timer(scroll_unfocused, { type = "oneshot", timeout = 150 })
+local omarchy_layouts = omarchy_saved_layouts()
+
+local function load_own_layouts()
+  local ok, loaded = pcall(dofile, own_layouts_file)
+  return (ok and type(loaded) == "table") and loaded or {}
 end
+
+-- Workspace id -> "windows" or "floating", for floating workspaces that
+-- aren't the default kind of floating.
+local floating_kinds = load_own_layouts()
+
+local function save_own_layouts()
+  local ids = {}
+  for id in pairs(floating_kinds) do
+    ids[#ids + 1] = id
+  end
+  table.sort(ids, function(a, b) return (tonumber(a) or 0) < (tonumber(b) or 0) end)
+  local lines = { "-- Written by omarchy-windows-like (hypr/windows-like.lua): floating workspaces", "-- that aren't the default kind of floating.", "return {" }
+  for _, id in ipairs(ids) do
+    lines[#lines + 1] = string.format("  [%q] = %q,", id, floating_kinds[id])
+  end
+  lines[#lines + 1] = "}"
+  os.execute("mkdir -p '" .. (state_home .. "/omarchy-windows-like"):gsub("'", "'\\''") .. "'")
+  local out = io.open(own_layouts_file .. ".new", "w")
+  if out then
+    out:write(table.concat(lines, "\n") .. "\n")
+    out:close()
+    os.rename(own_layouts_file .. ".new", own_layouts_file)
+  end
+end
+
+-- The default layout: general.defaultLayout, or from the older switch.
+local default_layout = setting("general.defaultLayout", setting("general.floatingDefault", true) and "windows" or "dwindle")
+local windows_layout_on = setting("taskbar.enabled", true)
+if not windows_layout_on and default_layout == "windows" then
+  default_layout = "floating"
+end
+
+-- Omarchy's mode for a workspace, and its default for the ones without.
+local function omarchy_default()
+  return omarchy_layouts.default or hl.get_config("general.layout") or "dwindle"
+end
+
+local function omarchy_mode(id)
+  return omarchy_layouts.modes[tostring(id)] or omarchy_default()
+end
+
+-- "windows", "dwindle", "floating" or "scrolling"; nil for a special or named
+-- workspace, which keeps whatever look was showing.
+local function layout_of(id)
+  id = tonumber(id)
+  if not id or id < 1 then
+    return nil
+  end
+  local mode = omarchy_mode(id)
+  if mode ~= "floating" then
+    return mode
+  end
+  if not windows_layout_on then
+    return "floating"
+  end
+  return floating_kinds[tostring(id)] or (default_layout == "windows" and "windows" or "floating")
+end
+
+-- The look the focused workspace wants, and the one the shell was last told.
+local announced = nil
+local own_follow_mouse = nil
+
+local function focus_follows_look(look)
+  if not setting("general.scrollUnfocused", true) then
+    return
+  end
+  -- On a Windows workspace, windows are focused as on Windows: by a click,
+  -- which also raises, never by the pointer passing over them; and scrolling
+  -- reaches whatever window is under the pointer, focused or not. That is
+  -- follow_mouse = 2. Elsewhere the user's own follow_mouse.
+  local current = hl.get_config("input.follow_mouse")
+  if own_follow_mouse == nil and current ~= 2 then
+    own_follow_mouse = current
+  end
+  local want = look == "windows" and 2 or own_follow_mouse
+  if want ~= nil and current ~= want then
+    hl.config({ input = { follow_mouse = want } })
+  end
+end
+
+local function announce(force)
+  local focused = hl.get_active_workspace()
+  local layout = focused and layout_of(focused.id)
+  if not layout then
+    return
+  end
+  local look = layout == "windows" and "windows" or "omarchy"
+  if force or look ~= announced then
+    announced = look
+    hl.dispatch(hl.dsp.event("windows-like-layout:" .. look))
+  end
+  -- After Omarchy's own handlers for the same event, whichever runs first.
+  hl.timer(function() focus_follows_look(look) end, { type = "oneshot", timeout = 1 })
+end
+
+-- What the focused workspace looks like, for the shell as it starts:
+-- hyprctl eval 'windows_like_announce()'.
+function windows_like_announce()
+  announce(true)
+end
+
+function windows_like_layout(id)
+  return layout_of(id or (hl.get_active_workspace() or {}).id)
+end
+
+-- Omarchy's own ways of changing a mode (its bar's layout button, the dock's
+-- menu, Appearance > Workspace Layout) go through o.workspace_mode: kept in
+-- step from here. They know only Omarchy's three, so a workspace they float
+-- gets Omarchy's floating; one given the mode it has (as a change of default
+-- saves busy workspaces' own) stays the kind it was.
+local setting_layout = false
+if o and type(o.workspace_mode) == "function" then
+  local omarchy_workspace_mode = o.workspace_mode
+  o.workspace_mode = function(spec)
+    omarchy_workspace_mode(spec)
+    if type(spec) ~= "table" then
+      return
+    end
+    if spec.default then
+      omarchy_layouts.default = spec.default
+    elseif spec.workspace ~= nil then
+      local id = tostring(spec.workspace)
+      local was = omarchy_mode(id)
+      omarchy_layouts.modes[id] = spec.mode
+      if not setting_layout and spec.mode ~= was then
+        local kind = nil
+        if spec.mode == "floating" and windows_layout_on and default_layout == "windows" then
+          kind = "floating"
+        end
+        if floating_kinds[id] ~= kind then
+          floating_kinds[id] = kind
+          save_own_layouts()
+        end
+      end
+    end
+    if not setting_layout then
+      hl.timer(function() announce() end, { type = "oneshot", timeout = 1 })
+    end
+  end
+end
+
+-- Where each floating window was, so a workspace tiled for a while and
+-- floated again puts them back (Omarchy would cascade them).
+local floating_places = {}
+
+local function remember_places(id)
+  for _, window in ipairs(hl.get_workspace_windows(tostring(id)) or {}) do
+    if window.floating and (window.fullscreen or 0) == 0 and window.at and window.size then
+      floating_places[window.address] = { x = window.at.x, y = window.at.y, w = window.size.x, h = window.size.y }
+    end
+  end
+end
+
+local function restore_places(id)
+  for _, window in ipairs(hl.get_workspace_windows(tostring(id)) or {}) do
+    local place = floating_places[window.address]
+    if place and window.floating and (window.fullscreen or 0) == 0 then
+      local selector = "address:" .. window.address
+      hl.dispatch(hl.dsp.window.resize({ x = place.w, y = place.h, relative = false, window = selector }))
+      hl.dispatch(hl.dsp.window.move({ x = place.x, y = place.y, relative = false, window = selector }))
+    end
+    floating_places[window.address] = nil
+  end
+end
+
+-- Omarchy's saved mode file for a workspace, as its own layout command
+-- writes it: none when the workspace follows the default.
+local function save_omarchy_mode(id, mode)
+  local path = omarchy_layouts_dir .. "/" .. id .. ".lua"
+  if mode == omarchy_default() then
+    os.remove(path)
+    return
+  end
+  os.execute("mkdir -p '" .. omarchy_layouts_dir:gsub("'", "'\\''") .. "'")
+  local out = io.open(path .. ".new", "w")
+  if out then
+    out:write(string.format('o.workspace_mode({ workspace = "%s", mode = "%s" })\n', id, mode))
+    out:close()
+    os.rename(path .. ".new", path)
+  end
+end
+
+local notify_command = home .. "/.local/bin/omarchy-windows-like"
+
+local function set_layout(id, layout)
+  id = tostring(id)
+  local from = layout_of(id)
+  if not from or from == layout then
+    return
+  end
+  local mode = layout == "windows" and "floating" or layout
+  local floated = from == "windows" or from == "floating"
+  local floats = mode == "floating"
+
+  if floated and not floats then
+    remember_places(id)
+  end
+  if mode ~= omarchy_mode(id) then
+    setting_layout = true
+    local ok, err = pcall(function()
+      if o and type(o.workspace_mode) == "function" then
+        o.workspace_mode({ workspace = id, mode = mode })
+      else
+        omarchy_layouts.modes[id] = mode
+        if mode ~= "floating" then
+          hl.workspace_rule({ workspace = id, layout = mode })
+        end
+      end
+    end)
+    setting_layout = false
+    if not ok then
+      hl.exec_cmd("notify-send 'Windows-like' 'Could not change the layout'")
+      return
+    end
+    save_omarchy_mode(id, mode)
+  end
+
+  -- Which floating it is, when it isn't the default kind.
+  local default_kind = default_layout == "windows" and "windows" or "floating"
+  local kind = floats and layout ~= default_kind and layout or nil
+  if floating_kinds[id] ~= kind then
+    floating_kinds[id] = kind
+    save_own_layouts()
+  end
+
+  announce()
+  if floats and not floated then
+    hl.timer(function() restore_places(id) end, { type = "oneshot", timeout = 1 })
+  end
+  -- Omarchy's notice, its bar's layout button and its dock catch up after.
+  hl.exec_cmd("'" .. notify_command:gsub("'", "'\\''") .. "' layout-changed " .. layout)
+end
+
+local cycle_order = windows_layout_on and { "windows", "dwindle", "floating", "scrolling" } or { "dwindle", "floating", "scrolling" }
+
+function windows_like_cycle(step)
+  local focused = hl.get_active_workspace()
+  local current = focused and layout_of(focused.id)
+  if not current then
+    return
+  end
+  local at = 1
+  for i, layout in ipairs(cycle_order) do
+    if layout == current then
+      at = i
+    end
+  end
+  set_layout(focused.id, cycle_order[(at - 1 + (step or 1)) % #cycle_order + 1])
+end
+
+function windows_like_set_layout(layout, id)
+  local focused = hl.get_active_workspace()
+  set_layout(id or (focused and focused.id), layout)
+end
+
+if windows_layout_on then
+  local forward = function() windows_like_cycle(1) end
+  local back = function() windows_like_cycle(-1) end
+  if o and type(o.bind_expressions) == "table" then
+    o.bind_expressions[forward] = "windows_like_cycle(1)"
+    o.bind_expressions[back] = "windows_like_cycle(-1)"
+  end
+  o.rebind("SUPER + L", "Cycle workspace layout", forward)
+  o.rebind("SUPER + ALT + L", "Cycle workspace layout back", back)
+end
+
+hl.on("workspace.active", function() announce() end)
+hl.on("monitor.focused", function() announce() end)
+hl.timer(function() announce(true) end, { type = "oneshot", timeout = 150 })
 
 -- Windows programs under Wine name their windows after the program
 -- ("notepad++.exe"). They float on their own account, so a floating workspace
@@ -329,16 +588,32 @@ end
 
 -- ---------- Start menu ----------
 
-if setting("taskbar.enabled", true) then
-  -- Tapping Super alone opens Start, like Windows. As a release bind on the
-  -- key that is itself the modifier, Hyprland fires it only when nothing else
-  -- was pressed in between: Super + anything else shadows it.
+local function on_windows_workspace()
+  local focused = hl.get_active_workspace()
+  return focused ~= nil and layout_of(focused.id) == "windows"
+end
+
+if windows_layout_on then
+  -- Tapping Super alone opens Start, like Windows, on a Windows workspace. As
+  -- a release bind on the key that is itself the modifier, Hyprland fires it
+  -- only when nothing else was pressed in between: Super + anything else
+  -- shadows it.
   if setting("start.superOpens", true) then
-    hl.bind("SUPER + Super_L", hl.dsp.event("windows-like-start"), { release = true, description = "Start menu" })
+    hl.bind("SUPER + Super_L", function()
+      if on_windows_workspace() then
+        hl.dispatch(hl.dsp.event("windows-like-start"))
+      end
+    end, { release = true, description = "Start menu" })
   end
-  -- Omarchy's app grid lives in its dock, which the taskbar replaces: its key
-  -- opens Start's All apps instead.
-  o.rebind("SUPER + ALT + SPACE", "All apps", hl.dsp.event("windows-like-start-apps"))
+  -- Omarchy's app grid lives in its dock, which the taskbar replaces: on a
+  -- Windows workspace its key opens Start's All apps instead.
+  o.rebind("SUPER + ALT + SPACE", "All apps", function()
+    if on_windows_workspace() then
+      hl.dispatch(hl.dsp.event("windows-like-start-apps"))
+    else
+      hl.dispatch(hl.dsp.exec_cmd("omarchy-shell omarchy.dock apps"))
+    end
+  end)
 end
 
 -- ---------- Animations ----------

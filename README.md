@@ -1,7 +1,14 @@
 # omarchy-windows-like
 
-**Make [Omarchy](https://omarchy.org) feel like Windows 11**: a taskbar and
-Start menu, window previews, snap layouts and snap assist, a Task Manager, and
+**A Windows workspace layout for [Omarchy](https://omarchy.org), on Super + L.**
+Omarchy's Super + L cycles a workspace through tiling, floating and
+scrolling; this adds a fourth, **Windows**: a Windows 11 taskbar and Start
+menu in place of Omarchy's bar and dock, and windows that float and are
+focused with a click. Press Super + L again and the workspace is Omarchy's,
+bar and all, in about a tenth of a second.
+
+Around it, quality-of-life features from Windows: window previews, snap
+layouts and snap assist, tabs, resizing from any side, a Task Manager, and
 `.exe` files that run when you double-click them. One plugin, and it follows
 your Omarchy theme.
 
@@ -31,11 +38,28 @@ and services:
 
 ![Task Manager listing the open apps](docs/screenshots/task-manager.webp)
 
-Omarchy already has a Windows-like **floating** layout (Super + L cycles to it):
-windows overlap, have title bars, and can be minimized. This project builds on
-it with the window management Windows users reach for without thinking.
-
 ## What you get
+
+**The Windows workspace layout.** Super + L goes Windows → tiling →
+floating → scrolling → Windows on the focused workspace (Super + Alt + L goes
+back). Windows is the default for workspaces without a layout of their own
+(*Default workspace layout* in Settings, `general.defaultLayout`: windows,
+dwindle, floating or scrolling).
+
+- On a Windows workspace: the taskbar and Start, Omarchy's dock out of the
+  way, windows focused by a click (and scrolled under the pointer, focused or
+  not), Super alone opens Start, Super + Alt + Space opens All apps.
+- On tiling, floating and scrolling: Omarchy's own bar, dock and keys, as
+  Omarchy has them. Snapping, tabs, side resizing and the rest still work
+  wherever windows float.
+- The bar follows the focused workspace: moving between a Windows workspace
+  and an Omarchy one swaps the taskbar and Omarchy's bar. Changes made to
+  either bar are kept for next time.
+- Floating windows come back where they were when a workspace goes back to
+  floating after tiling.
+- Under the hood a Windows workspace is floating to Omarchy, so its bar's
+  layout button and dock menu, which know Omarchy's three, show it as
+  floating.
 
 **A Windows 11 taskbar and Start menu** (or a classic Windows 10 layout).
 Omarchy's bar moves to the bottom (or stays at the top), grows to taskbar
@@ -253,10 +277,10 @@ already open (`general.taskManager`, *Ctrl + Shift + Esc opens Task Manager*
 in Settings). Until the app is installed the key opens Omarchy's Activity
 (btop) instead.
 
-**Floating by default:** setup (and `apply`) makes floating the default
-layout for every workspace, as windows behave on Windows. Super + L still
-switches a single workspace to tiling or scrolling; *Floating by default* in
-Settings turns it off.
+**Default workspace layout:** setup (and `apply`) makes Windows the
+default layout (floating, to Omarchy), so every workspace without a layout
+of its own has the taskbar; *Default workspace layout* in Settings picks
+another.
 
 ## Windows programs
 
@@ -472,7 +496,7 @@ omarchy plugin add https://github.com/NeilGraham/omarchy-windows-like --enable
 3. adds an Alt + T binding for fzf's file picker to `~/.bashrc`,
 4. installs a `post-update` hook that rebuilds the plugin after
    `omarchy update` brings a new Hyprland,
-5. makes floating the default workspace layout,
+5. makes Windows the default workspace layout,
 6. links `omarchy-windows-like` into `~/.local/bin`,
 7. makes `.exe`, `.msi`, Windows shortcuts, batch, `.vbs`, `.reg` and help files open with
    `omarchy-windows-like run` (a hidden `windows-like-run.desktop` in
@@ -542,11 +566,12 @@ python -I tests/test_tab_drag.py native/drag-events/drag-events.so
 python -I tests/test_taskbar_space.py native/drag-events/drag-events.so
 python -I tests/test_fullscreen_start.py native/drag-events/drag-events.so
 python -I tests/test_popups_on_top.py native/drag-events/drag-events.so
+python -I tests/test_workspace_layouts.py
 python -I tests/test_display_loss.py
 python -I tests/test_keys.py native/drag-events/drag-events.so
 python -I tests/test_snap_fill.py native/drag-events/drag-events.so
 python -I tests/test_joint_resize.py native/drag-events/drag-events.so
-node --test tests/taskbar_model.test.js
+node --test tests/taskbar_model.test.js tests/layouts.test.js
 python -I tests/test_compat_unit.py
 app/bin/test
 ```

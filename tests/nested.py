@@ -175,11 +175,14 @@ class Nested:
     self.shell_dir = self.scratch / 'qs'
     shutil.copytree(HERE / 'qs-stub', self.shell_dir)
     shutil.copy(qml, self.shell_dir / qml.name)
-    for helper in ('Settings.qml', 'TaskbarModel.js', 'Reach.js'):
+    for helper in ('Settings.qml', 'TaskbarModel.js', 'Reach.js', 'Layouts.js'):
       shutil.copy(qml.parent / helper, self.shell_dir / helper)
     # The repo's defaults, and settings of the test's own (none unless it writes some).
     self.settings_json = self.scratch / 'windows-like-settings.json'
+    # Never the real shell.json: the plugin swaps bars in it (WindowsLike.qml).
+    (self.scratch / 'omarchy').mkdir(exist_ok=True)
     shell_env = dict(self.env, OMARCHY_WINDOWS_LIKE_ROOT=str(qml.parent), OMARCHY_WINDOWS_LIKE_SETTINGS_JSON=str(self.settings_json),
+                     OMARCHY_WINDOWS_LIKE_SHELL_CONFIG=str(self.scratch / 'omarchy'), XDG_STATE_HOME=str(self.scratch / 'state'),
                      **(env or {}))
     self.shell_log = (self.artifacts / 'shell.log').open('w')
     proc = subprocess.Popen(['qs', '-p', str(self.shell_dir)], env=shell_env, stdout=self.shell_log, stderr=self.shell_log)

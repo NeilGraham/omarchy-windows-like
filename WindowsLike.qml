@@ -8,6 +8,7 @@ import qs.Commons // qmllint disable import
 import qs.Commons as Commons // qmllint disable import
 import "TaskbarModel.js" as Model
 import "Reach.js" as Reach
+import "Layouts.js" as Layouts
 
 // Windows-style window snapping for Omarchy's floating workspaces.
 //
@@ -1087,6 +1088,8 @@ Item {
             var data = String(event.data);
             if (data.indexOf("windows-like:") === 0)
                 root.handleDragEvent(data.slice("windows-like:".length));
+            else if (data.indexOf("windows-like-layout:") === 0)
+                root.showLook(data.slice("windows-like-layout:".length));
             else if (data === "windows-like-toggle")
                 root.toggle();
             else if (data.indexOf("windows-like-maximize:") === 0) {
@@ -1269,13 +1272,109 @@ Item {
         }
     }
 
+    // Omarchy's shell config folder; tests point it at a scratch one.
+    readonly property string omarchyConfigDir: Quickshell.env("OMARCHY_WINDOWS_LIKE_SHELL_CONFIG") || (Quickshell.env("HOME") + "/.config/omarchy")
+
     FileView {
-        path: Quickshell.env("HOME") + "/.config/omarchy/shell.json"
+        id: shellJsonFile
+        path: root.omarchyConfigDir + "/shell.json"
         watchChanges: true
         printErrors: false
+        blockLoading: true
+        atomicWrites: true
         onLoaded: root.loadSettings(text())
         onFileChanged: reload()
     }
+
+    // ---------- Workspace layouts: the bar for each ----------
+
+    // Windows is a workspace layout beside Omarchy's (hypr/windows-like.lua):
+    // as the focused workspace goes from one look to the other, Hyprland says
+    // so (windows-like-layout:windows or :omarchy) and the bar is swapped
+    // here, from files kept loaded and watched so nothing is read or started
+    // on the way: shell.json first, which the shell lays out again at once,
+    // then shell.toml for the height. See Layouts.js.
+    readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy-windows-like"
+    property string look: ""
+
+    FileView {
+        id: shellTomlFile
+        path: root.omarchyConfigDir + "/shell.toml"
+        watchChanges: true
+        printErrors: false
+        blockLoading: true
+        atomicWrites: true
+        onFileChanged: reload()
+    }
+    FileView {
+        id: windowsBarFile
+        path: root.stateDir + "/bar-windows.json"
+        watchChanges: true
+        printErrors: false
+        blockLoading: true
+        atomicWrites: true
+        onFileChanged: reload()
+    }
+    FileView {
+        id: windowsTomlFile
+        path: root.stateDir + "/bar-windows.toml"
+        watchChanges: true
+        printErrors: false
+        blockLoading: true
+        onFileChanged: reload()
+    }
+    FileView {
+        id: omarchyBarFile
+        path: root.stateDir + "/bar-backup.json"
+        watchChanges: true
+        printErrors: false
+        blockLoading: true
+        atomicWrites: true
+        onFileChanged: reload()
+    }
+    FileView {
+        id: dockVisibilityFile
+        path: root.stateDir + "/dock-visibility"
+        watchChanges: true
+        printErrors: false
+        blockLoading: true
+        atomicWrites: true
+        onFileChanged: reload()
+    }
+
+    function showLook(look) {
+        root.look = look;
+        var next = Layouts.swap({
+            look: look,
+            pluginId: root.pluginId,
+            config: shellJsonFile.text(),
+            toml: shellTomlFile.text(),
+            windowsBar: windowsBarFile.text(),
+            tomlLines: windowsTomlFile.text(),
+            omarchyBar: omarchyBarFile.text(),
+            dockVisibility: dockVisibilityFile.text()
+        });
+        if (!next)
+            return;
+        shellJsonFile.setText(next.config);
+        if (next.toml !== null)
+            shellTomlFile.setText(next.toml);
+        // What went out, kept for coming back.
+        if (next.omarchyBar !== null)
+            omarchyBarFile.setText(next.omarchyBar);
+        if (next.windowsBar !== null)
+            windowsBarFile.setText(next.windowsBar);
+        if (next.dockVisibility !== null)
+            dockVisibilityFile.setText(next.dockVisibility);
+    }
+
+    // As the shell starts (or this plugin loads), Hyprland says which look
+    // the focused workspace wants.
+    Process {
+        id: announceProc
+        command: ["hyprctl", "eval", "windows_like_announce()"]
+    }
+    Component.onCompleted: announceProc.running = true
 
     // ---------- UI ----------
 

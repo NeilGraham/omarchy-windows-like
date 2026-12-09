@@ -48,6 +48,12 @@ SETTINGS_LUA="$SETTINGS_DIR/settings.lua"
 DEFAULTS="$REPO/config/defaults.json"
 STATE_DIR="$HOME/.local/state/omarchy-windows-like"
 BAR_BACKUP="$STATE_DIR/bar-backup.json"
+# The taskbar as apply lays it out, and its lines for shell.toml: the shell
+# swaps them in on a Windows workspace (WindowsLike.qml).
+BAR_WINDOWS="$STATE_DIR/bar-windows.json"
+TOML_WINDOWS="$STATE_DIR/bar-windows.toml"
+# Omarchy's dock.visibility, kept while the dock is hidden for the taskbar.
+DOCK_VISIBILITY="$STATE_DIR/dock-visibility"
 SHELL_JSON="$HOME/.config/omarchy/shell.json"
 SHELL_TOML="$HOME/.config/omarchy/shell.toml"
 
@@ -263,18 +269,29 @@ edit_shell_json() {
 # icon sizes: with taskbar.largeIcons, the icons on the left and right of the
 # taskbar are drawn a little larger than Omarchy's slim bar draws them, and
 # the left's (indicators, world clock, updates: Omarchy's status slot) get the
-# same room as the right's, so both sides are spaced alike. A size the user set there themselves (a line
-# without our mark) is left alone. No height: all of ours come out.
-set_bar_height() {
-  local large=false
-  [[ -n ${1:-} ]] && large=$(setting '.taskbar.largeIcons != false')
-  python3 - "$SHELL_TOML" "${1:-}" "$large" <<'PY'
+# same room as the right's, so both sides are spaced alike. The taskbar's
+# lines (bar-windows.toml) are put in while it shows and taken out again for
+# Omarchy's bar; a size the user set there themselves (a line without our
+# mark) is left alone, by both this and the shell (WindowsLike.qml).
+taskbar_toml_lines() {
+  local height=$1 large
+  large=$(setting '.taskbar.largeIcons != false')
+  printf 'size-horizontal = %s\n' "$height"
+  if [[ $large == true ]]; then
+    printf '%s\n' "icon-slot = 30" "status-slot = 30" "icon-canvas = 17" "icon-font = 14" "icon-size = 14"
+  fi
+}
+
+# Puts the lines of a file (or none) into shell.toml's [bar], with our marks.
+set_bar_toml() {
+  python3 - "$SHELL_TOML" "${1:-}" <<'PY'
 import sys
-path, height, large = sys.argv[1], sys.argv[2], sys.argv[3] == "true"
+path, lines_file = sys.argv[1], sys.argv[2]
 try:
     text = open(path).read()
 except FileNotFoundError:
     text = ""
+mark = "# omarchy-windows-like taskbar"
 marks = ("# omarchy-windows-like taskbar height", "# omarchy-windows-like taskbar icons")
 lines = [l for l in text.splitlines() if not l.endswith(marks)]
 def own(key):
@@ -288,12 +305,11 @@ def own(key):
             return True
     return False
 entries = []
-if height:
-    entries.append(f"size-horizontal = {int(height)} {marks[0]}")
-    if large:
-        for key, value in (("icon-slot", 30), ("status-slot", 30), ("icon-canvas", 17), ("icon-font", 14), ("icon-size", 14)):
-            if not own(key):
-                entries.append(f"{key} = {value} {marks[1]}")
+if lines_file:
+    for l in open(lines_file).read().splitlines():
+        key = l.split("=")[0].strip()
+        if key and not own(key):
+            entries.append(f"{l} {marks[0] if key == 'size-horizontal' else marks[1]}")
 if entries:
     if "[bar]" in lines:
         at = lines.index("[bar]") + 1
@@ -311,10 +327,13 @@ for i, l in enumerate(lines):
     out.append(l)
 new = "\n".join(out).strip("\n")
 if new:
-    open(path, "w").write(new + "\n")
-elif text:
-    import os
-    os.remove(path)
+    new += "\n"
+if new != text:
+    if new:
+        open(path, "w").write(new)
+    elif text:
+        import os
+        os.remove(path)
 PY
 }
 
@@ -340,24 +359,23 @@ apply_taskbar() {
   tray_flyout=$(setting '.taskbar.trayFlyout != false')
 
   if [[ $enabled != true ]]; then
-    if [[ -f $BAR_BACKUP ]]; then
-      edit_shell_json --slurpfile bar "$BAR_BACKUP" '.bar = $bar[0]'
-      rm -f "$BAR_BACKUP"
-      say "Restored Omarchy's bar."
-    fi
-    set_bar_height ""
-    if ! dock_enabled; then
-      omarchy plugin enable omarchy.dock >/dev/null 2>&1 || true
-    fi
+    show_omarchy_bar
+    rm -f "$BAR_WINDOWS" "$TOML_WINDOWS"
     return 0
   fi
 
   mkdir -p "$STATE_DIR"
   if [[ ! -f $BAR_BACKUP ]]; then
-    jq '.bar // {}' "$SHELL_JSON" >"$BAR_BACKUP"
+    # Omarchy's bar as it is, or (the taskbar already showing, Omarchy's never
+    # kept) the taskbar's other widgets, at the top.
+    jq --arg id "$PLUGIN_ID" --argjson showing "$(taskbar_showing && echo true || echo false)" '
+      (.bar // {}) | if $showing then
+        (.layout // {}) |= with_entries(.value |= (if type == "array" then map(select(.id != $id)) else . end)) | .position = "top"
+      else . end' "$SHELL_JSON" >"$BAR_BACKUP"
   fi
 
-  edit_shell_json --slurpfile backup "$BAR_BACKUP" --arg id "$PLUGIN_ID" --arg style "$style" \
+  local bar
+  bar=$(jq --slurpfile backup "$BAR_BACKUP" --arg id "$PLUGIN_ID" --arg style "$style" \
     --arg position "$position" --argjson workspaces "$workspaces" --argjson desktops "$desktops" --argjson leftIds "$left_widgets" --argjson richWeather "$rich_weather" --argjson trayFlyout "$tray_flyout" '
     ($backup[0].layout // {}) as $old
     | ([($old.left // []), ($old.centerBegin // []), ($old.center // []), ($old.centerEnd // []), ($old.right // [])] | add) as $all
@@ -397,23 +415,82 @@ apply_taskbar() {
           right: ($rightWidgets + [$taskbarClock]),
           tray: (if $trayFlyout then [] else ($old.tray // []) end)
         }
-      })'
-  set_bar_height "$height"
-  # The dock would sit on top of windows and duplicate the taskbar.
-  if dock_enabled; then
-    omarchy plugin disable omarchy.dock >/dev/null 2>&1 || true
+      })
+    | .bar' "$SHELL_JSON") || fail "could not lay out the taskbar"
+  printf '%s\n' "$bar" >"$BAR_WINDOWS.new" && mv -f "$BAR_WINDOWS.new" "$BAR_WINDOWS"
+  taskbar_toml_lines "$height" >"$TOML_WINDOWS.new" && mv -f "$TOML_WINDOWS.new" "$TOML_WINDOWS"
+
+  # The shell swaps bars as the focused workspace's layout changes
+  # (WindowsLike.qml); a taskbar already showing takes the new one now.
+  if taskbar_showing; then
+    show_taskbar
+  fi
+  # Omarchy's dock stays loaded, hidden on Windows workspaces (dock.visibility
+  # off, just set), so the switch has no plugin to start.
+  if ! dock_enabled; then
+    omarchy plugin enable omarchy.dock >/dev/null 2>&1 || true
   fi
 }
 
-apply_floating_default() {
+# Whether the bar in shell.json is the taskbar.
+taskbar_showing() {
+  jq -e --arg id "$PLUGIN_ID" '[(.bar.layout // {})[]? | arrays | .[] | select(.id == $id and (.part == "start" or .part == "apps"))] | length > 0' \
+    "$SHELL_JSON" >/dev/null 2>&1
+}
+
+# The taskbar (bar-windows.json) in shell.json, with Omarchy's dock hidden and
+# the taskbar's height; the shell does the same (WindowsLike.qml).
+show_taskbar() {
+  [[ -f $BAR_WINDOWS ]] || return 0
+  if ! taskbar_showing; then
+    jq '.bar // {}' "$SHELL_JSON" >"$BAR_BACKUP.new" && mv -f "$BAR_BACKUP.new" "$BAR_BACKUP"
+    local visibility
+    visibility=$(jq -r '.dock.visibility // empty' "$SHELL_JSON")
+    [[ -n $visibility && $visibility != off ]] && printf '%s\n' "$visibility" >"$DOCK_VISIBILITY"
+  fi
+  edit_shell_json --slurpfile bar "$BAR_WINDOWS" '.bar = $bar[0] | .dock = ((.dock // {}) + {visibility: "off"})'
+  set_bar_toml "$TOML_WINDOWS"
+}
+
+# Omarchy's own bar (bar-backup.json), dock and bar height back in place.
+show_omarchy_bar() {
+  if taskbar_showing; then
+    [[ -d $STATE_DIR ]] && jq '.bar // {}' "$SHELL_JSON" >"$BAR_WINDOWS.new" && mv -f "$BAR_WINDOWS.new" "$BAR_WINDOWS"
+    if [[ -f $BAR_BACKUP ]]; then
+      edit_shell_json --slurpfile bar "$BAR_BACKUP" '.bar = $bar[0]'
+    else
+      edit_shell_json --arg id "$PLUGIN_ID" '(.bar.layout // {}) |= with_entries(.value |= (if type == "array" then map(select(.id != $id)) else . end))'
+    fi
+  fi
+  local visibility=first-app
+  [[ -f $DOCK_VISIBILITY ]] && visibility=$(<"$DOCK_VISIBILITY")
+  if [[ $(jq -r '.dock.visibility // empty' "$SHELL_JSON") == off ]]; then
+    edit_shell_json --arg v "$visibility" '.dock.visibility = $v'
+  fi
+  set_bar_toml ""
+}
+
+# general.defaultLayout: the layout of workspaces without one of their own,
+# Omarchy's three or Windows (hypr/windows-like.lua), which is floating to
+# Omarchy. Settings from before it had general.floatingDefault instead.
+default_layout() {
+  local layout
+  layout=$(setting '.general.defaultLayout // empty')
+  if [[ -z $layout ]]; then
+    [[ $(setting '.general.floatingDefault') == false ]] && layout=dwindle || layout=windows
+  fi
+  [[ $layout == windows && $(setting '.taskbar.enabled') != true ]] && layout=floating
+  echo "$layout"
+}
+
+apply_default_layout() {
   command -v omarchy >/dev/null || return 0
   local want current
-  want=$(setting '.general.floatingDefault')
+  want=$(default_layout)
+  [[ $want == windows ]] && want=floating
   current=$(omarchy hyprland workspace layout default 2>/dev/null || echo "")
-  if [[ $want == true && $current != floating ]]; then
-    omarchy hyprland workspace layout default floating >/dev/null
-  elif [[ $want != true && $current == floating ]]; then
-    omarchy hyprland workspace layout default dwindle >/dev/null
+  if [[ $want != "$current" ]]; then
+    omarchy hyprland workspace layout default "$want" >/dev/null
   fi
 }
 
@@ -426,12 +503,23 @@ apply_compatibility() {
   "$COMPAT" compat sync >/dev/null 2>&1 || true
 }
 
+# general.floatingDefault became general.defaultLayout: off was tiling.
+migrate_settings() {
+  [[ -f $SETTINGS ]] || return 0
+  jq -e '.general | has("floatingDefault")' "$SETTINGS" >/dev/null 2>&1 || return 0
+  local tmp
+  tmp=$(mktemp "$SETTINGS.XXXXXX")
+  jq '.general |= ((if has("defaultLayout") then . else . + {defaultLayout: (if .floatingDefault == false then "dwindle" else "windows" end)} end) | del(.floatingDefault))' \
+    "$SETTINGS" >"$tmp" && mv -f "$tmp" "$SETTINGS" || rm -f "$tmp"
+}
+
 cmd_apply() {
   command -v jq >/dev/null || fail "jq is required"
   seed_settings
+  migrate_settings
   write_settings_lua
   apply_taskbar
-  apply_floating_default
+  apply_default_layout
   apply_compatibility
   if command -v hyprctl >/dev/null && hyprctl version >/dev/null 2>&1; then
     hyprctl reload >/dev/null
@@ -461,13 +549,34 @@ cmd_build() {
   reload_shell
 }
 
+# After Super + L (hypr/windows-like.lua): Omarchy's notice, as its own layout
+# command gives it (one notice, replaced on each press), and its bar's layout
+# button and dock read the layout again.
+cmd_layout_changed() {
+  local message state last id
+  case ${1:-} in
+    windows) message="Workspace layout set to Windows" ;;
+    dwindle) message=$(omarchy-i18n layout.workspaceTiling 2>/dev/null || echo "Workspace layout set to tiling") ;;
+    floating) message=$(omarchy-i18n layout.workspaceFloating 2>/dev/null || echo "Workspace layout set to floating") ;;
+    scrolling) message=$(omarchy-i18n layout.workspaceScrolling 2>/dev/null || echo "Workspace layout set to scrolling") ;;
+    *) fail "layout-changed: windows, dwindle, floating or scrolling" ;;
+  esac
+  state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layout-notification"
+  [[ -r $state ]] && read -r last <"$state"
+  if id=$(omarchy-notification-send -p -r "${last:-0}" -g 󱂬 "$message" 2>/dev/null) && [[ $id =~ ^[0-9]+$ ]]; then
+    mkdir -p "$(dirname "$state")" && printf '%s\n' "$id" >"$state"
+  fi
+  omarchy-shell -q omarchy.workspaces refresh 2>/dev/null || true
+  omarchy-shell -q omarchy.dock refresh 2>/dev/null || true
+}
+
 cmd_status() {
   say "repo:        $REPO"
   say "plugin:      $([[ -f $LIB ]] && echo "$LIB (built for Hyprland $(cat "$STAMP" 2>/dev/null))" || echo "not built")"
   say "running:     Hyprland $(hyprland_version), drag-events $(hyprctl plugin list -j 2>/dev/null | jq -r 'if any(.[]?; .name == "windows-like-drag-events") then "loaded" else "not loaded" end' 2>/dev/null || echo unknown)"
   say "hyprland.lua: $(grep -qxF "$REQUIRE_LINE" "$HYPR_MAIN" 2>/dev/null && echo "requires hypr.windows-like" || echo "not hooked up")"
   say "update hook: $([[ -x $HOOK_FILE ]] && echo installed || echo "not installed")"
-  say "default layout: $(omarchy hyprland workspace layout default 2>/dev/null || echo unknown)"
+  say "default layout: $(default_layout)"
   say "windows programs: $("$COMPAT" compat status --json 2>/dev/null | jq -r '
     (if .ready then "ready" elif (.missing | length) > 0 then "needs " + (.missing | join(", ")) else (.reason // "not ready") end)
     + ", " + .layer + (if .resolved.name != "" then " (" + .resolved.name + ")" else "" end)
@@ -475,11 +584,8 @@ cmd_status() {
 }
 
 cmd_uninstall() {
-  if [[ -f $BAR_BACKUP ]]; then
-    edit_shell_json --slurpfile bar "$BAR_BACKUP" '.bar = $bar[0]'
-    rm -f "$BAR_BACKUP"
-  fi
-  set_bar_height ""
+  show_omarchy_bar
+  rm -f "$BAR_BACKUP" "$BAR_WINDOWS" "$TOML_WINDOWS" "$DOCK_VISIBILITY"
   # Taskbar widgets left in a bar that is still in use.
   edit_shell_json --arg id "$PLUGIN_ID" '(.bar.layout // {}) |= with_entries(.value |= map(select(.id != $id)))'
   if ! dock_enabled; then
@@ -509,6 +615,7 @@ case ${1:-} in
   run | compat) exec "$COMPAT" "$@" ;;
   status) cmd_status ;;
   uninstall) cmd_uninstall ;;
+  layout-changed) shift; cmd_layout_changed "$@" ;;
   -h | --help | help) usage ;;
   *) usage >&2; exit 2 ;;
 esac

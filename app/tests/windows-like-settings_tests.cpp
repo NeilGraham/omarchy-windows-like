@@ -216,7 +216,7 @@ private slots:
                                    "start.showRecentlyInstalled", "snapping.edges", "snapping.corners", "snapping.fillSpace", "snapping.topMaximizes",
                                    "snapping.picker", "snapping.assist", "snapping.stretch", "snapping.restoreSize", "snapping.gaps",
                                    "resizing.sides", "resizing.joint", "tabs.enabled", "tabs.terminalShortcuts", "tabs.terminalNames",
-                                   "general.floatingDefault", "general.superZ", "animations.enabled",
+                                   "general.defaultLayout", "general.superZ", "animations.enabled",
                                    // Compatibility: the settings its page changes, and the ones a reset keeps.
                                    "compatibility.layer", "compatibility.version", "compatibility.customPath",
                                    "compatibility.prefix", "compatibility.folders.programs", "compatibility.folders.data",
