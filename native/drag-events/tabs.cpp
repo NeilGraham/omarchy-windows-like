@@ -962,14 +962,15 @@ public:
       if (separator)
         rect({t.x + t.w - 1, t.y + t.h * 0.25, 1, t.h * 0.5}, SEP, clip);
 
-      // Title, centered in the tab, clear of the close button at its right
-      // (as in Windows 11's tabs). A tab narrower than the minimum takes the
-      // difference from the room at its left.
+      // Title from the tab's left edge, as in Windows 11's tabs, up to the
+      // close button at its right.
       const auto cb = closeBoxAt(l, t);
       const double closeW = cb.w + 12;
-      const double leftW = std::clamp(closeW - std::max(0.0, cfg.minWidth->value() - t.w), 8.0, closeW);
-      const int maxW = std::max(1, static_cast<int>((t.w - closeW - leftW) * scale));
-      tex(textTexture(labelFor(tw), isCurrent ? TEXT : TEXTIN, fontPx, maxW), {t.x + (leftW + t.w - closeW) / 2, t.y + t.h / 2}, clip);
+      const double pad = 10;
+      const int maxW = std::max(1, static_cast<int>((t.w - closeW - pad) * scale));
+      const auto title = textTexture(labelFor(tw), isCurrent ? TEXT : TEXTIN, fontPx, maxW);
+      if (title)
+        tex(title, {t.x + pad + title->m_size.x / scale / 2, t.y + t.h / 2}, clip);
 
       if (showClose) {
         if (closeHovered)
