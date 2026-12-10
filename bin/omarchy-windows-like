@@ -21,6 +21,8 @@ Usage: omarchy-windows-like <command>
   compat     Windows programs: status, layers, versions, install, programs,
              files, uninstall, undo, snapshots, kill... (compat --help lists them)
   status     Show what is installed
+  open       Run a Linux program or script as a double-click in Files does:
+             omarchy-windows-like open <file>
   minimize   Minimize a window to the taskbar (the active one, or: minimize <address>)
   uninstall  Undo everything setup did (the default layout is left as it is)
 USAGE
@@ -498,6 +500,13 @@ apply_default_layout() {
 # Opening .exe and .msi files from Files follows compatibility.enabled and
 # .handleFiles, and Start's entries for Windows programs follow the layer
 # (their windows are named differently under Proton and Wine).
+# Linux programs and scripts run from Files (bin/windows-like-open), unless
+# files.runPrograms is false.
+apply_open() {
+  command -v python3 >/dev/null || return 0
+  "$REPO/bin/windows-like-open" associate auto || true
+}
+
 apply_compatibility() {
   [[ -x $COMPAT ]] && command -v python3 >/dev/null || return 0
   "$COMPAT" compat associate auto || true
@@ -522,6 +531,7 @@ cmd_apply() {
   apply_taskbar
   apply_default_layout
   apply_compatibility
+  apply_open
   if command -v hyprctl >/dev/null && hyprctl version >/dev/null 2>&1; then
     hyprctl reload >/dev/null
   fi
@@ -621,6 +631,7 @@ cmd_uninstall() {
   fi
   # The .exe and .msi association; Windows programs and their entries stay.
   "$COMPAT" compat associate remove 2>/dev/null || true
+  "$REPO/bin/windows-like-open" associate off 2>/dev/null || true
   remove_require
   remove_fzf_binding
   rm -f "$HYPR_STUB" "$HOOK_FILE"
@@ -645,6 +656,7 @@ case ${1:-} in
   uninstall) cmd_uninstall ;;
   layout-changed) shift; cmd_layout_changed "$@" ;;
   minimize) shift; cmd_minimize "$@" ;;
+  open) shift; exec "$REPO/bin/windows-like-open" "$@" ;;
   -h | --help | help) usage ;;
   *) usage >&2; exit 2 ;;
 esac

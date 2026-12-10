@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""Linux programs open from Files as Windows programs do: a double-click runs
+them. Files (Folio) opens a file with the default app for its type, so a
+hidden desktop entry is made the default for the types of Linux programs and
+scripts, and it runs this:
+
+  windows-like-open <file>        run it (what the desktop entry does)
+  windows-like-open associate on|off|auto
+                                  make the entry the default for those types,
+                                  or put back what opened them before; auto
+                                  follows settings.json files.runPrograms
+  windows-like-open kind <file>   what it would do, as JSON (for tests)
+
+What a double-click does:
+  - An app (a program that opens windows, or an AppImage) starts on its own.
+  - A program for the terminal, or a script, runs in a terminal that stays
+    open afterwards, so what it printed can be read.
+  - A .sh runs as soon as it is double-clicked; other scripts (Python, Perl,
+    Ruby...) run only when marked executable, and open in the editor, as
+    before, when not: a double-click on a .py in a project shouldn't run it.
+  - A file not marked executable yet (a download) is asked about first, as
+    Windows asks about a program from the internet: Run marks it executable,
+    so it isn't asked about again. Nothing runs without the question.
+  - A library or anything else that isn't a program opens with what opened
+    it before, if anything did.
+"""
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+from pathlib import Path
+
+ENTRY = 'windows-like-open.desktop'
+# Programs. A program built position-independent can be typed as a library
+# (application/x-sharedlib): what it really is is read from the file.
+PROGRAM_TYPES = ('application/x-executable', 'application/x-pie-executable', 'application/x-sharedlib',
+                 'application/vnd.appimage', 'application/x-iso9660-appimage')
+SCRIPT_TYPES = ('application/x-shellscript', 'text/x-shellscript', 'text/x-python', 'text/x-python3',
+                'application/x-perl', 'text/x-perl', 'application/x-ruby')
+TYPES = PROGRAM_TYPES + SCRIPT_TYPES
+SECTION = '[Default Applications]'
+EDITOR = 'omarchy-launch-editor.desktop'
+
+# Libraries a program with windows links: the toolkits and display protocols.
+GUI_LIBRARIES = ('libwayland-client', 'libX11', 'libxcb.so', 'libgtk-', 'libgdk-', 'libQt5Gui', 'libQt6Gui',
+                 'libSDL2', 'libSDL3', 'libglfw', 'libfltk', 'libwx_', 'libEGL', 'libGL.so', 'libvulkan',
+                 'libelementary', 'libcef', 'libelectron', 'libnode')
+
+
+def home():
+  return Path(os.environ.get('HOME') or os.path.expanduser('~'))
+
+
+def config_home():
+  return Path(os.environ.get('XDG_CONFIG_HOME') or home() / '.config')
+
+
+def data_home():
+  return Path(os.environ.get('XDG_DATA_HOME') or home() / '.local/share')
+
+
+def state_home():
+  return Path(os.environ.get('XDG_STATE_HOME') or home() / '.local/state')
+
+
+def mimeapps():
+  return config_home() / 'mimeapps.list'
+
+
+def before_file():
+  """What opened each type before the entry did."""
+  return state_home() / 'omarchy-windows-like/open-before.json'
+
+
+def cli():
+  """omarchy-windows-like, spelled out: a launcher's PATH may not have it."""
+  return str(home() / '.local/bin/omarchy-windows-like')
+
+
+# ---------- What a file is ----------
+
+def readelf(path, flag):
+  try:
+    return subprocess.run(['readelf', flag, '-W', '--', str(path)], capture_output=True, text=True, timeout=10,
+                          env=dict(os.environ, LC_ALL='C'), check=False).stdout
+  except (OSError, subprocess.SubprocessError):
+    return ''
+
+
+def kind_of(path):
+  """'app', 'terminal' (a program for the terminal), 'script', 'library', or
+  None for anything else."""
+  try:
+    with open(path, 'rb') as f:
+      head = f.read(16)
+  except OSError:
+    return None
+  if head[:4] == b'\x7fELF':
+    # AppImages say so in the ELF header's padding: AI and their type.
+    if head[8:10] == b'AI' or path.name.lower().endswith('.appimage'):
+      return 'app'
+    headers = readelf(path, '-l')
+    if 'program interpreter' not in headers and 'Elf file type is EXEC' not in headers:
+      return 'library'
+    needed = readelf(path, '-d')
+    if any(lib in line for line in needed.splitlines() if '(NEEDED)' in line for lib in GUI_LIBRARIES):
+      return 'app'
+    return 'terminal'
+  if head[:2] == b'#!' or path.suffix.lower() == '.sh':
+    return 'script'
+  return None
+
+
+def mime_of(path):
+  try:
+    return subprocess.run(['xdg-mime', 'query', 'filetype', str(path)], capture_output=True, text=True, timeout=10,
+                          check=False).stdout.strip()
+  except (OSError, subprocess.SubprocessError):
+    return ''
+
+
+# ---------- Doing it ----------
+
+def notify(title, body):
+  if shutil.which('notify-send'):
+    subprocess.run(['notify-send', '-a', 'Files', '--', title, body], check=False, timeout=10)
+
+
+def ask(path, script):
+  """Run, edit (scripts) or None, from a question; None without a display."""
+  if not shutil.which('zenity') or not (os.environ.get('WAYLAND_DISPLAY') or os.environ.get('DISPLAY')):
+    return None
+  text = (f'“{path.name}” isn\'t marked as a program yet.\n\n'
+          'Only run programs from people and places you trust. Running it marks it as a program, '
+          'so you won\'t be asked again.')
+  command = ['zenity', '--question', '--title', 'Run this program?', '--icon', 'dialog-warning', '--width', '460',
+             '--text', text, '--ok-label', 'Run', '--cancel-label', 'Cancel']
+  if script:
+    command += ['--extra-button', 'Open in editor']
+  answer = subprocess.run(command, capture_output=True, text=True, check=False)
+  if answer.returncode == 0:
+    return 'run'
+  if script and answer.stdout.strip() == 'Open in editor':
+    return 'edit'
+  return None
+
+
+def detached(command, cwd):
+  subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                   start_new_session=True)
+
+
+def run_app(path):
+  launcher = ['uwsm-app', '--'] if shutil.which('uwsm-app') else []
+  detached(launcher + [str(path)], str(path.parent))
+
+
+# In the terminal: the program, then what it ended with, kept on screen.
+HOLD = ('"$1"; status=$?; printf "\\n[%s exited with %d. Press Enter to close.]" "${1##*/}" "$status"; '
+        'read -r _')
+
+
+def run_in_terminal(path):
+  if not shutil.which('xdg-terminal-exec'):
+    notify('Couldn\'t run ' + path.name, 'There is no terminal to run it in (xdg-terminal-exec).')
+    return
+  detached(['xdg-terminal-exec', '--dir=' + str(path.parent), '--', 'bash', '-c', HOLD, 'bash', str(path)],
+           str(path.parent))
+
+
+def open_as_before(path, mime, script=False):
+  """With what opened this type before; scripts in the editor, failing that."""
+  app = load_before().get('defaults', {}).get(mime)
+  if not app and (script or mime in SCRIPT_TYPES or mime.startswith('text/')):
+    app = EDITOR
+  if app and app != ENTRY and shutil.which('gtk-launch'):
+    detached(['gtk-launch', app, str(path)], str(path.parent))
+    return True
+  return False
+
+
+def open_file(name):
+  path = Path(name).absolute()
+  if not path.is_file():
+    notify('Couldn\'t open ' + path.name, 'It isn\'t a file.')
+    return 1
+  kind = kind_of(path)
+  mime = mime_of(path)
+  executable = os.access(path, os.X_OK)
+  script = kind == 'script'
+  if script and not executable and path.suffix.lower() != '.sh':
+    kind = None  # a script that isn't marked to run is for reading
+  if kind in (None, 'library'):
+    if not open_as_before(path, mime, script):
+      notify('Couldn\'t open ' + path.name,
+             'It is a library, not a program.' if kind == 'library' else 'No app is set up to open it.')
+    return 0
+  if not executable:
+    answer = ask(path, kind == 'script')
+    if answer == 'edit':
+      open_as_before(path, mime, True)
+      return 0
+    if answer != 'run':
+      return 0
+    try:
+      os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+    except OSError as error:
+      notify('Couldn\'t run ' + path.name, f'It couldn\'t be marked as a program: {error.strerror}.')
+      return 1
+  if kind == 'app':
+    run_app(path)
+  else:
+    run_in_terminal(path)
+  return 0
+
+
+# ---------- The association ----------
+
+def load_before():
+  """{"defaults": type -> the app that opened it, for opening what isn't run;
+  "lines": type -> what mimeapps.list said, put back as it was when off}."""
+  try:
+    data = json.loads(before_file().read_text(encoding='utf-8'))
+  except (OSError, ValueError):
+    data = {}
+  if not isinstance(data, dict):
+    data = {}
+  return {'defaults': dict(data.get('defaults') or {}), 'lines': dict(data.get('lines') or {})}
+
+
+def default_for(mime):
+  try:
+    return subprocess.run(['xdg-mime', 'query', 'default', mime], capture_output=True, text=True, timeout=10,
+                          check=False).stdout.strip()
+  except (OSError, subprocess.SubprocessError):
+    return ''
+
+
+def entry_text():
+  return '\n'.join([
+    '[Desktop Entry]', 'Type=Application', 'Name=Run program', 'Comment=Run a Linux program or script',
+    f'Exec="{cli()}" open %f', 'Icon=application-x-executable', 'Terminal=false', 'NoDisplay=true',
+    'MimeType=' + ';'.join(TYPES) + ';', '',
+  ])
+
+
+def defaults_text(text, on, lines):
+  """mimeapps.list with the types pointed at the entry, or back at the lines
+  it had for them before; the lines it has for them now, as found."""
+  out, section, placed, found = [], None, False, {}
+  wanted = [f'{t}={ENTRY}' for t in TYPES] if on else [f'{t}={lines[t]}' for t in TYPES if lines.get(t)]
+  for line in text.splitlines():
+    stripped = line.strip()
+    if stripped.startswith('['):
+      if section == SECTION and not placed:
+        out += wanted
+        placed = True
+      section = stripped
+      out.append(line)
+      continue
+    if section == SECTION and '=' in stripped and stripped.split('=', 1)[0].strip() in TYPES:
+      kind, value = (s.strip() for s in stripped.split('=', 1))
+      if value.rstrip(';') != ENTRY:
+        found[kind] = value
+      # Ours go, and so does another choice while this is on; when off, only
+      # ours (what was there before comes back in their place).
+      if on or value.rstrip(';') == ENTRY:
+        continue
+      wanted = [w for w in wanted if not w.startswith(kind + '=')]
+    out.append(line)
+  if not placed and wanted:
+    if section != SECTION:
+      if out and out[-1].strip():
+        out.append('')
+      out.append(SECTION)
+    out += wanted
+  return ('\n'.join(out).rstrip('\n') + '\n' if out else ''), found
+
+
+def associate(on):
+  entry = data_home() / 'applications' / ENTRY
+  try:
+    text = mimeapps().read_text(encoding='utf-8')
+  except OSError:
+    text = ''
+  before = load_before()
+  if on:
+    # What opens each type now, unless it is already this.
+    for kind in TYPES:
+      now = default_for(kind)
+      if now and now != ENTRY:
+        before['defaults'][kind] = now
+  new, found = defaults_text(text, on, before['lines'])
+  if on:
+    before['lines'].update(found)
+    before_file().parent.mkdir(parents=True, exist_ok=True)
+    before_file().write_text(json.dumps(before, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    if not entry.is_file() or entry.read_text(encoding='utf-8') != entry_text():
+      entry.write_text(entry_text(), encoding='utf-8')
+  if new != text:
+    mimeapps().parent.mkdir(parents=True, exist_ok=True)
+    mimeapps().write_text(new, encoding='utf-8')
+  if not on:
+    entry.unlink(missing_ok=True)
+    before_file().unlink(missing_ok=True)
+
+
+def wanted_on():
+  try:
+    settings = json.loads((config_home() / 'omarchy-windows-like/settings.json').read_text(encoding='utf-8'))
+    return (settings.get('files') or {}).get('runPrograms', True) is not False
+  except (OSError, ValueError, AttributeError):
+    return True
+
+
+def main(argv):
+  if len(argv) == 2 and argv[0] == 'kind':
+    path = Path(argv[1]).absolute()
+    print(json.dumps({'kind': kind_of(path), 'mime': mime_of(path), 'executable': os.access(path, os.X_OK)}))
+    return 0
+  if len(argv) == 2 and argv[0] == 'associate' and argv[1] in ('on', 'off', 'auto'):
+    associate(wanted_on() if argv[1] == 'auto' else argv[1] == 'on')
+    return 0
+  if len(argv) == 1 and argv[0] not in ('-h', '--help'):
+    return open_file(argv[0])
+  print(__doc__.strip(), file=sys.stderr)
+  return 2
+
+
+if __name__ == '__main__':
+  sys.exit(main(sys.argv[1:]))

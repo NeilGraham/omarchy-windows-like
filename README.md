@@ -476,6 +476,27 @@ it by a best guess. Under *Proton from Steam* a console program runs but its
 output doesn't reach the terminal (Valve's build starts programs through its
 stand-in for Steam); the other layers pass it on.
 
+## Linux programs from Files
+
+A double-click in Files runs a Linux program, as Windows runs a program:
+
+- An app (a program that opens windows, or an `.AppImage`) starts.
+- A program for the terminal, or a `.sh` script, runs in a terminal that stays
+  open afterwards with what it printed.
+- Other scripts (Python, Perl, Ruby) run when marked executable, and open in the
+  editor, as before, when not.
+- A file not marked executable yet, such as a download, is asked about first:
+  *Run* marks it executable, so it isn't asked about again. Scripts also offer
+  *Open in editor*.
+- A library, or anything else that isn't a program, opens with what opened it
+  before.
+
+Which programs have windows is read from the libraries they link (`readelf`),
+without running them. `omarchy-windows-like apply` makes a hidden entry
+(`windows-like-open.desktop`) the default for these types and keeps what
+opened them before, which `files.runPrograms: false` in settings.json (then
+`apply`) or `uninstall` puts back.
+
 ## Install
 
 Requires Omarchy 4 (Hyprland 0.56+ with the Lua config) and a compiler
@@ -571,6 +592,7 @@ python -I tests/test_display_loss.py
 python -I tests/test_display_return_look.py
 python -I tests/test_titlebar_buttons.py
 python -I tests/test_look_keeps_places.py
+python -I tests/test_open_linux.py
 python -I tests/test_keys.py native/drag-events/drag-events.so
 python -I tests/test_snap_fill.py native/drag-events/drag-events.so
 python -I tests/test_joint_resize.py native/drag-events/drag-events.so
