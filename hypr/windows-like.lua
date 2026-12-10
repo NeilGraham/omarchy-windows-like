@@ -755,6 +755,23 @@ if windows_layout_on then
   end)
 end
 
+-- Alt + Enter: the focused window full screen, without borders or bars, and
+-- back, as games and many programs on Windows have it. On a Windows workspace;
+-- on Omarchy's looks the key is the app's. A Windows program under Wine gets
+-- it too: it goes full screen on Alt + Enter itself, as on Windows, and the
+-- two would undo each other.
+if windows_layout_on and setting("general.altEnter", true) then
+  hl.bind("ALT + RETURN", function()
+    local window = hl.get_active_window()
+    local class = window and string.lower(tostring(window.initial_class or "")) or ""
+    local windows_program = window and window.xwayland and (class:match("^steam_app_") or class:match("%.exe$"))
+    if not window or windows_program or not on_windows_workspace() then
+      return { pass_event = true }
+    end
+    hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle", window = "address:" .. window.address }))
+  end, { description = "Full screen" })
+end
+
 -- ---------- Animations ----------
 
 -- Snapped windows glide into their zone, as on Windows. Hyprland animates a

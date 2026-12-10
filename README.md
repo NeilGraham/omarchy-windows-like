@@ -277,6 +277,11 @@ already open (`general.taskManager`, *Ctrl + Shift + Esc opens Task Manager*
 in Settings). Until the app is installed the key opens Omarchy's Activity
 (btop) instead.
 
+**Alt + Enter** makes the focused window full screen, without borders or
+bars, and back, on a Windows workspace (`general.altEnter`). On Omarchy's
+layouts the key is the app's, and a Windows program gets it too: it goes full
+screen on Alt + Enter itself, as on Windows.
+
 **Default workspace layout:** setup (and `apply`) makes Windows the
 default layout (floating, to Omarchy), so every workspace without a layout
 of its own has the taskbar; *Default workspace layout* in Settings picks
@@ -593,6 +598,7 @@ python -I tests/test_display_return_look.py
 python -I tests/test_titlebar_buttons.py
 python -I tests/test_look_keeps_places.py
 python -I tests/test_open_linux.py
+python -I tests/test_alt_enter.py
 python -I tests/test_keys.py native/drag-events/drag-events.so
 python -I tests/test_snap_fill.py native/drag-events/drag-events.so
 python -I tests/test_joint_resize.py native/drag-events/drag-events.so
