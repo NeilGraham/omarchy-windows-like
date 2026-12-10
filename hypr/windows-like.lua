@@ -404,6 +404,120 @@ hl.on("monitor.added", announce_soon)
 hl.on("monitor.removed", announce_soon)
 hl.on("workspace.move_to_monitor", announce_soon)
 hl.on("workspace.removed", announce_soon)
+
+-- Workspaces keep their numbers through standby. When the only display goes,
+-- Omarchy's per-monitor workspaces (monitor-workspaces.lua) give Hyprland's
+-- stand-in monitor a block of its own and renumber what it holds (1 -> 11);
+-- when the display comes back, Hyprland has already parked it on 1, the
+-- lowest free number, so Omarchy brings 11 back as 2. The windows of
+-- workspace 1 wake up on 2, with workspace 2's layout. So: as the last real
+-- display goes, where each window is is written down (in a file, as Omarchy
+-- may reload the config on the way back), and once a display is back and
+-- Omarchy is done, a workspace whose windows all came from another number
+-- that is free again gets that number back. A second monitor going while
+-- another stays is Omarchy's to merge, and left as it does it.
+local away_file = state_home .. "/omarchy-windows-like/display-away.lua"
+
+local function real_monitors(gone)
+  local count = 0
+  for _, monitor in ipairs(hl.get_monitors() or {}) do
+    if monitor.name ~= gone and monitor.name ~= "FALLBACK" and not monitor.is_mirror then
+      count = count + 1
+    end
+  end
+  return count
+end
+
+local function regular(workspace)
+  return workspace and not workspace.special and tonumber(workspace.id) and tonumber(workspace.id) > 0
+end
+
+local function note_where_windows_are()
+  local lines = { "-- Written by omarchy-windows-like as the last display went (hypr/windows-like.lua).", "return {" }
+  for _, workspace in ipairs(hl.get_workspaces() or {}) do
+    if regular(workspace) and (workspace.windows or 0) > 0 then
+      for _, window in ipairs(hl.get_workspace_windows(tostring(workspace.id)) or {}) do
+        lines[#lines + 1] = string.format("  [%q] = %d,", tostring(window.address), workspace.id)
+      end
+    end
+  end
+  lines[#lines + 1] = "}"
+  os.execute("mkdir -p '" .. (state_home .. "/omarchy-windows-like"):gsub("'", "'\\''") .. "'")
+  local out = io.open(away_file .. ".new", "w")
+  if out then
+    out:write(table.concat(lines, "\n") .. "\n")
+    out:close()
+    os.rename(away_file .. ".new", away_file)
+  end
+end
+
+local function give_numbers_back(tries)
+  local ok, away = pcall(dofile, away_file)
+  if not ok or type(away) ~= "table" then
+    return
+  end
+  if real_monitors() == 0 then
+    return -- still away: kept for when a display comes
+  end
+  -- Each workspace with windows, and the numbers its windows had.
+  local from = {}
+  for address, id in pairs(away) do
+    local window = hl.get_window("address:" .. address)
+    local workspace = window and window.workspace
+    if regular(workspace) then
+      local now = tonumber(workspace.id)
+      from[now] = from[now] or {}
+      from[now][id] = true
+    end
+  end
+  local now_ids = {}
+  for now in pairs(from) do
+    now_ids[#now_ids + 1] = now
+  end
+  table.sort(now_ids)
+  local waiting = false
+  for _, now in ipairs(now_ids) do
+    local origins = {}
+    for id in pairs(from[now]) do
+      origins[#origins + 1] = id
+    end
+    local was = origins[1]
+    if #origins == 1 and was ~= now then
+      local there = hl.get_workspace(was)
+      if not there then
+        hl.dispatch(hl.dsp.workspace.change_id({ workspace = tostring(now), id = was }))
+      elseif (there.windows or 0) == 0 then
+        waiting = true -- the empty one Hyprland parked the display on, about to go
+      end
+    end
+  end
+  if waiting and (tries or 0) < 5 then
+    hl.timer(function() give_numbers_back((tries or 0) + 1) end, { type = "oneshot", timeout = 400 })
+    return
+  end
+  os.remove(away_file)
+  announce_soon()
+end
+
+hl.on("monitor.removed", function(monitor)
+  if real_monitors(monitor and monitor.name) ~= 0 then
+    return
+  end
+  local noted = io.open(away_file, "r")
+  if noted then
+    noted:close() -- the first note stands, if displays come and go in a row
+  else
+    note_where_windows_are()
+  end
+end)
+hl.on("monitor.added", function(monitor)
+  if monitor and monitor.name ~= "FALLBACK" then
+    hl.timer(function() give_numbers_back(0) end, { type = "oneshot", timeout = 500 })
+  end
+end)
+-- A config reload on the way back (Omarchy reloads for a display that came
+-- back without a mode) starts this file afresh: the note is still there.
+hl.timer(function() give_numbers_back(0) end, { type = "oneshot", timeout = 600 })
 hl.timer(function() announce(true) end, { type = "oneshot", timeout = 150 })
 
 -- Windows programs under Wine name their windows after the program
