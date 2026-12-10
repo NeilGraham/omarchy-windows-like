@@ -197,6 +197,11 @@ function entryForProcess(proc, entries, title, home) {
     return !!dir && dir !== homeDir && GENERIC_DIRS.indexOf(dir) < 0
   }
   var paths = [exe, cwd]
+  // An AppImage's program runs from its mount (/tmp/.mount_…), started by its
+  // AppRun, which needn't pass on the AppImage's path: the runtime leaves it
+  // in APPIMAGE.
+  if (proc.appimage)
+    paths.push(String(proc.appimage))
   for (var a = 0; a < args.length; a++) {
     var p = resolvePath(args[a], cwd)
     if (p)
@@ -212,10 +217,13 @@ function entryForProcess(proc, entries, title, home) {
     if (program.charAt(0) === "/" ? paths.indexOf(program) >= 0 : names.indexOf(program) >= 0)
       return list[i].id
   }
-  // 2. Out of its program's folder.
+  // 2. Out of its program's folder. Not an AppImage's: it is the whole app
+  // in one file, so the folder it sits in is a shelf other programs share
+  // (~/Emulation/emulators holds rpcs3.AppImage and pcsx2/…), and its own
+  // windows are found by rule 1 (it is started by its own path).
   for (var j = 0; j < list.length; j++) {
     var dir = dirName(list[j].program)
-    if (String(list[j].program || "").charAt(0) === "/" && specific(dir))
+    if (String(list[j].program || "").charAt(0) === "/" && specific(dir) && !/\.appimage$/i.test(list[j].program))
       for (var k = 0; k < paths.length; k++)
         if (within(paths[k], dir))
           return list[j].id

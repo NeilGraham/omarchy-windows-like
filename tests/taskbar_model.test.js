@@ -207,6 +207,19 @@ test("a window naming no app finds its entry from the folder its launcher script
   assert.equal(M.entryForProcess(proc, entries, " Skraper 1.4.9726", "/home/u"), "skraper")
 })
 
+test("an AppImage's folder is a shelf: another program under it is not that app", () => {
+  const shelf = entries.concat([{ id: "rpcs3", name: "RPCS3", command: ["/home/u/Emulation/emulators/rpcs3.AppImage"], workingDirectory: "" }])
+  // PCSX2's AppImage, run from its own folder under the same shelf.
+  const pcsx2 = { exe: "/tmp/.mount_pcsx2AB/usr/bin/pcsx2-qt", cwd: "/home/u/Emulation/emulators/pcsx2/v2.8.2", args: ["/home/u/Emulation/emulators/pcsx2/v2.8.2/pcsx2.AppImage", "-batch", "--", "/games/007.iso"] }
+  assert.equal(M.entryForProcess(pcsx2, shelf, "007 - From Russia with Love", "/home/u"), "")
+  // RPCS3's own window is still RPCS3's: started by its path, or by its
+  // AppRun, which leaves only APPIMAGE to say which AppImage it is.
+  const rpcs3 = { exe: "/tmp/.mount_rpcs3CD/usr/bin/rpcs3", cwd: "/home/u", args: ["/home/u/Emulation/emulators/rpcs3.AppImage"] }
+  assert.equal(M.entryForProcess(rpcs3, shelf, "RPCS3 0.0.38", "/home/u"), "rpcs3")
+  const apprun = { exe: "/tmp/.mount_rpcs3CD/usr/bin/rpcs3", cwd: "/home/u/Emulation/emulators", args: ["/tmp/.mount_rpcs3CD/usr/bin/rpcs3"], appimage: "/home/u/Emulation/emulators/rpcs3.AppImage" }
+  assert.equal(M.entryForProcess(apprun, shelf, "RPCS3 0.0.38", "/home/u"), "rpcs3")
+})
+
 test("by its program, by path or by name", () => {
   assert.equal(M.entryForProcess({ exe: "/usr/bin/gimp-3.0", cwd: "/home/u", args: ["gimp"] }, entries, "", "/home/u"), "gimp")
   assert.equal(M.entryForProcess({ exe: "/opt/game/bin/game.x86_64", cwd: "/home/u", args: ["/opt/game/bin/game.x86_64"] }, entries, "", "/home/u"), "game")

@@ -154,17 +154,18 @@ BarWidget {
   Process {
     id: processReader
     property var pids: []
-    // pid, executable and working folder, then the arguments split by \x1f.
-    command: ["sh", "-c", "for p in \"$@\"; do printf '%s\\t%s\\t%s\\t' \"$p\" \"$(readlink /proc/$p/exe 2>/dev/null)\" \"$(readlink /proc/$p/cwd 2>/dev/null)\"; tr '\\0' '\\037' < /proc/$p/cmdline 2>/dev/null; echo; done", "sh"].concat(pids)
+    // pid, executable, working folder and the AppImage it runs from (its
+    // APPIMAGE), then the arguments split by \x1f.
+    command: ["sh", "-c", "for p in \"$@\"; do printf '%s\\t%s\\t%s\\t%s\\t' \"$p\" \"$(readlink /proc/$p/exe 2>/dev/null)\" \"$(readlink /proc/$p/cwd 2>/dev/null)\" \"$(tr '\\0' '\\n' < /proc/$p/environ 2>/dev/null | sed -n 's/^APPIMAGE=//p' | head -n 1)\"; tr '\\0' '\\037' < /proc/$p/cmdline 2>/dev/null; echo; done", "sh"].concat(pids)
     stdout: StdioCollector {
       onStreamFinished: {
         var next = Object.assign({}, root.processInfo)
         var lines = String(text).split("\n")
         for (var i = 0; i < lines.length; i++) {
           var f = lines[i].split("\t")
-          if (f.length < 4 || !(Number(f[0]) > 0))
+          if (f.length < 5 || !(Number(f[0]) > 0))
             continue
-          next[Number(f[0])] = { exe: f[1], cwd: f[2], args: f.slice(3).join("\t").split("\x1f").filter(function(a) { return a !== "" }) }
+          next[Number(f[0])] = { exe: f[1], cwd: f[2], appimage: f[3], args: f.slice(4).join("\t").split("\x1f").filter(function(a) { return a !== "" }) }
         }
         // A process that has gone, or can't be read, is not asked about again.
         for (var j = 0; j < processReader.pids.length; j++)
