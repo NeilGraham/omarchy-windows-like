@@ -1108,6 +1108,13 @@ Item {
     // bar comes back on its screen, as Windows does (Reach.reachFix). "*"
     // checks every window. Never in the middle of a drag.
     property var titleBarChecks: []
+    // When the bar last swapped for a look. Omarchy's bar at the top and the
+    // taskbar at the bottom reserve different edges, and a layout change
+    // reloads Hyprland's config: checking every window then would push the
+    // ones at the top of the screen down under Omarchy's bar (and leave them
+    // there, behind the taskbar, once it is back), on every workspace. A look
+    // is a moment's view of the same windows, so they stay where they are.
+    property double lookChangedAt: 0
 
     function checkTitleBarSoon(address) {
         if ((address !== "*" && !root.validAddress(address)) || root.titleBarChecks.indexOf(address) !== -1)
@@ -1120,6 +1127,13 @@ Item {
         id: titleBarTimer
         interval: 500
         onTriggered: {
+            if (Date.now() - root.lookChangedAt < 3000 && root.titleBarChecks.indexOf("*") !== -1) {
+                root.titleBarChecks = root.titleBarChecks.filter(function(a) {
+                    return a !== "*";
+                });
+                if (root.titleBarChecks.length === 0)
+                    return;
+            }
             if (!titleBarProc.running && !root.dragActive)
                 titleBarProc.running = true;
             else
@@ -1344,6 +1358,7 @@ Item {
 
     function showLook(look) {
         root.look = look;
+        root.lookChangedAt = Date.now();
         var next = Layouts.swap({
             look: look,
             pluginId: root.pluginId,

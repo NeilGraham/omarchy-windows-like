@@ -570,6 +570,7 @@ python -I tests/test_workspace_layouts.py
 python -I tests/test_display_loss.py
 python -I tests/test_display_return_look.py
 python -I tests/test_titlebar_buttons.py
+python -I tests/test_look_keeps_places.py
 python -I tests/test_keys.py native/drag-events/drag-events.so
 python -I tests/test_snap_fill.py native/drag-events/drag-events.so
 python -I tests/test_joint_resize.py native/drag-events/drag-events.so
