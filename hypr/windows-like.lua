@@ -379,6 +379,18 @@ end
 
 hl.on("workspace.active", function() announce() end)
 hl.on("monitor.focused", function() announce() end)
+-- A display going or coming back can leave the focused workspace with another
+-- layout without a workspace.active: Omarchy's per-monitor workspaces renumber
+-- the one shown (1 -> 11 on the stand-in monitor, then 11 -> 2 when Hyprland
+-- has parked the returning display on 1), and a number keeps its own layout.
+-- Checked once Omarchy's reconcile (on a 1 ms timer after a removal) is done.
+local function announce_soon()
+  hl.timer(function() announce() end, { type = "oneshot", timeout = 300 })
+end
+hl.on("monitor.added", announce_soon)
+hl.on("monitor.removed", announce_soon)
+hl.on("workspace.move_to_monitor", announce_soon)
+hl.on("workspace.removed", announce_soon)
 hl.timer(function() announce(true) end, { type = "oneshot", timeout = 150 })
 
 -- Windows programs under Wine name their windows after the program
