@@ -36,6 +36,7 @@
 #define WLR_USE_UNSTABLE
 
 #include "tabs.hpp"
+#include "titlebar.hpp"
 
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/config/ConfigManager.hpp>
@@ -143,6 +144,12 @@ void registerConfig() {
            cfg.terminals, cfg.tabPrograms, cfg.terminalPrograms, cfg.bar, cfg.titlebar, cfg.active, cfg.hover, cfg.text,
            cfg.textInactive, cfg.separator, cfg.button})
     HyprlandAPI::addConfigValueV2(g_handle, v);
+}
+
+// Room kept for the title bar's buttons, less one Omarchy's titlebar has
+// taken out on a Windows workspace (titlebar.cpp).
+double buttonsWidth() {
+  return std::max<double>(0, cfg.buttonsWidth->value() - Titlebar::buttonsTrim());
 }
 
 bool classMatches(const SP<Config::Values::CStringValue> &pattern, const std::string &cls) {
@@ -779,7 +786,7 @@ public:
     l.n = (w->grouping().group() ? w->grouping().group()->size() : 1) + (dropTarget() ? 1 : 0);
     l.current = w->grouping().group() ? w->grouping().group()->getCurrentIdx() : 0;
     const double h = l.bar.h;
-    const double right = l.inTitleBar ? l.bar.x + l.bar.w - cfg.buttonsWidth->value() - DRAG_ROOM : l.bar.x + l.bar.w;
+    const double right = l.inTitleBar ? l.bar.x + l.bar.w - buttonsWidth() - DRAG_ROOM : l.bar.x + l.bar.w;
     l.strip = {l.bar.x, l.bar.y, std::max(0.0, right - l.bar.x), h};
     // The logo in a square cell, its middle where the title's start was.
     l.logo = {l.bar.x + 4, l.bar.y, std::min(h, l.strip.w), h};
@@ -936,7 +943,7 @@ public:
 
     if (l.inTitleBar) {
       // Over the title bar's own title, up to its buttons.
-      const double coverRight = l.bar.x + std::max(0.0, l.bar.w - cfg.buttonsWidth->value());
+      const double coverRight = l.bar.x + std::max(0.0, l.bar.w - buttonsWidth());
       rect({l.bar.x, l.bar.y, coverRight - l.bar.x, l.bar.h}, TITLEBAR, {});
     } else
       rect(l.bar, BAR, {});

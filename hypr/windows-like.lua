@@ -191,6 +191,18 @@ local function focus_follows_look(look)
   end
 end
 
+-- Omarchy's title bar buttons follow the look (native/drag-events/titlebar.cpp):
+-- on Windows no tile button, which would take the window where nothing here
+-- brings it back, and a minimize that works with Omarchy's dock off.
+local minimize_command = "'" .. (home .. "/.local/bin/omarchy-windows-like"):gsub("'", "'\\''") .. "' minimize %WINDOW%"
+
+local function titlebar_follows_look(look)
+  local plugin = hl.plugin.windows_like
+  if plugin and plugin.titlebar then
+    plugin.titlebar(look, minimize_command)
+  end
+end
+
 local function announce(force)
   local focused = hl.get_active_workspace()
   local layout = focused and layout_of(focused.id)
@@ -198,6 +210,7 @@ local function announce(force)
     return
   end
   local look = layout == "windows" and "windows" or "omarchy"
+  titlebar_follows_look(look)
   if force or look ~= announced then
     announced = look
     hl.dispatch(hl.dsp.event("windows-like-layout:" .. look))

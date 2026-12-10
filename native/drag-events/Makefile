@@ -4,9 +4,9 @@ CXXFLAGS ?= -O2
 CXXFLAGS += -std=c++2b -shared -fPIC -fno-gnu-unique $(shell pkg-config --cflags $(PKGS))
 LDLIBS = $(shell pkg-config --libs $(PKGS))
 
-SRC = main.cpp tabs.cpp popups.cpp
+SRC = main.cpp tabs.cpp popups.cpp titlebar.cpp
 
-drag-events.so: $(SRC) tabs.hpp popups.hpp
+drag-events.so: $(SRC) tabs.hpp popups.hpp titlebar.hpp
 	$(CXX) $(CXXFLAGS) $(SRC) -o $@ $(LDLIBS)
 	@# A function declared in an anonymous namespace but defined elsewhere
 	@# links fine and only fails when Hyprland loads the plugin. One of Lua's

@@ -65,6 +65,7 @@ extern "C" {
 
 #include "popups.hpp"
 #include "tabs.hpp"
+#include "titlebar.hpp"
 
 #include <chrono>
 #include <format>
@@ -652,6 +653,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
   Tabs::init(handle);
   Popups::init(handle);
+  Titlebar::init(handle);
   HyprlandAPI::addLuaFunction(handle, "windows_like", "wake_layer", luaWakeLayer);
   HyprlandAPI::addLuaFunction(handle, "windows_like", "cover_layer", luaCoverLayer);
   g_framesCommand = HyprlandAPI::registerHyprCtlCommand(
@@ -673,6 +675,7 @@ APICALL EXPORT void PLUGIN_EXIT() {
     HyprlandAPI::unregisterHyprCtlCommand(PHANDLE, g_modsCommand);
   g_modsCommand.reset();
   Tabs::exit();
+  Titlebar::exit();
   if (g_cursorSet)
     Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_WINDOW_EDGE);
   if (g_state.active)

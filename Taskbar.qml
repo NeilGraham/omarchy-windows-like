@@ -623,8 +623,10 @@ BarWidget {
     else if (decision.action === "minimize")
       // Omarchy's own minimize focuses the workspace after, which would carry
       // the pointer to the window left in front: held still around it.
-      Quickshell.execDetached(["sh", "-c", 'hyprctl eval "$1" >/dev/null; timeout 5 omarchy-hyprland-window-minimize "$3"; hyprctl eval "$2" >/dev/null',
-                               "sh", Model.holdPointer(), Model.releasePointer(), root.addressOf(item.windows[decision.index])])
+      // Not Omarchy's own minimize: it does nothing while its dock is off, as
+      // it is under the taskbar (bin/omarchy-windows-like minimize).
+      Quickshell.execDetached(["sh", "-c", 'hyprctl eval "$1" >/dev/null; timeout 5 "$4" minimize "$3"; hyprctl eval "$2" >/dev/null',
+                               "sh", Model.holdPointer(), Model.releasePointer(), root.addressOf(item.windows[decision.index]), root.pluginDir + "/bin/omarchy-windows-like"])
     else if (decision.action === "bring")
       root.moveToThisScreen([item.windows[decision.index]])
     else

@@ -21,6 +21,7 @@ Usage: omarchy-windows-like <command>
   compat     Windows programs: status, layers, versions, install, programs,
              files, uninstall, undo, snapshots, kill... (compat --help lists them)
   status     Show what is installed
+  minimize   Minimize a window to the taskbar (the active one, or: minimize <address>)
   uninstall  Undo everything setup did (the default layout is left as it is)
 USAGE
 }
@@ -570,6 +571,33 @@ cmd_layout_changed() {
   omarchy-shell -q omarchy.dock refresh 2>/dev/null || true
 }
 
+# A window minimized as Omarchy's omarchy-hyprland-window-minimize does it (to
+# special:minimized, tagged omarchy-minimized-from-<workspace> so the taskbar
+# and dock know where it goes back to), without its check that the dock is
+# on: since Omarchy 4.6 it does nothing while the dock is off, and on a
+# Windows workspace the dock is off because the taskbar brings windows back.
+# The title bar's minimize button runs this there (native/drag-events/titlebar.cpp),
+# as does the taskbar. The active window when given no address.
+cmd_minimize() {
+  local address=${1:-} workspace clients tag
+  clients=$(hyprctl clients -j) || exit 1
+  if [[ -z $address ]]; then
+    read -r address workspace < <(hyprctl activewindow -j | jq -r '"\(.address // "") \(.workspace.id // "")"')
+  else
+    workspace=$(jq -r --arg a "$address" 'first(.[] | select(.address == $a) | .workspace.id) // empty' <<<"$clients")
+  fi
+  [[ -n $address && $workspace =~ ^[0-9]+$ ]] || exit 1
+  while read -r tag; do
+    [[ $tag =~ ^omarchy-minimized-from-[0-9]+$ && $tag != "omarchy-minimized-from-$workspace" ]] || continue
+    hyprctl dispatch "hl.dsp.window.tag({ tag = \"-$tag\", window = \"address:$address\" })" >/dev/null
+  done < <(jq -r --arg a "$address" '.[] | select(.address == $a) | (.tags // [])[]' <<<"$clients")
+  hyprctl dispatch "hl.dsp.window.tag({ tag = \"+omarchy-minimized-from-$workspace\", window = \"address:$address\" })" >/dev/null
+  hyprctl dispatch "hl.dsp.window.move({ workspace = \"special:minimized\", follow = false, window = \"address:$address\" })" >/dev/null
+  # Focus would otherwise stay with the minimized window, and the next window
+  # opened would join it on the hidden workspace.
+  hyprctl dispatch "hl.dsp.focus({ workspace = \"$workspace\" })" >/dev/null
+}
+
 cmd_status() {
   say "repo:        $REPO"
   say "plugin:      $([[ -f $LIB ]] && echo "$LIB (built for Hyprland $(cat "$STAMP" 2>/dev/null))" || echo "not built")"
@@ -616,6 +644,7 @@ case ${1:-} in
   status) cmd_status ;;
   uninstall) cmd_uninstall ;;
   layout-changed) shift; cmd_layout_changed "$@" ;;
+  minimize) shift; cmd_minimize "$@" ;;
   -h | --help | help) usage ;;
   *) usage >&2; exit 2 ;;
 esac
