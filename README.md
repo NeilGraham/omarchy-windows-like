@@ -282,6 +282,11 @@ bars, and back, on a Windows workspace (`general.altEnter`). On Omarchy's
 layouts the key is the app's, and a Windows program gets it too: it goes full
 screen on Alt + Enter itself, as on Windows.
 
+**The pointer stays where it is** on a Windows workspace, as on Windows: a
+window that opens or is focused doesn't carry it to its middle
+(`general.keepPointer`; Hyprland's `cursor:no_warps`, and no warp on leaving
+for another workspace). Omarchy's layouts keep your own cursor settings.
+
 **Default workspace layout:** setup (and `apply`) makes Windows the
 default layout (floating, to Omarchy), so every workspace without a layout
 of its own has the taskbar; *Default workspace layout* in Settings picks
@@ -599,6 +604,7 @@ python -I tests/test_titlebar_buttons.py
 python -I tests/test_look_keeps_places.py
 python -I tests/test_open_linux.py
 python -I tests/test_alt_enter.py
+python -I tests/test_keep_pointer.py
 python -I tests/test_keys.py native/drag-events/drag-events.so
 python -I tests/test_snap_fill.py native/drag-events/drag-events.so
 python -I tests/test_joint_resize.py native/drag-events/drag-events.so

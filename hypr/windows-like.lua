@@ -203,6 +203,27 @@ local function titlebar_follows_look(look)
   end
 end
 
+-- On a Windows workspace the pointer stays where it is, as on Windows: a
+-- window that opens or is focused (by a key, a click on the taskbar) doesn't
+-- carry it to its middle, and nor does leaving for another workspace.
+-- Elsewhere the user's own cursor settings, as they were.
+local own_warps = nil
+
+local function pointer_follows_look(look)
+  if not setting("general.keepPointer", true) then
+    return
+  end
+  local no_warps = hl.get_config("cursor.no_warps")
+  local on_change = hl.get_config("cursor.warp_on_change_workspace")
+  if own_warps == nil and not (no_warps == true and on_change == 0) then
+    own_warps = { no_warps = no_warps, on_change = on_change }
+  end
+  local want = look == "windows" and { no_warps = true, on_change = 0 } or own_warps
+  if want ~= nil and (no_warps ~= want.no_warps or on_change ~= want.on_change) then
+    hl.config({ cursor = { no_warps = want.no_warps, warp_on_change_workspace = want.on_change } })
+  end
+end
+
 local function announce(force)
   local focused = hl.get_active_workspace()
   local layout = focused and layout_of(focused.id)
@@ -216,7 +237,10 @@ local function announce(force)
     hl.dispatch(hl.dsp.event("windows-like-layout:" .. look))
   end
   -- After Omarchy's own handlers for the same event, whichever runs first.
-  hl.timer(function() focus_follows_look(look) end, { type = "oneshot", timeout = 1 })
+  hl.timer(function()
+    focus_follows_look(look)
+    pointer_follows_look(look)
+  end, { type = "oneshot", timeout = 1 })
 end
 
 -- What the focused workspace looks like, for the shell as it starts:
