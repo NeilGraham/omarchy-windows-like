@@ -161,6 +161,9 @@ settings?* for anything that could leave a screen blank.
 sidebar shows this computer's drives and then the network's, as tiles with
 the space free on each, like Windows' This PC, and opens them there; each
 drive is a row in the sidebar too.
+**Jump lists:** right-click an app's taskbar button for the files it opened
+lately (as apps record them in `~/.local/share/recently-used.xbel`), newest
+first; click one to open it with that app.
 **Task Manager** (**Ctrl + Shift + Esc**, or right-click the taskbar) is
 Windows 11's: **Processes** as Windows groups them (Apps, each with what it
 started inside it; Background processes; System processes) with CPU, memory
@@ -281,6 +284,25 @@ in Settings). Until the app is installed the key opens Omarchy's Activity
 bars, and back, on a Windows workspace (`general.altEnter`). On Omarchy's
 layouts the key is the app's, and a Windows program gets it too: it goes full
 screen on Alt + Enter itself, as on Windows.
+
+**Windows' keys** on a Windows workspace (each under `keys.*` in settings.json;
+Omarchy's layouts keep Omarchy's own):
+
+- **Alt + Tab** switches windows: held, a picture of each window on the screens'
+  workspaces (and those minimized from them), the one used before picked; Tab
+  and Shift + Tab or the arrows pick another, letting go of Alt goes to it,
+  Escape leaves things as they were. A quick Alt + Tab goes straight back to
+  the window before.
+- **Super + Left / Right** snap to a half (from the other half, back to where
+  it stood; past the last half, on to the screen beside); **Super + Up**
+  maximizes, or takes a half to its top quarter; **Super + Down** restores,
+  takes a half to its bottom quarter, a quarter back to its half, and
+  minimizes the rest. **Super + Shift + Left / Right** move a window to the
+  screen beside.
+- **Super + D** shows the desktop, and the same windows again.
+- **Super + M** minimizes to the taskbar.
+- **Super + E** opens File Explorer: Files, at This PC.
+- **Super + V** opens the clipboard history (Omarchy's clipboard manager).
 
 **The pointer stays where it is** on a Windows workspace, as on Windows: a
 window that opens or is focused doesn't carry it to its middle
@@ -611,6 +633,9 @@ python -I tests/test_open_linux.py
 python -I tests/test_alt_enter.py
 python -I tests/test_keep_pointer.py
 python -I tests/test_minimized_activate.py
+python -I tests/test_windows_keys.py
+python -I tests/test_jump_list.py
+python -I tests/test_multi_monitor.py
 python -I tests/test_keys.py native/drag-events/drag-events.so
 python -I tests/test_snap_fill.py native/drag-events/drag-events.so
 python -I tests/test_joint_resize.py native/drag-events/drag-events.so
@@ -659,12 +684,10 @@ title bars and borders, and checks where they land. Screenshots go to
 
 ## Roadmap
 
-- Win + arrow keys to snap and maximize from the keyboard
 - Restore the pre-snap size as soon as a snapped window is dragged (not on drop)
 - Tab shortcuts for every app (e.g. Super + Alt + T / W), not just foot
-- Alt + Tab window switcher with previews; Win + D to show the desktop
-- Win + V clipboard history; jump lists on the taskbar's right-click menu
-- Multi-monitor testing (shared edges already need a short pause before snapping)
+- Jump lists for apps that don't record what they open (Qt apps such as Files)
+- Snapping by dragging across a shared screen edge without the short pause
 
 ## Credits
 
