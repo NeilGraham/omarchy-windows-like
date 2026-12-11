@@ -1,6 +1,7 @@
 //! The versions of each layer: what is on the machine, what could be
 //! downloaded (Proton-GE and UMU-Proton from their GitHub releases), and
-//! downloading and removing them.use std::fs;
+//! downloading and removing them.
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
