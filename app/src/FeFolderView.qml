@@ -35,12 +35,104 @@ FocusScope {
     readonly property real cellHeight: ({ large: 156, medium: 104, small: rowHeight, list: rowHeight,
                                           tiles: compact ? 60 : 70 })[mode] || 100
 
-    // Details' columns; the name takes what is left.
-    property real dateWidth: 170
-    property real typeWidth: 160
-    property real sizeWidth: 96
-    property real locationWidth: 240
-    readonly property real nameWidth: Math.max(200, width - 24 - dateWidth - typeWidth - sizeWidth - (searchMode ? locationWidth : 0))
+    // Details' columns, as Windows has them: right-click the headings to
+    // choose which show, drag one to move it, drag an edge to resize. Name
+    // is always first. Kept in file-explorer.ini.
+    readonly property var columnDefs: ({
+        location: { label: qsTr("Folder"), menuLabel: qsTr("Folder (search results)"), role: "location", sort: "", width: 240, searchOnly: true },
+        modified: { label: qsTr("Date modified"), role: "modifiedText", sort: "modified", width: 170 },
+        created: { label: qsTr("Date created"), role: "createdText", sort: "created", width: 170 },
+        type: { label: qsTr("Type"), role: "typeText", sort: "type", width: 160 },
+        size: { label: qsTr("Size"), role: "sizeText", sort: "size", width: 96, right: true },
+        extension: { label: qsTr("Extension"), role: "suffix", sort: "", width: 90 },
+        owner: { label: qsTr("Owner"), role: "owner", sort: "", width: 110 },
+        permissions: { label: qsTr("Permissions"), role: "permissions", sort: "", width: 120, mono: true }
+    })
+    readonly property var defaultColumns: [
+        { id: "location", width: 240, shown: true }, { id: "modified", width: 170, shown: true },
+        { id: "type", width: 160, shown: true }, { id: "size", width: 96, shown: true },
+        { id: "created", width: 170, shown: false }, { id: "extension", width: 90, shown: false },
+        { id: "owner", width: 110, shown: false }, { id: "permissions", width: 120, shown: false }
+    ]
+    property var columns: loadColumns()
+    readonly property var shownColumns: columns.filter(c => c.shown && (!columnDefs[c.id].searchOnly || searchMode))
+    // Widths while an edge is dragged: kept apart from the columns
+    // themselves, whose headings would be made again with each step (and
+    // the drag lost); saved into them when it is let go.
+    property var liveWidths: ({})
+    function widthOf(column) {
+        return liveWidths[column.id] !== undefined ? liveWidths[column.id] : column.width
+    }
+    readonly property real columnsWidth: shownColumns.reduce((sum, c) => sum + widthOf(c), 0)
+    // Name fills what the others leave until its edge is dragged; then it
+    // keeps its width like the rest (Reset columns lets it fill again).
+    property real nameColumnWidth: Number(explorer.setting("details/nameWidth", 0)) || 0
+    readonly property real nameWidth: nameColumnWidth > 0 ? nameColumnWidth : Math.max(220, list.width - columnsWidth)
+    readonly property real rowWidth: nameWidth + columnsWidth
+    // A heading being dragged to a new place: its id and where the pointer is.
+    property string draggingColumn: ""
+    property real dragX: 0
+
+    function loadColumns() {
+        let saved = []
+        try {
+            saved = JSON.parse(explorer.setting("details/columns", "[]"))
+        } catch (e) {
+            saved = []
+        }
+        // What was kept, in its order, then any column it didn't know.
+        const known = saved.filter(c => c && columnDefs[c.id] !== undefined)
+        for (const c of defaultColumns)
+            if (!known.some(k => k.id === c.id))
+                known.push(Object.assign({}, c))
+        return known
+    }
+
+    function saveColumns(next) {
+        columns = next
+        explorer.setSetting("details/columns", JSON.stringify(next))
+    }
+
+    function toggleColumn(id) {
+        saveColumns(columns.map(c => c.id === id ? Object.assign({}, c, { shown: !c.shown }) : c))
+    }
+
+    function resizeColumn(id, width) {
+        const next = Object.assign({}, liveWidths)
+        next[id] = Math.round(width)
+        liveWidths = next
+    }
+
+    // The widths dragged to, kept.
+    function keepWidths() {
+        const widths = liveWidths
+        liveWidths = {}
+        saveColumns(columns.map(c => widths[c.id] !== undefined ? Object.assign({}, c, { width: widths[c.id] }) : c))
+        explorer.setSetting("details/nameWidth", nameColumnWidth)
+    }
+
+    // Moves a column before another (or to the end: before "").
+    function moveColumn(id, before) {
+        if (id === before)
+            return
+        const moving = columns.find(c => c.id === id)
+        const rest = columns.filter(c => c.id !== id)
+        const at = before === "" ? rest.length : rest.findIndex(c => c.id === before)
+        rest.splice(at < 0 ? rest.length : at, 0, moving)
+        saveColumns(rest)
+    }
+
+    // Where a dragged heading would land: the column it goes before, and the
+    // x of the line that shows it.
+    function dropAt(x) {
+        let left = nameWidth
+        for (const c of shownColumns) {
+            if (x < left + widthOf(c) / 2)
+                return { before: c.id, x: left }
+            left += widthOf(c)
+        }
+        return { before: "", x: left }
+    }
 
     signal activated(var item)
     signal openSelection()
@@ -189,7 +281,7 @@ FocusScope {
 
     // ---------- Geometry ----------
 
-    function columns() {
+    function columnCount() {
         return mode === "details" ? 1 : Math.max(1, Math.floor(grid.width / grid.cellWidth))
     }
 
@@ -200,12 +292,12 @@ FocusScope {
     // Where item i is, in the view's content.
     function itemRect(i) {
         if (mode === "details")
-            return Qt.rect(0, i * rowHeight, list.width, rowHeight)
+            return Qt.rect(0, i * rowHeight, rowWidth, rowHeight)
         if (mode === "list") {
             const r = rows()
             return Qt.rect(Math.floor(i / r) * grid.cellWidth, (i % r) * grid.cellHeight, grid.cellWidth, grid.cellHeight)
         }
-        const c = columns()
+        const c = columnCount()
         return Qt.rect((i % c) * grid.cellWidth, Math.floor(i / c) * grid.cellHeight, grid.cellWidth, grid.cellHeight)
     }
 
@@ -290,7 +382,7 @@ FocusScope {
             const alt = (event.modifiers & Qt.AltModifier) !== 0
             const current = Math.max(-1, folder.indexOf(fv.currentPath))
             let to = -2
-            const c = fv.columns(), r = fv.rows()
+            const c = fv.columnCount(), r = fv.rows()
             const page = fv.mode === "details" ? Math.max(1, Math.floor(list.height / fv.rowHeight) - 1)
                        : fv.mode === "list" ? r * Math.max(1, Math.floor(grid.width / grid.cellWidth))
                        : c * Math.max(1, Math.floor(grid.height / grid.cellHeight))
@@ -399,7 +491,32 @@ FocusScope {
             fv.selRev++
         }
 
+        // A second, slower click on the name of the one thing selected renames
+        // it, as in Windows (not a double click, nor the click that focused).
+        function onName(i, x, y) {
+            const item = view.itemAtIndex(i)
+            if (!item || !item.nameItem)
+                return false
+            const label = item.nameItem
+            const p = pointer.mapToItem(label, x, y)
+            const iconLayout = fv.mode === "large" || fv.mode === "medium"
+            const right = iconLayout ? label.width : Math.min(label.width, label.paintedWidth + 6)
+            return p.x >= -2 && p.x <= right && p.y >= -2 && p.y <= label.height + 2
+        }
+        Timer {
+            id: slowRename
+            property string path: ""
+            interval: Qt.styleHints.mouseDoubleClickInterval + 150
+            onTriggered: {
+                if (fv.renaming === "" && fv.selectedPaths().length === 1 && fv.isSelected(path))
+                    fv.startRename(path)
+            }
+        }
+
         onPressed: mouse => {
+            const hadFocus = keys.activeFocus
+            const wasOnly = fv.selectedPaths().length === 1 ? fv.selectedPaths()[0] : ""
+            slowRename.stop()
             fv.finishRename(true)
             fv.focusView()
             if (mouse.button === Qt.BackButton) { fv.navigate("back"); return }
@@ -432,8 +549,13 @@ FocusScope {
                 fv.toggle(i)
             else
                 fv.selectOnly(i)
+            if (!ctrl && !shift && hadFocus && wasOnly !== "" && wasOnly === folder.get(i).path && onName(i, mouse.x, mouse.y)) {
+                slowRename.path = wasOnly
+                slowRename.restart()
+            }
         }
         onDoubleClicked: mouse => {
+            slowRename.stop()
             if (mouse.button !== Qt.LeftButton)
                 return
             const i = fv.indexAtPoint(mouse.x, mouse.y)
@@ -441,6 +563,8 @@ FocusScope {
                 fv.activated(folder.get(i))
         }
         onPositionChanged: mouse => {
+            if (pressed)
+                slowRename.stop()
             fv.hoverIndex = fv.indexAtPoint(mouse.x, mouse.y)
             if (!banding)
                 return
@@ -465,11 +589,11 @@ FocusScope {
                 return
             }
             fv.finishRename(true)
-            const horizontal = fv.mode === "list"
+            const horizontal = fv.mode === "list" || (fv.mode === "details" && ((wheel.modifiers & Qt.ShiftModifier) || (wheel.angleDelta.y === 0 && wheel.angleDelta.x !== 0)))
             const delta = (wheel.pixelDelta.y !== 0 ? wheel.pixelDelta.y : wheel.angleDelta.y / 120 * fv.rowHeight * 3)
                         || (wheel.pixelDelta.x !== 0 ? wheel.pixelDelta.x : wheel.angleDelta.x / 120 * fv.rowHeight * 3)
             if (horizontal)
-                view.contentX = Math.max(view.originX, Math.min(view.contentX - delta, view.originX + view.contentWidth - view.width))
+                view.contentX = Math.max(view.originX, Math.min(view.contentX - delta, view.originX + Math.max(0, view.contentWidth - view.width)))
             else
                 view.contentY = Math.max(view.originY, Math.min(view.contentY - delta, view.originY + view.contentHeight - view.height))
             if (banding)
@@ -520,27 +644,31 @@ FocusScope {
         anchors.fill: parent
         spacing: 0
 
-        // Details' column headings: click to sort, drag an edge to resize.
+        // Details' column headings: click to sort, drag one to move it, drag an
+        // edge to resize, right-click to choose which show.
         Item {
             id: header
             Layout.fillWidth: true
             Layout.preferredHeight: 32
             visible: fv.mode === "details"
+            clip: true
 
             component Heading: Item {
                 id: heading
                 property string label
                 property string key
+                property string columnId: ""
                 property bool alignRight: false
                 property bool resizable: true
                 signal resized(real width)
                 height: parent.height
-                readonly property bool sorted: folder.sortKey === key
+                opacity: fv.draggingColumn !== "" && fv.draggingColumn === columnId ? 0.45 : 1
+                readonly property bool sorted: key !== "" && folder.sortKey === key
                 Rectangle {
                     anchors.fill: parent
                     anchors.margins: 2
                     radius: 4
-                    color: headingArea.containsMouse && heading.key !== "" ? Qt.rgba(fv.tint.r, fv.tint.g, fv.tint.b, 0.06) : "transparent"
+                    color: headingArea.containsMouse && fv.draggingColumn === "" ? Qt.rgba(fv.tint.r, fv.tint.g, fv.tint.b, 0.06) : "transparent"
                 }
                 RowLayout {
                     anchors.fill: parent
@@ -567,16 +695,46 @@ FocusScope {
                     id: headingArea
                     anchors.fill: parent
                     hoverEnabled: true
-                    enabled: heading.key !== ""
-                    onClicked: {
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    property real pressX
+                    property bool dragging: false
+                    onPressed: mouse => {
+                        pressX = mapToItem(header, mouse.x, 0).x
+                        dragging = false
+                        if (mouse.button === Qt.RightButton) {
+                            const at = mapToItem(fv, mouse.x, mouse.y)
+                            columnMenu.popup(fv, at.x, at.y)
+                        }
+                    }
+                    onPositionChanged: mouse => {
+                        if (!pressed || heading.columnId === "" || !(pressedButtons & Qt.LeftButton))
+                            return
+                        const x = mapToItem(header, mouse.x, 0).x
+                        if (!dragging && Math.abs(x - pressX) > 6) {
+                            dragging = true
+                            fv.draggingColumn = heading.columnId
+                        }
+                        if (dragging)
+                            fv.dragX = x - headingRow.x
+                    }
+                    onReleased: mouse => {
+                        if (dragging) {
+                            fv.moveColumn(heading.columnId, fv.dropAt(fv.dragX).before)
+                            fv.draggingColumn = ""
+                            dragging = false
+                            return
+                        }
+                        if (mouse.button !== Qt.LeftButton || heading.key === "")
+                            return
                         if (folder.sortKey === heading.key) {
                             folder.sortDescending = !folder.sortDescending
                         } else {
                             folder.sortKey = heading.key
                             // Newest and biggest first, as Windows starts those.
-                            folder.sortDescending = heading.key === "modified" || heading.key === "size"
+                            folder.sortDescending = heading.key === "modified" || heading.key === "created" || heading.key === "size"
                         }
                     }
+                    onCanceled: { dragging = false; fv.draggingColumn = "" }
                 }
                 // The edge between this column and the next.
                 Rectangle {
@@ -586,11 +744,12 @@ FocusScope {
                     height: parent.height * 0.5
                     color: Qt.rgba(fv.tint.r, fv.tint.g, fv.tint.b, 0.15)
                 }
+                // Inside the heading, not over the next one, which is drawn
+                // on top and would take the press to move its column instead.
                 MouseArea {
                     visible: heading.resizable
                     width: 8
                     anchors.right: parent.right
-                    anchors.rightMargin: -4
                     height: parent.height
                     cursorShape: Qt.SplitHCursor
                     property real pressX
@@ -600,17 +759,85 @@ FocusScope {
                         if (pressed)
                             heading.resized(Math.max(60, startWidth + mapToItem(header, mouse.x, 0).x - pressX))
                     }
+                    onReleased: fv.keepWidths()
+                    // A double click on the edge goes back to the width it began with.
+                    onDoubleClicked: {
+                        if (heading.columnId === "") {
+                            fv.nameColumnWidth = 0
+                        } else {
+                            const def = fv.defaultColumns.find(c => c.id === heading.columnId)
+                            fv.resizeColumn(heading.columnId, def ? def.width : 120)
+                        }
+                        fv.keepWidths()
+                    }
+                }
+            }
+
+            // Right-click on the background of the headings too.
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.RightButton
+                onPressed: mouse => {
+                    const at = mapToItem(fv, mouse.x, mouse.y)
+                    columnMenu.popup(fv, at.x, at.y)
                 }
             }
 
             Row {
-                x: 12
+                id: headingRow
+                x: 12 - list.contentX
                 height: parent.height
-                Heading { width: fv.nameWidth; label: qsTr("Name"); key: "name"; resizable: false }
-                Heading { visible: fv.searchMode; width: fv.locationWidth; label: qsTr("Folder"); key: ""; onResized: w => fv.locationWidth = w }
-                Heading { width: fv.dateWidth; label: qsTr("Date modified"); key: "modified"; onResized: w => fv.dateWidth = w }
-                Heading { width: fv.typeWidth; label: qsTr("Type"); key: "type"; onResized: w => fv.typeWidth = w }
-                Heading { width: fv.sizeWidth; label: qsTr("Size"); key: "size"; alignRight: true; onResized: w => fv.sizeWidth = w }
+                Heading {
+                    width: fv.nameWidth
+                    label: qsTr("Name")
+                    key: "name"
+                    onResized: w => fv.nameColumnWidth = Math.round(w)
+                }
+                Repeater {
+                    model: fv.shownColumns
+                    delegate: Heading {
+                        required property var modelData
+                        width: fv.widthOf(modelData)
+                        columnId: modelData.id
+                        label: fv.columnDefs[modelData.id].label
+                        key: fv.columnDefs[modelData.id].sort
+                        alignRight: fv.columnDefs[modelData.id].right === true
+                        onResized: w => fv.resizeColumn(modelData.id, w)
+                    }
+                }
+            }
+
+            // Where a dragged heading would go.
+            Rectangle {
+                visible: fv.draggingColumn !== ""
+                x: headingRow.x + fv.dropAt(fv.dragX).x - 1
+                width: 3
+                height: parent.height
+                radius: 1.5
+                color: theme.accent
+            }
+        }
+
+        Menu {
+            id: columnMenu
+            Repeater {
+                model: fv.columns
+                delegate: MenuItem {
+                    required property var modelData
+                    text: fv.columnDefs[modelData.id].menuLabel || fv.columnDefs[modelData.id].label
+                    checkable: true
+                    checked: modelData.shown
+                    onTriggered: fv.toggleColumn(modelData.id)
+                }
+            }
+            MenuSeparator {}
+            MenuItem {
+                text: qsTr("Reset columns")
+                onTriggered: {
+                    fv.saveColumns(fv.defaultColumns.map(c => Object.assign({}, c)))
+                    fv.nameColumnWidth = 0
+                    explorer.setSetting("details/nameWidth", 0)
+                }
             }
         }
 
@@ -630,26 +857,24 @@ FocusScope {
                 clip: true
                 reuseItems: true
                 boundsBehavior: Flickable.StopAtBounds
+                flickableDirection: Flickable.HorizontalAndVerticalFlick
+                contentWidth: fv.rowWidth
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
                 onContentYChanged: if (fv.renaming !== "") fv.finishRename(true)
+                onContentXChanged: if (fv.renaming !== "") fv.finishRename(true)
 
                 delegate: Item {
                     id: row
                     required property int index
+                    required property var model
                     required property string path
-                    required property string name
                     required property string displayName
-                    required property bool isDir
                     required property bool isLink
-                    required property bool isImage
                     required property bool hidden
                     required property string kind
-                    required property string typeText
-                    required property string sizeText
-                    required property string modifiedText
-                    required property string location
                     readonly property Item nameItem: nameLabel
-                    width: list.width
+                    width: fv.rowWidth
                     height: fv.rowHeight
                     opacity: hidden || fv.cutPaths.indexOf(path) >= 0 ? 0.55 : 1
 
@@ -687,44 +912,22 @@ FocusScope {
                                 opacity: fv.renaming === row.path ? 0 : 1
                             }
                         }
-                        Label {
-                            visible: fv.searchMode
-                            width: fv.locationWidth
-                            anchors.verticalCenter: parent.verticalCenter
-                            leftPadding: 10
-                            rightPadding: 10
-                            text: row.location
-                            elide: Text.ElideMiddle
-                            font.pixelSize: 12
-                            opacity: 0.7
-                        }
-                        Label {
-                            width: fv.dateWidth
-                            anchors.verticalCenter: parent.verticalCenter
-                            leftPadding: 10
-                            text: row.modifiedText
-                            elide: Text.ElideRight
-                            font.pixelSize: 12
-                            opacity: 0.7
-                        }
-                        Label {
-                            width: fv.typeWidth
-                            anchors.verticalCenter: parent.verticalCenter
-                            leftPadding: 10
-                            rightPadding: 6
-                            text: row.typeText
-                            elide: Text.ElideRight
-                            font.pixelSize: 12
-                            opacity: 0.7
-                        }
-                        Label {
-                            width: fv.sizeWidth
-                            anchors.verticalCenter: parent.verticalCenter
-                            rightPadding: 10
-                            horizontalAlignment: Text.AlignRight
-                            text: row.sizeText
-                            font.pixelSize: 12
-                            opacity: 0.7
+                        Repeater {
+                            model: fv.shownColumns
+                            delegate: Label {
+                                required property var modelData
+                                readonly property var def: fv.columnDefs[modelData.id]
+                                width: fv.widthOf(modelData)
+                                anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                                leftPadding: 10
+                                rightPadding: 10
+                                horizontalAlignment: def.right ? Text.AlignRight : Text.AlignLeft
+                                text: row.model[def.role] || ""
+                                elide: modelData.id === "location" ? Text.ElideMiddle : Text.ElideRight
+                                font.pixelSize: 12
+                                font.family: def.mono ? "monospace" : Qt.application.font.family
+                                opacity: 0.7
+                            }
                         }
                     }
                 }

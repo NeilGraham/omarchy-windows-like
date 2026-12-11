@@ -718,6 +718,12 @@ end)
 -- A game doesn't take the keyboard back by itself. Wine's fullscreen windows ask
 -- for it as they lose it, and the window just picked on the taskbar would go
 -- straight back under the game.
+-- File Explorer's Get Info windows ("Report.pdf Info") float on every
+-- workspace, narrow and tall as on a Mac (a floating workspace would give
+-- them its own 16:9 size otherwise). o.window, as Omarchy's own app rules,
+-- so floating workspaces leave their floating to it.
+o.window({ class = "^windows-like-file-explorer$", title = "^.* Info$" },
+  { float = true, center = true, size = { 400, "(monitor_h*7/10)" } })
 hl.window_rule({ name = "windows-like-fullscreen-focus", match = { fullscreen = true, xwayland = true }, focus_on_activate = false })
 
 -- The taskbar going back under a fullscreen window (Taskbar.qml), once its move
@@ -920,10 +926,12 @@ if windows_layout_on then
 end
 
 -- Super + E: File Explorer (it comes with Settings: omarchy-windows-like
--- install-app); without it, Files at This PC (the plugin), or at home.
+-- install-app) unless Files is picked to open folders (files.fileManager);
+-- Files at This PC (the plugin), or at home, otherwise.
 if setting("keys.superE", true) then
   o.bind("SUPER + E", "File Explorer", function()
-    local explorer = io.open("/usr/share/applications/windows-like-file-explorer.desktop", "r")
+    local explorer = setting("files.fileManager", "explorer") == "explorer"
+      and io.open("/usr/share/applications/windows-like-file-explorer.desktop", "r")
     if explorer then
       explorer:close()
       hl.exec_cmd("uwsm-app -- windows-like-settings --file-explorer")

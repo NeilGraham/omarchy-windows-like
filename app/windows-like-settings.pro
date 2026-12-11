@@ -1,4 +1,4 @@
-QT += core gui qml quick quickcontrols2
+QT += core gui qml quick quickcontrols2 dbus
 
 CONFIG += c++17 release
 TARGET = windows-like-settings
@@ -9,6 +9,7 @@ HEADERS += \
     src/compat.h \
     src/drives.h \
     src/explorer.h \
+    src/filemanager.h \
     src/foldermodel.h \
     src/iconprovider.h \
     src/monitors.h \
@@ -27,6 +28,7 @@ SOURCES += \
     src/compat.cpp \
     src/drives.cpp \
     src/explorer.cpp \
+    src/filemanager.cpp \
     src/foldermodel.cpp \
     src/iconprovider.cpp \
     src/monitors.cpp \

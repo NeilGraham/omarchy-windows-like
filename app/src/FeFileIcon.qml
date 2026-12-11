@@ -37,6 +37,19 @@ Item {
     implicitHeight: size
 
     readonly property bool showThumb: thumbnail && isImage && path !== "" && thumb.status === Image.Ready
+    // A page (a PDF that Qt can draw) is drawn on white paper, as it prints
+    // and as its viewer shows it: its own background is often see-through.
+    readonly property bool paper: kind !== "image"
+
+    Rectangle {
+        visible: root.showThumb && root.paper
+        anchors.centerIn: parent
+        width: thumb.paintedWidth
+        height: thumb.paintedHeight
+        color: "white"
+        border.width: 1
+        border.color: Qt.rgba(0, 0, 0, 0.15)
+    }
 
     Image {
         id: thumb

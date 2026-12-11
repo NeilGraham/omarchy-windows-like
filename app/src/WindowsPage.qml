@@ -34,6 +34,16 @@ SettingsPage {
         keywords: "task manager processes performance activity monitor shortcut key"
     }
 
+    // Which file manager folders open in, from anywhere.
+    SectionHeader { text: qsTr("Files") }
+    SettingChoice {
+        path: "files.fileManager"
+        title: qsTr("Open folders with")
+        description: qsTr("File Explorer, laid out like Windows', or Omarchy's Files. Folders opened from other apps, their Show in folder, and Super + E all go to the one picked.")
+        keywords: "file explorer files folio file manager folders default open show in folder super e"
+        options: [{ value: "explorer", label: qsTr("File Explorer") }, { value: "files", label: qsTr("Files") }]
+    }
+
     SectionHeader { text: qsTr("Tabs") }
     SettingSwitch {
         path: "tabs.enabled"

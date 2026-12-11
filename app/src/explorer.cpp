@@ -156,6 +156,8 @@ struct Walker {
             }
             job.done += n;
         }
+        // Written out first: a write after would change the time again.
+        out.flush();
         out.setPermissions(in.permissions());
         out.setFileTime(QFileInfo(from).lastModified(), QFileDevice::FileModificationTime);
         return true;
@@ -312,6 +314,10 @@ Explorer::Tools Explorer::defaultTools() {
     tools.newWindow = {QCoreApplication::applicationFilePath(), "--file-explorer"};
     tools.xdgMime = QStandardPaths::findExecutable("xdg-mime");
     tools.ffprobe = QStandardPaths::findExecutable("ffprobe");
+    tools.ffmpeg = QStandardPaths::findExecutable("ffmpeg");
+    tools.pdftoppm = QStandardPaths::findExecutable("pdftoppm");
+    tools.previewCache = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
+                         + "/windows-like-settings/previews";
     return tools;
 }
 
@@ -923,6 +929,8 @@ QVariantMap Explorer::info(const QString &path) const {
         out["inode"] = QString::number(st.st_ino);
         out["links"] = int(st.st_nlink);
         out["uid"] = int(st.st_uid);
+        out["modeBits"] = int(st.st_mode & 07777);
+        out["isMine"] = st.st_uid == ::getuid();
         out["gid"] = int(st.st_gid);
     }
     if (!entry.dir) {
@@ -1133,5 +1141,65 @@ void Explorer::checksum(const QString &path) {
             hex = QString::fromLatin1(hash.result().toHex());
         }
         QMetaObject::invokeMethod(this, [this, path, hex] { emit checksummed(path, hex); }, Qt::QueuedConnection);
+    });
+}
+
+QString Explorer::userName() const {
+    return qEnvironmentVariable("USER");
+}
+
+QString Explorer::setPermissions(const QString &path, int mode) {
+    if (::chmod(QFile::encodeName(path).constData(), mode_t(mode & 07777)) != 0)
+        return tr("Couldn't change the permissions: %1").arg(QString::fromLocal8Bit(std::strerror(errno)));
+    return {};
+}
+
+void Explorer::preview(const QString &path) {
+    const Tools tools = m_tools;
+    auto stop = m_stop;
+    background([this, tools, stop, path] {
+        QVariantMap result;
+        const QFileInfo info(path);
+        const QMimeDatabase mimes;
+        const QMimeType type = info.isDir() ? QMimeType() : mimes.mimeTypeForFile(path);
+        const QString mime = type.name();
+        // Made once for each version of a file.
+        const QString key = QString::fromLatin1(QCryptographicHash::hash(
+            (path + "\n" + QString::number(info.lastModified().toMSecsSinceEpoch()) + "\n" + QString::number(info.size())).toUtf8(),
+            QCryptographicHash::Sha1).toHex());
+        const QString picture = tools.previewCache + "/" + key + ".jpg";
+        auto made = [&] { return QFileInfo(picture).size() > 0; };
+        if (info.isDir() || !info.isReadable()) {
+            // Nothing to show but its icon.
+        } else if ((mime.startsWith("video/") || mime.startsWith("audio/")) && !tools.ffmpeg.isEmpty() && !tools.previewCache.isEmpty()) {
+            QDir().mkpath(tools.previewCache);
+            // A frame a few seconds in (a first frame is often black), then
+            // the first frame; for music, its cover.
+            if (!made() && mime.startsWith("video/"))
+                run(tools.ffmpeg, {"-v", "quiet", "-y", "-ss", "3", "-i", path, "-frames:v", "1", "-vf", "scale=640:-2", picture}, 15000);
+            if (!made())
+                run(tools.ffmpeg, {"-v", "quiet", "-y", "-i", path, "-an", "-frames:v", "1", "-vf", "scale=640:-2", picture}, 15000);
+            if (made())
+                result["image"] = QUrl::fromLocalFile(picture).toString();
+        } else if (mime == "application/pdf" && !tools.pdftoppm.isEmpty() && !tools.previewCache.isEmpty()) {
+            QDir().mkpath(tools.previewCache);
+            if (!made())
+                run(tools.pdftoppm, {"-jpeg", "-singlefile", "-f", "1", "-l", "1", "-scale-to", "640", path,
+                                     tools.previewCache + "/" + key}, 15000);
+            if (made())
+                result["image"] = QUrl::fromLocalFile(picture).toString();
+        } else if (type.inherits("text/plain") || FolderModel::kindOf(mime, false) == "code") {
+            QFile file(path);
+            if (file.open(QIODevice::ReadOnly)) {
+                const QByteArray start = file.read(8192);
+                if (!start.contains('\0')) {
+                    const QStringList lines = QString::fromUtf8(start).split('\n');
+                    result["text"] = lines.mid(0, 40).join('\n');
+                }
+            }
+        }
+        if (*stop)
+            return;
+        QMetaObject::invokeMethod(this, [this, path, result] { emit previewed(path, result); }, Qt::QueuedConnection);
     });
 }

@@ -9,6 +9,9 @@
 #include <QLocale>
 #include <QRegularExpression>
 #include <QSet>
+#include <QMutex>
+#include <pwd.h>
+#include <sys/stat.h>
 
 namespace {
 
@@ -46,6 +49,20 @@ const QSet<QString> &drawable() {
         return out;
     }();
     return types;
+}
+
+// A user's name from their id, asked once each.
+QString userName(uint uid) {
+    static QHash<uint, QString> names;
+    static QMutex lock;
+    QMutexLocker locked(&lock);
+    auto it = names.find(uid);
+    if (it != names.end())
+        return it.value();
+    const passwd *user = ::getpwuid(uid);
+    const QString name = user ? QString::fromLocal8Bit(user->pw_name) : QString::number(uid);
+    names.insert(uid, name);
+    return name;
 }
 
 QString tildeFolder(const QString &path) {
@@ -106,6 +123,10 @@ QVariant FolderModel::data(const QModelIndex &index, int role) const {
     case LocationRole: return e.location;
     case IsImageRole: return e.image;
     case SuffixRole: return e.suffix;
+    case CreatedRole: return e.created;
+    case CreatedTextRole: return e.created.isValid() ? QLocale().toString(e.created, QLocale::ShortFormat) : QString();
+    case OwnerRole: return userName(e.uid);
+    case PermissionsRole: return permissionText(e.mode);
     }
     return {};
 }
@@ -116,7 +137,8 @@ QHash<int, QByteArray> FolderModel::roleNames() const {
             {SizeRole, "size"},         {SizeTextRole, "sizeText"},       {ModifiedRole, "modified"},
             {ModifiedTextRole, "modifiedText"}, {TypeTextRole, "typeText"}, {MimeRole, "mime"},
             {KindRole, "kind"},         {LocationRole, "location"},       {IsImageRole, "isImage"},
-            {SuffixRole, "suffix"}};
+            {SuffixRole, "suffix"},       {CreatedRole, "created"},         {CreatedTextRole, "createdText"},
+            {OwnerRole, "owner"},       {PermissionsRole, "permissions"}};
 }
 
 QVariantMap FolderModel::get(int row) const {
@@ -156,6 +178,11 @@ FolderModel::Entry FolderModel::entryFor(const QFileInfo &info, const QMimeDatab
     e.dir = info.isDir();
     e.hidden = e.name.startsWith('.');
     e.modified = info.lastModified();
+    e.created = info.birthTime();
+    e.uid = info.ownerId();
+    struct stat st{};
+    if (::lstat(QFile::encodeName(e.path).constData(), &st) == 0)
+        e.mode = st.st_mode;
     if (e.dir) {
         e.mime = "inode/directory";
         e.typeText = tr("File folder");
@@ -206,6 +233,22 @@ QString FolderModel::displayName(const Entry &entry, bool showExtensions) {
         return entry.name;
     const QString base = entry.name.left(entry.name.size() - entry.suffix.size() - 1);
     return base.isEmpty() ? entry.name : base;
+}
+
+// "drwxr-xr-x", with the kind of thing first as ls writes it.
+QString FolderModel::permissionText(uint mode) {
+    const QChar kind = S_ISDIR(mode) ? 'd' : S_ISLNK(mode) ? 'l' : '-';
+    QString text(kind);
+    const char *letters = "rwxrwxrwx";
+    for (int i = 0; i < 9; ++i)
+        text += (mode & (0400u >> i)) ? QChar(letters[i]) : QChar('-');
+    if (mode & S_ISUID)
+        text[3] = text[3] == 'x' ? 's' : 'S';
+    if (mode & S_ISGID)
+        text[6] = text[6] == 'x' ? 's' : 'S';
+    if (mode & S_ISVTX)
+        text[9] = text[9] == 'x' ? 't' : 'T';
+    return text;
 }
 
 bool FolderModel::matches(const QString &name, const QString &search) {
@@ -266,7 +309,7 @@ void FolderModel::setShowExtensions(bool show) {
 }
 
 void FolderModel::setSortKey(const QString &key) {
-    static const QStringList keys{"name", "modified", "type", "size"};
+    static const QStringList keys{"name", "modified", "created", "type", "size"};
     if (key == m_sortKey || !keys.contains(key))
         return;
     m_sortKey = key;
@@ -343,6 +386,8 @@ void FolderModel::sortEntries(QList<Entry> &entries) const {
         int order = 0;
         if (key == "modified")
             order = a.modified < b.modified ? -1 : b.modified < a.modified ? 1 : 0;
+        else if (key == "created")
+            order = a.created < b.created ? -1 : b.created < a.created ? 1 : 0;
         else if (key == "type")
             order = collator.compare(a.typeText, b.typeText);
         else if (key == "size")

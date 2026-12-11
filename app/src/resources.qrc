@@ -18,8 +18,8 @@
         <file alias="FeFolderView.qml">FeFolderView.qml</file>
         <file alias="FeHome.qml">FeHome.qml</file>
         <file alias="FeIcons.js">FeIcons.js</file>
+        <file alias="FeInfo.qml">FeInfo.qml</file>
         <file alias="FeNavPane.qml">FeNavPane.qml</file>
-        <file alias="FeProperties.qml">FeProperties.qml</file>
         <file alias="FeThisPc.qml">FeThisPc.qml</file>
         <file alias="FileExplorer.qml">FileExplorer.qml</file>
         <file alias="Icon.qml">Icon.qml</file>

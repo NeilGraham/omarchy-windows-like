@@ -247,11 +247,18 @@ Omarchy's.
 - **Folders**, in any view. Pictures show as thumbnails in the bigger views;
   hidden items and what is cut are drawn faded. Select as on Windows: click,
   Ctrl + click, Shift + click, a box drawn over the background, Ctrl + A, the
-  arrows, Home, End, Page Up/Down, or the first letters of a name. Click a
-  column heading in Details to sort by it, and drag the edge between headings
-  to resize. Ctrl + wheel makes the icons bigger or smaller.
+  arrows, Home, End, Page Up/Down, or the first letters of a name. Ctrl +
+  wheel makes the icons bigger or smaller.
+- **Details' columns**, as Windows has them: click a heading to sort by it,
+  drag its edge to resize it (Name too; a double click on an edge puts the
+  width back), drag the heading itself to move the column, and
+  right-click the headings to choose which show: Date modified, Type and Size
+  (and Folder, in search results) to begin with; Date created, Extension,
+  Owner and Permissions besides. *Reset columns* puts them back. The columns
+  are kept; wider than the window, they scroll sideways (Shift + wheel).
 - **Changing things**: a new folder or text document is named where it is,
-  as is a rename (F2; the name is selected without its extension). Cut, Copy
+  as is a rename (F2, or a second, slower click on the name of what is
+  selected, as in Windows; the name is selected without its extension). Cut, Copy
   and Paste use the clipboard Files and GNOME's Files use, so files go
   between them. Pasting where things of the same names are asks: replace,
   skip, or keep both ("name (2)"); into the same folder, a copy is "name -
@@ -259,39 +266,56 @@ Omarchy's.
   status bar (and Cancel); a folder can't go into itself. **Delete** moves to
   the Trash; **Shift + Delete** asks, then deletes outright, as does anything
   on a drive without a Trash.
-- **Properties** (Alt + Enter, or the right-click menu) are on **one page**
-  rather than Windows' tabs:
-  - **General**: the type (and its MIME type), what opens it, where it is,
-    its size and size on disk (in bytes too), and for a folder what it
-    contains, counted as you watch; a link's target.
-  - **Details**: a picture's dimensions and megapixels; for music and video
-    (with `ffprobe`, from ffmpeg) the length, title, artists, album, year,
-    genre, track, frame size and rate, the video and audio codecs, and the
-    bit rate.
-  - **Dates**: created, modified, accessed and attributes changed.
-  - **Security**: owner and group, permissions (`rw-r--r--` and `644`),
-    what you can do with it, and its attributes (hidden, read-only,
-    executable).
+- **Get Info** (Properties: Alt + Enter, Ctrl + I, or the right-click menu)
+  is a window of its own for each thing, as on a Mac: narrow and tall, the
+  same size whatever is open in it (the page scrolls), and read top to
+  bottom: the item, its size and when it changed; a small **preview** (a
+  picture, a frame of a video and a song's cover with `ffmpeg`, a PDF's first
+  page on white paper as its viewer shows it, the first lines of a text or
+  code file); then sections that open and close, each remembered:
+  - **General**: the kind (and MIME type), size and size on disk (in bytes
+    too), what a folder contains (counted as you watch), where it is (with
+    *Show in File Explorer*), a link's target, what opens it, and when it was
+    created, modified, last opened and changed.
+  - **More Info**: a picture's dimensions and megapixels; for music and video
+    (with `ffprobe`) the length, title, artists, album, year, genre, track,
+    frame size and rate, the codecs and the bit rate.
+  - **Name & Extension**: rename it there.
+  - **Sharing & Permissions**: read, write and run (or enter, for a folder)
+    for the owner, the group and everyone, as boxes the owner can tick, with
+    `rw-r--r--` and `644` under them.
   - **Drive**: the drive it is on, its file system and device, and the space
     free, with a bar.
-  - **SHA-256** on request, to compare with what a download page gives.
+  - **Checksum**: SHA-256 on request.
 
-  A drive's Properties are its type, file system, where it is mounted, its
-  device, disk and connection, and the space used, free and in all with
-  Windows' ring; several items' are their total size and what they contain.
+  A drive's Get Info has its kind, file system, where it is mounted, its
+  device, disk and connection, and its space with Windows' ring; past eight
+  items, one window sums them up. Esc or Ctrl + W closes it. The windows float
+  on any workspace (`… Info`, a rule in hypr/windows-like.lua).
+  `windows-like-settings --info <file>…` opens them on their own.
 - **The status bar**: how many items (and of how many, when filtered), how
   many are selected and their size, a search's progress, a copy's progress,
   and Details / Large icons at its right end, as in Windows.
 
-The window's choices (view, sort, hidden items, extensions, the pane and its
-width) and Quick access are kept in
+**Open folders with** (Settings > Package > Windows & tabs,
+`files.fileManager`) picks File Explorer (the default once it is installed)
+or Omarchy's Files for folders everywhere: `omarchy-windows-like apply`
+makes it the default app for folders (`xdg-mime`, putting back what was
+there when Files is picked again), Super + E opens it, and apps' *Show in
+folder* (`org.freedesktop.FileManager1` on D-Bus) goes to it: a service file
+in `~/.local/share/dbus-1/services` takes the name over from Files' while File
+Explorer is picked, and starts `windows-like-settings --file-manager-service`,
+which opens the window (with the file selected) and goes after a minute idle.
+
+The window's choices (view, sort, hidden items, extensions, columns, the pane
+and its width), Get Info's open sections and Quick access are kept in
 `~/.config/omarchy-windows-like/file-explorer.ini`. Each window is a process of
 its own (Ctrl + N opens another); `--file-explorer this-pc` starts at This PC.
 
 What isn't there: tabs (Hyprland's window tabs group File Explorer windows
 instead), dragging files between windows, the Recycle Bin as a place to look
 in and restore from, Open with… other apps, network discovery, and the
-preview and details panes.
+preview and details panes (Get Info has the preview).
 
 ## Task Manager
 
@@ -399,7 +423,7 @@ In File Explorer (F1 shows them):
 | Alt + ↑, Backspace | Up a folder |
 | Ctrl + L, Alt + D, F4 | Type an address |
 | Ctrl + F, Ctrl + E, F3 | Search (Esc to clear) |
-| Enter, Alt + Enter | Open; Properties |
+| Enter; Alt + Enter, Ctrl + I | Open; Get Info |
 | F2 | Rename |
 | Ctrl + Shift + N | New folder |
 | Ctrl + C, Ctrl + X, Ctrl + V | Copy, cut, paste |

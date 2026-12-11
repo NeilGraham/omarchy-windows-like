@@ -18,6 +18,9 @@
 // page, and Cut, Copy and Paste that Files understands too. Each is a window
 // of its own; "this-pc" or "home" for the folder starts there.
 //
+// `windows-like-settings --info <file>…` is File Explorer's Get Info window for
+// each, on its own; `--file-manager-service` is org.freedesktop.FileManager1.
+//
 // `windows-like-settings --page compatibility` opens Settings on that page;
 // `--page compatibility/files/<program>` on what one Windows program created
 // (Files' right-click menu opens it so).
@@ -32,6 +35,7 @@
 #include <QJsonObject>
 #include <QTimer>
 #include <cstdio>
+#include <QDBusConnection>
 #include <QIcon>
 #include <QLockFile>
 #include <QProcess>
@@ -46,6 +50,7 @@
 #include "compat.h"
 #include "drives.h"
 #include "explorer.h"
+#include "filemanager.h"
 #include "foldermodel.h"
 #include "iconprovider.h"
 #include "monitors.h"
@@ -82,10 +87,31 @@ static int printThisPc(int argc, char *argv[]) {
     return app.exec();
 }
 
+// org.freedesktop.FileManager1, started by D-Bus when an app asks to show a
+// file in its folder (see filemanager.h); it leaves after a minute idle.
+static int fileManagerService(int argc, char *argv[]) {
+    QCoreApplication app(argc, argv);
+    app.setApplicationName("windows-like-settings");
+    const QString self = QCoreApplication::applicationFilePath();
+    const bool uwsm = !QStandardPaths::findExecutable("uwsm-app").isEmpty();
+    FileManagerService service(uwsm ? QStringList{"uwsm-app", "--", self} : QStringList{self});
+    QObject::connect(&service, &FileManagerService::idle, &app, &QCoreApplication::quit);
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.registerObject("/org/freedesktop/FileManager1", &service, QDBusConnection::ExportAllSlots)
+        || !bus.registerService("org.freedesktop.FileManager1")) {
+        std::fputs("org.freedesktop.FileManager1 is taken, or there is no session bus\n", stderr);
+        return 1;
+    }
+    return app.exec();
+}
+
 int main(int argc, char *argv[]) {
-    for (int i = 1; i < argc; ++i)
+    for (int i = 1; i < argc; ++i) {
         if (qstrcmp(argv[i], "--this-pc-json") == 0)
             return printThisPc(argc, argv);
+        if (qstrcmp(argv[i], "--file-manager-service") == 0)
+            return fileManagerService(argc, argv);
+    }
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("windows-like-settings");
@@ -107,7 +133,9 @@ int main(int argc, char *argv[]) {
     // windows-like-task-manager.desktop), so the compositor (Wayland app_id),
     // the taskbar and the launcher tell the two apart and pick up their icons.
     const bool taskManager = app.arguments().contains("--task-manager");
-    const qsizetype fileExplorer = app.arguments().indexOf("--file-explorer");
+    // Get Info on its own (what an app's "Properties" asks for) is File Explorer's too.
+    const qsizetype infoFor = app.arguments().indexOf("--info");
+    const qsizetype fileExplorer = infoFor >= 0 ? infoFor : app.arguments().indexOf("--file-explorer");
     const QString id = taskManager ? "windows-like-task-manager"
                      : fileExplorer >= 0 ? "windows-like-file-explorer"
                      : "windows-like-settings";
@@ -170,7 +198,17 @@ int main(int argc, char *argv[]) {
         engine.rootContext()->setContextProperty("explorer", explorer.get());
         engine.rootContext()->setContextProperty("folder", folder.get());
         engine.rootContext()->setContextProperty("startLocation", start);
-        engine.load(QUrl("qrc:/FileExplorer.qml"));
+        if (infoFor >= 0) {
+            // A Get Info window for each item; the last one closed quits.
+            for (QString path : app.arguments().mid(infoFor + 1)) {
+                if (path.startsWith("file:"))
+                    path = QUrl(path).toLocalFile();
+                engine.setInitialProperties({{"path", QDir::cleanPath(QDir(QDir::currentPath()).absoluteFilePath(path))}});
+                engine.load(QUrl("qrc:/FeInfo.qml"));
+            }
+        } else {
+            engine.load(QUrl("qrc:/FileExplorer.qml"));
+        }
     } else if (taskManager) {
         processes = std::make_unique<Processes>();
         performance = std::make_unique<Performance>();

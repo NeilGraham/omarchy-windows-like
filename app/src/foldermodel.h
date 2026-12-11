@@ -21,7 +21,7 @@ class FolderModel : public QAbstractListModel {
     Q_PROPERTY(QString path READ path WRITE setPath NOTIFY pathChanged)
     Q_PROPERTY(bool showHidden READ showHidden WRITE setShowHidden NOTIFY optionsChanged)
     Q_PROPERTY(bool showExtensions READ showExtensions WRITE setShowExtensions NOTIFY optionsChanged)
-    // name, modified, type or size
+    // name, modified, created, type or size
     Q_PROPERTY(QString sortKey READ sortKey WRITE setSortKey NOTIFY optionsChanged)
     Q_PROPERTY(bool sortDescending READ sortDescending WRITE setSortDescending NOTIFY optionsChanged)
     // Kinds to show (folder, document, image, video, audio, archive, code,
@@ -40,16 +40,18 @@ public:
     enum Role {
         NameRole = Qt::UserRole + 1, DisplayNameRole, PathRole, IsDirRole, IsLinkRole, HiddenRole, SizeRole,
         SizeTextRole, ModifiedRole, ModifiedTextRole, TypeTextRole, MimeRole, KindRole, LocationRole,
-        IsImageRole, SuffixRole
+        IsImageRole, SuffixRole, CreatedRole, CreatedTextRole, OwnerRole, PermissionsRole
     };
 
     struct Entry {
         QString name, path, suffix, mime, typeText, kind, location;
         bool dir = false, link = false, hidden = false, image = false;
         qint64 size = -1;
-        QDateTime modified;
+        QDateTime modified, created;
+        uint uid = 0, mode = 0;
         bool operator==(const Entry &o) const {
             return path == o.path && name == o.name && size == o.size && modified == o.modified && mime == o.mime
+                   && created == o.created && uid == o.uid && mode == o.mode
                    && dir == o.dir && link == o.link && hidden == o.hidden && location == o.location;
         }
     };
@@ -104,6 +106,8 @@ public:
     // Names compared as people read them: "file 2" before "file 10", any case.
     // (Under the C locale ICU can't, so English's rules stand in.)
     static QCollator collator();
+    // "drwxr-xr-x", as ls writes a mode.
+    static QString permissionText(uint mode);
 
 signals:
     void pathChanged();

@@ -2,6 +2,7 @@
 #include <QFile>
 #include <QGuiApplication>
 #include <QImage>
+#include <QStyleHints>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlExpression>
@@ -15,6 +16,7 @@
 
 #include "drives.h"
 #include "explorer.h"
+#include "filemanager.h"
 #include "foldermodel.h"
 #include "theme.h"
 #include "translator.h"
@@ -482,6 +484,90 @@ private slots:
         QCOMPARE(Explorer::permissionText(01777), QString("rwxrwxrwt"));
     }
 
+    void moreAboutEachFile()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("notes.txt"), "line one\nline two\n");
+        QDir().mkdir(dir.filePath("Folder"));
+        FolderModel model;
+        model.setPath(dir.path());
+        const QVariantMap folderRow = model.get(model.indexOf(dir.filePath("Folder")));
+        QVERIFY(folderRow.value("permissions").toString().startsWith("d"));
+        QCOMPARE(folderRow.value("owner").toString(), qEnvironmentVariable("USER"));
+        QVERIFY(folderRow.value("created").toDateTime().isValid() || folderRow.value("createdText").toString().isEmpty());
+        model.setSortKey("created");
+        QCOMPARE(model.sortKey(), QString("created"));
+
+        Explorer explorer(tools(dir));
+        QSignalSpy previewed(&explorer, &Explorer::previewed);
+        explorer.preview(dir.filePath("notes.txt"));
+        QTRY_COMPARE(previewed.count(), 1);
+        QCOMPARE(previewed.first().at(1).toMap().value("text").toString(), QString("line one\nline two\n"));
+
+        // The owner can change who may do what.
+        QCOMPARE(explorer.info(dir.filePath("notes.txt")).value("isMine").toBool(), true);
+        QCOMPARE(explorer.setPermissions(dir.filePath("notes.txt"), 0600), QString());
+        QCOMPARE(explorer.info(dir.filePath("notes.txt")).value("permissions").toString(), QString("rw-------"));
+        QVERIFY(!explorer.setPermissions(dir.filePath("gone"), 0600).isEmpty());
+    }
+
+    void showInFolderFromOtherApps()
+    {
+        QCOMPARE(FileManagerService::localPaths({"file:///home/me/a%20b.txt", "https://x/y", "/tmp/c", "/tmp/c"}),
+                 (QStringList{"/home/me/a b.txt", "/tmp/c"}));
+        QCOMPARE(FileManagerService::folderCommands({"/a", "/b"}),
+                 (QList<QStringList>{{"--file-explorer", "/a"}, {"--file-explorer", "/b"}}));
+        // One window for each folder, with the first of its items selected.
+        QCOMPARE(FileManagerService::itemCommands({"/a/x", "/a/y", "/b/z"}),
+                 (QList<QStringList>{{"--file-explorer", "/a/x"}, {"--file-explorer", "/b/z"}}));
+        QCOMPARE(FileManagerService::propertiesCommands({"/a/x", "/b/z"}), (QList<QStringList>{{"--info", "/a/x", "/b/z"}}));
+        QCOMPARE(FileManagerService::propertiesCommands({}), QList<QStringList>());
+    }
+
+    void getInfoOnItsOwn()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("song.txt"), "la la");
+        warnings.clear();
+        const auto previous = qInstallMessageHandler(collectWarnings);
+        Translator translator(dir.filePath("language"), ":/i18n");
+        Theme theme(dir.path());
+        Drives::Tools driveTools;
+        driveTools.watch = false;
+        Drives drives(driveTools);
+        Explorer explorer(tools(dir));
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("drives", &drives);
+        engine.rootContext()->setContextProperty("explorer", &explorer);
+        engine.setInitialProperties({{"path", dir.filePath("song.txt")}});
+        engine.load(QUrl("qrc:/FeInfo.qml"));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        QObject *window = engine.rootObjects().first();
+        auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
+        QCOMPARE(window->property("title").toString(), QString("song.txt Info"));
+        QVERIFY(eval("generalRows.some(r => r[0] === 'Kind' && r[1].includes('text/plain'))").toBool());
+        QTRY_VERIFY(eval("generalRows.some(r => r[0] === 'Opens with')").toBool());
+        // Sections remember whether they're open.
+        QCOMPARE(explorer.setting("info/permissions", false).toBool(), false);
+        explorer.setSetting("info/permissions", true);
+        QCOMPARE(explorer.setting("info/permissions", false).toBool(), true);
+
+        // A drive's Info: its space, with the ring.
+        engine.setInitialProperties({{"drive", QVariantMap{{"id", "/dev/sdz1"}, {"kind", "usb"}, {"title", "STICK (/run/media/me/STICK)"},
+                                                            {"mounted", true}, {"path", "/run/media/me/STICK"}, {"hasUsage", true},
+                                                            {"usedFraction", 0.5}, {"sizeText", "64 GB"}, {"freeText", "32 GB"},
+                                                            {"usedText", "32 GB"}, {"fstype", "exfat"}}}});
+        engine.load(QUrl("qrc:/FeInfo.qml"));
+        QCOMPARE(engine.rootObjects().size(), 2);
+        QObject *driveWindow = engine.rootObjects().last();
+        QCOMPARE(driveWindow->property("title").toString(), QString("STICK (/run/media/me/STICK) Info"));
+        QVERIFY(QQmlExpression(qmlContext(driveWindow), driveWindow, "generalRows.some(r => r[0] === 'File system' && r[1] === 'EXFAT')").evaluate().toBool());
+        qInstallMessageHandler(previous);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+
     void whatIsInsideASongOrAVideo()
     {
         const QByteArray json = R"json({"streams": [
@@ -600,10 +686,66 @@ private slots:
         QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
         eval("paste('" + dir.filePath("Docs/Taxes") + "')");
         QTRY_VERIFY(QFile::exists(dir.filePath("Docs/Taxes/report.txt")));
+        // Get Info: a window of its own for each thing selected.
         eval("showProperties()");
-        QTRY_VERIFY(eval("properties.visible").toBool());
-        QVERIFY(eval("properties.rows.some(r => r.label === 'Size' && r.value.startsWith('6 bytes'))").toBool());
-        eval("properties.close()");
+        QTRY_COMPARE(eval("infoWindows.length").toInt(), 1);
+        QCOMPARE(eval("infoWindows[0].title").toString(), QString("report.txt Info"));
+        QVERIFY(eval("infoWindows[0].generalRows.some(r => r[0] === 'Size' && r[1].startsWith('6 bytes'))").toBool());
+        QTRY_COMPARE(eval("infoWindows[0].previewed ? infoWindows[0].previewed.text : ''").toString(), QString("report"));
+        // Esc closes it, as a Mac's Get Info closes with Cmd + W.
+        auto *infoWindow = qobject_cast<QQuickWindow *>(eval("infoWindows[0]").value<QObject *>());
+        QVERIFY(infoWindow);
+        infoWindow->requestActivate();
+        QTRY_VERIFY(infoWindow->isActive());
+        QTest::keyClick(infoWindow, Qt::Key_Escape);
+        QTRY_COMPARE(eval("infoWindows.length").toInt(), 0);
+        QVERIFY(window->property("location").toString() == dir.filePath("Docs"));
+
+        // Details' columns: one more shown, one moved, both kept.
+        eval("folderView.toggleColumn('owner')");
+        QVERIFY(eval("folderView.shownColumns.map(c => c.id).join()").toString().endsWith("owner"));
+        eval("folderView.moveColumn('size', 'modified')");
+        QCOMPARE(eval("folderView.shownColumns.map(c => c.id).join()").toString(), QString("size,modified,type,owner"));
+        QVERIFY(explorer.setting("details/columns", "").toString().contains("\"owner\",\"width\":110,\"shown\":true"));
+        QCOMPARE(eval("folderView.loadColumns().map(c => c.id).slice(0, 3).join()").toString(), QString("location,size,modified"));
+        QCOMPARE(eval("folderView.dropAt(folderView.nameWidth + 5).before").toString(), QString("size"));
+        // Dragging an edge, step by step: every step counts, and the width is kept.
+        for (int w = 170; w <= 260; w += 10)
+            eval(QString("folderView.resizeColumn('type', %1)").arg(w));
+        QCOMPARE(eval("folderView.widthOf(folderView.shownColumns.find(c => c.id === 'type'))").toInt(), 260);
+        eval("folderView.keepWidths()");
+        QCOMPARE(eval("folderView.columns.find(c => c.id === 'type').width").toInt(), 260);
+        QVERIFY(explorer.setting("details/columns", "").toString().contains("\"type\",\"width\":260"));
+        // And with the mouse: the edge after Type, dragged 80 pixels in steps.
+        QTest::qWait(100); // the headings laid out again after the widths were kept
+        {
+            const QPoint edge = eval("(function() { let x = 12 + folderView.nameWidth; for (const c of folderView.shownColumns) { x += folderView.widthOf(c); if (c.id === 'type') break }"
+                                     " const p = folderView.mapToItem(null, x - 1, 16); return Qt.point(p.x, p.y) })()").toPoint();
+            const int before = eval("folderView.columns.find(c => c.id === 'type').width").toInt();
+            QTest::mousePress(window, Qt::LeftButton, {}, edge);
+            for (int dx = 10; dx <= 80; dx += 10)
+                QTest::mouseMove(window, edge + QPoint(dx, 0));
+            QTest::mouseRelease(window, Qt::LeftButton, {}, edge + QPoint(80, 0));
+            QCOMPARE(eval("folderView.columns.find(c => c.id === 'type').width").toInt(), before + 80);
+        }
+        // Name resizes like the rest.
+        eval("folderView.nameColumnWidth = 333");
+        QCOMPARE(eval("folderView.nameWidth").toInt(), 333);
+        QCOMPARE(eval("folderView.rowWidth").toInt(), 333 + eval("folderView.columnsWidth").toInt());
+
+        // A second, slower click on the selected name renames it in place.
+        eval("folderView.selectPaths(['" + dir.filePath("Docs/report.txt") + "'])");
+        eval("folderView.focusView()");
+        const QPoint name = eval("(function() { const v = folderView.activeView; const i = folder.indexOf('" + dir.filePath("Docs/report.txt")
+                                 + "'); const p = v.itemAtIndex(i).nameItem.mapToItem(null, 6, 8); return Qt.point(p.x, p.y) })()").toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, {}, name);
+        QTRY_COMPARE_WITH_TIMEOUT(eval("folderView.renaming").toString(), dir.filePath("Docs/report.txt"), 3000);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(eval("folderView.renaming").toString(), QString());
+        // A double click opens rather than renames.
+        QTest::mouseDClick(window, Qt::LeftButton, {}, name);
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 300);
+        QCOMPARE(eval("folderView.renaming").toString(), QString());
 
         // A search, and Esc clears it.
         eval("search('report')");

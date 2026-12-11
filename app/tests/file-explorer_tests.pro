@@ -1,11 +1,11 @@
-QT += core gui qml quick quickcontrols2 testlib
+QT += core gui qml quick quickcontrols2 testlib dbus
 CONFIG += c++17 testcase
 TARGET = file-explorer_tests
 TEMPLATE = app
 
 INCLUDEPATH += ../src
 
-HEADERS += ../src/backend.h ../src/compat.h ../src/drives.h ../src/explorer.h ../src/foldermodel.h ../src/theme.h ../src/translator.h
-SOURCES += file-explorer_tests.cpp ../src/backend.cpp ../src/compat.cpp ../src/drives.cpp ../src/explorer.cpp ../src/foldermodel.cpp ../src/theme.cpp ../src/translator.cpp
+HEADERS += ../src/backend.h ../src/compat.h ../src/drives.h ../src/explorer.h ../src/filemanager.h ../src/foldermodel.h ../src/theme.h ../src/translator.h
+SOURCES += file-explorer_tests.cpp ../src/backend.cpp ../src/compat.cpp ../src/drives.cpp ../src/explorer.cpp ../src/filemanager.cpp ../src/foldermodel.cpp ../src/theme.cpp ../src/translator.cpp
 RESOURCES += ../src/resources.qrc
 DEFINES += SRCDIR=\\\"$$PWD\\\"

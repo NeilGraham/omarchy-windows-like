@@ -54,7 +54,7 @@ ApplicationWindow {
     readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
     // A menu or a dialog has the keys while it is open.
     readonly property bool popupOpen: [newMenu, sortMenu, viewMenu, filterMenu, moreMenu, itemMenu, backgroundMenu, driveMenu,
-                                       navMenu, confirm, properties, conflictDialog].some(p => p.visible) || address.menuOpen
+                                       navMenu, confirm, conflictDialog].some(p => p.visible) || address.menuOpen
     readonly property bool keysFree: !typing && !popupOpen
 
     readonly property var viewModes: [
@@ -353,14 +353,14 @@ ApplicationWindow {
     function showProperties() {
         const drive = chosenDrive()
         if (drive) {
-            properties.show({ drive: drive })
+            win.openInfo({ drive: drive })
             return
         }
         const paths = selectedPaths()
         if (paths.length > 0)
-            properties.show({ paths: paths })
+            win.openInfo({ paths: paths })
         else if (atFolder)
-            properties.show({ paths: [folderPath] })
+            win.openInfo({ paths: [folderPath] })
     }
 
     // The folder a folder command means: the one selected, else where you are.
@@ -486,31 +486,31 @@ ApplicationWindow {
 
     // ---------- Keys ----------
 
-    Shortcut { sequences: ["Alt+Left", "Back"]; context: Qt.ApplicationShortcut; onActivated: win.back() }
-    Shortcut { sequences: ["Alt+Right", "Forward"]; context: Qt.ApplicationShortcut; onActivated: win.forward() }
-    Shortcut { sequence: "Alt+Up"; context: Qt.ApplicationShortcut; onActivated: win.up() }
-    Shortcut { sequence: "Backspace"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: win.up() }
-    Shortcut { sequences: ["Ctrl+L", "Alt+D", "F4"]; context: Qt.ApplicationShortcut; onActivated: address.edit() }
-    Shortcut { sequences: ["Ctrl+F", "Ctrl+E", "F3"]; context: Qt.ApplicationShortcut; onActivated: { searchField.forceActiveFocus(); searchField.selectAll() } }
-    Shortcut { sequences: ["F5", "Ctrl+R"]; context: Qt.ApplicationShortcut; onActivated: win.refresh() }
-    Shortcut { sequence: "Ctrl+C"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: win.copySelection() }
-    Shortcut { sequence: "Ctrl+X"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: win.cutSelection() }
-    Shortcut { sequence: "Ctrl+V"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: win.paste() }
-    Shortcut { sequence: "Delete"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: win.deleteSelection(false) }
-    Shortcut { sequence: "Shift+Delete"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: win.deleteSelection(true) }
-    Shortcut { sequence: "F2"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: win.renameSelection() }
-    Shortcut { sequence: "Ctrl+A"; context: Qt.ApplicationShortcut; enabled: win.keysFree && win.atFolder; onActivated: folderView.selectAll() }
-    Shortcut { sequence: "Ctrl+Shift+N"; context: Qt.ApplicationShortcut; onActivated: win.newFolder() }
-    Shortcut { sequences: ["Alt+Return", "Alt+Enter"]; context: Qt.ApplicationShortcut; onActivated: win.showProperties() }
-    Shortcut { sequence: "Ctrl+N"; context: Qt.ApplicationShortcut; onActivated: explorer.openWindow(win.atFolder ? win.folderPath : win.location) }
-    Shortcut { sequence: "Ctrl+W"; context: Qt.ApplicationShortcut; onActivated: win.close() }
-    Shortcut { sequence: "Ctrl+H"; context: Qt.ApplicationShortcut; onActivated: folder.showHidden = !folder.showHidden }
-    Shortcut { sequences: ["Ctrl+=", "Ctrl++"]; context: Qt.ApplicationShortcut; onActivated: win.zoom(1) }
-    Shortcut { sequence: "Ctrl+-"; context: Qt.ApplicationShortcut; onActivated: win.zoom(-1) }
-    Shortcut { sequence: "F1"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
+    Shortcut { sequences: ["Alt+Left", "Back"]; context: Qt.WindowShortcut; onActivated: win.back() }
+    Shortcut { sequences: ["Alt+Right", "Forward"]; context: Qt.WindowShortcut; onActivated: win.forward() }
+    Shortcut { sequence: "Alt+Up"; context: Qt.WindowShortcut; onActivated: win.up() }
+    Shortcut { sequence: "Backspace"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.up() }
+    Shortcut { sequences: ["Ctrl+L", "Alt+D", "F4"]; context: Qt.WindowShortcut; onActivated: address.edit() }
+    Shortcut { sequences: ["Ctrl+F", "Ctrl+E", "F3"]; context: Qt.WindowShortcut; onActivated: { searchField.forceActiveFocus(); searchField.selectAll() } }
+    Shortcut { sequences: ["F5", "Ctrl+R"]; context: Qt.WindowShortcut; onActivated: win.refresh() }
+    Shortcut { sequence: "Ctrl+C"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.copySelection() }
+    Shortcut { sequence: "Ctrl+X"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.cutSelection() }
+    Shortcut { sequence: "Ctrl+V"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.paste() }
+    Shortcut { sequence: "Delete"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.deleteSelection(false) }
+    Shortcut { sequence: "Shift+Delete"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.deleteSelection(true) }
+    Shortcut { sequence: "F2"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.renameSelection() }
+    Shortcut { sequence: "Ctrl+A"; context: Qt.WindowShortcut; enabled: win.keysFree && win.atFolder; onActivated: folderView.selectAll() }
+    Shortcut { sequence: "Ctrl+Shift+N"; context: Qt.WindowShortcut; onActivated: win.newFolder() }
+    Shortcut { sequences: ["Alt+Return", "Alt+Enter", "Ctrl+I"]; context: Qt.WindowShortcut; onActivated: win.showProperties() }
+    Shortcut { sequence: "Ctrl+N"; context: Qt.WindowShortcut; onActivated: explorer.openWindow(win.atFolder ? win.folderPath : win.location) }
+    Shortcut { sequence: "Ctrl+W"; context: Qt.WindowShortcut; onActivated: win.close() }
+    Shortcut { sequence: "Ctrl+H"; context: Qt.WindowShortcut; onActivated: folder.showHidden = !folder.showHidden }
+    Shortcut { sequences: ["Ctrl+=", "Ctrl++"]; context: Qt.WindowShortcut; onActivated: win.zoom(1) }
+    Shortcut { sequence: "Ctrl+-"; context: Qt.WindowShortcut; onActivated: win.zoom(-1) }
+    Shortcut { sequence: "F1"; context: Qt.WindowShortcut; onActivated: win.helpVisible = !win.helpVisible }
     Shortcut {
         sequence: "Esc"
-        context: Qt.ApplicationShortcut
+        context: Qt.WindowShortcut
         enabled: win.helpVisible || (win.keysFree && (folder.search !== "" || win.selection.length > 0))
         onActivated: {
             if (win.helpVisible)
@@ -526,7 +526,7 @@ ApplicationWindow {
         delegate: Shortcut {
             required property var modelData
             sequence: modelData.keys
-            context: Qt.ApplicationShortcut
+            context: Qt.WindowShortcut
             onActivated: win.setView(modelData.id)
         }
     }
@@ -707,7 +707,7 @@ ApplicationWindow {
             onTriggered: explorer.pinned.indexOf(win.folderPath) >= 0 ? explorer.unpin(win.folderPath) : explorer.pin(win.folderPath)
         }
         MenuSeparator {}
-        Item_ { text: qsTr("Properties"); onTriggered: properties.show({ paths: [win.folderPath] }) }
+        Item_ { text: qsTr("Properties"); onTriggered: win.openInfo({ paths: [win.folderPath] }) }
     }
 
     // Right-click on a drive.
@@ -742,7 +742,7 @@ ApplicationWindow {
             onTriggered: explorer.copyText("\"" + driveMenu.drive.path + "\"")
         }
         MenuSeparator {}
-        Item_ { text: qsTr("Properties"); onTriggered: properties.show({ drive: driveMenu.drive }) }
+        Item_ { text: qsTr("Properties"); onTriggered: win.openInfo({ drive: driveMenu.drive }) }
     }
 
     // Right-click in the navigation pane.
@@ -763,7 +763,7 @@ ApplicationWindow {
         Item_ {
             shown: navMenu.path !== "" || (navMenu.entry !== null && navMenu.entry.type === "drive")
             text: qsTr("Properties")
-            onTriggered: navMenu.entry.drive ? properties.show({ drive: navMenu.entry.drive }) : properties.show({ paths: [navMenu.path] })
+            onTriggered: navMenu.entry.drive ? win.openInfo({ drive: navMenu.entry.drive }) : win.openInfo({ paths: [navMenu.path] })
         }
     }
 
@@ -771,12 +771,35 @@ ApplicationWindow {
 
     ConfirmDialog { id: confirm }
 
-    FeProperties {
-        id: properties
-        onOpenLocation: path => {
-            win.go(explorer.parentOf(path))
-            Qt.callLater(() => folderView.selectPaths([path]))
+    // Get Info windows open from here: one for each item (a summary past
+    // eight), or for a drive. Windows of their own, not this one's children:
+    // a child window would answer to this window's shortcuts (Esc, Ctrl + W).
+    property var infoWindows: []
+    function openInfo(what) {
+        const component = Qt.createComponent("FeInfo.qml")
+        const make = props => {
+            const window = component.createObject(win, Object.assign({ owned: true, transientParent: null }, props))
+            if (!window) {
+                console.warn(component.errorString())
+                return
+            }
+            window.reveal.connect(path => {
+                win.go(explorer.parentOf(path))
+                Qt.callLater(() => folderView.selectPaths([path]))
+                win.requestActivate()
+            })
+            window.Component.destruction.connect(() => win.infoWindows = win.infoWindows.filter(w => w !== window))
+            win.infoWindows = win.infoWindows.concat([window])
+            // In front with the keys, as a new window is.
+            window.requestActivate()
         }
+        if (what.drive)
+            make({ drive: what.drive })
+        else if (what.paths.length > 8)
+            make({ paths: what.paths })
+        else
+            for (const path of what.paths)
+                make({ path: path })
     }
 
     // Pasting over what is there: Windows' Replace or Skip Files.
@@ -1054,7 +1077,7 @@ ApplicationWindow {
                         visible: win.location === "home"
                         onChosenChanged: win.updateSelection()
                         onOpenItem: item => win.activate(item)
-                        onPropertiesRequested: item => properties.show({ paths: [item.path] })
+                        onPropertiesRequested: item => win.openInfo({ paths: [item.path] })
                         onMenuRequested: (item, x, y) => {
                             homeView.chosen = item.path
                             win.updateSelection()
@@ -1067,7 +1090,7 @@ ApplicationWindow {
                         anchors.fill: parent
                         visible: win.location === "thispc"
                         onOpenDrive: drive => win.openDrive(drive)
-                        onPropertiesRequested: drive => properties.show({ drive: drive })
+                        onPropertiesRequested: drive => win.openInfo({ drive: drive })
                         onMenuRequested: (drive, x, y) => {
                             driveMenu.drive = drive
                             driveMenu.popup(pcView, x, y)

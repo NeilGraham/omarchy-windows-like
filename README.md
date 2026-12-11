@@ -161,9 +161,12 @@ settings?* for anything that could leave a screen blank.
 Home with Quick access and recent files, This PC with every drive's space
 used and free, the Up arrow beside the address bar, search to its right,
 Sort, View and Filter above it (hidden items, file name extensions, shown
-by default), and Properties for any file, folder or drive on one page: type
-and what opens it, sizes, dates, owner and permissions, what is inside a
-picture, song or video, the drive it is on, and a checksum on request.
+by default), columns to pick and drag about in Details, and a Get Info
+window, as on a Mac, for any file, folder or drive: a preview, then sections
+that open and close for its type and what opens it, sizes, dates, owner and
+permissions, what is inside a picture, song or video, the drive it is on,
+and a checksum. *Open folders with* in Settings picks File Explorer or Files
+for folders from every app.
 **This PC** is also in Files, Omarchy's file manager: a *This PC* row in its
 sidebar shows this computer's drives and then the network's, as tiles with
 the space free on each, like Windows' This PC, and opens them there; each

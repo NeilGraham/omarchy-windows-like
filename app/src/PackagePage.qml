@@ -48,7 +48,7 @@ SettingsPage {
         searchable: false
         iconPath: Icons.tabs
         title: qsTr("Windows & tabs")
-        description: qsTr("Floating by default, resizing, tabs and their shortcuts, animations")
+        description: qsTr("Floating by default, resizing, the file manager, tabs and their shortcuts, animations")
         onClicked: page.navigate("package/windows")
     }
 }

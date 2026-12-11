@@ -70,6 +70,11 @@ SHELL_TOML="$HOME/.config/omarchy/shell.toml"
 # Windows programs are run by the runner in compat/ (Rust), through this,
 # which builds it when it isn't built yet.
 COMPAT="$REPO/bin/windows-like-compat"
+# File Explorer, from the Settings app's package, and what makes it the file manager.
+FE_ENTRY=windows-like-file-explorer.desktop
+FE_DESKTOP=${OWL_FILE_EXPLORER_ENTRY:-/usr/share/applications/$FE_ENTRY}
+FILE_MANAGER_SERVICE="${XDG_DATA_HOME:-$HOME/.local/share}/dbus-1/services/org.freedesktop.FileManager1.service"
+FOLDERS_BEFORE="$STATE_DIR/folders-opened-with"
 COMPAT_CRATE="$REPO/compat"
 
 # Prebuilt parts, downloaded by name (bin/prebuilt).
@@ -625,6 +630,52 @@ apply_open() {
   "$REPO/bin/windows-like-open" associate auto || true
 }
 
+# Folders open with File Explorer or with Files (files.fileManager): the
+# default app for folders, Super + E (hypr/windows-like.lua), and "Show in
+# folder" from other apps: org.freedesktop.FileManager1, which a service file
+# in the user's own data folder takes over from Files' while File Explorer is
+# picked. Going back to Files puts back what opened folders before.
+apply_file_manager() {
+  command -v xdg-mime >/dev/null || return 0
+  local want current text
+  want=$(setting '.files.fileManager // "explorer"')
+  if [[ $want != explorer || ! -f $FE_DESKTOP ]]; then
+    restore_file_manager
+    return 0
+  fi
+  current=$(xdg-mime query default inode/directory 2>/dev/null || true)
+  if [[ $current != "$FE_ENTRY" ]]; then
+    mkdir -p "$STATE_DIR"
+    [[ -n $current ]] && printf '%s\n' "$current" >"$FOLDERS_BEFORE"
+    xdg-mime default "$FE_ENTRY" inode/directory
+  fi
+  text=$'[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec=/usr/bin/windows-like-settings --file-manager-service'
+  if [[ ! -f $FILE_MANAGER_SERVICE || $(<"$FILE_MANAGER_SERVICE") != "$text" ]]; then
+    mkdir -p "$(dirname "$FILE_MANAGER_SERVICE")"
+    printf '%s\n' "$text" >"$FILE_MANAGER_SERVICE"
+    reload_session_bus
+  fi
+}
+
+restore_file_manager() {
+  if command -v xdg-mime >/dev/null && [[ $(xdg-mime query default inode/directory 2>/dev/null) == "$FE_ENTRY" ]]; then
+    local before=folio.desktop
+    [[ -s $FOLDERS_BEFORE ]] && before=$(<"$FOLDERS_BEFORE")
+    xdg-mime default "$before" inode/directory
+  fi
+  rm -f "$FOLDERS_BEFORE"
+  if [[ -f $FILE_MANAGER_SERVICE ]] && grep -q windows-like-settings "$FILE_MANAGER_SERVICE"; then
+    rm -f "$FILE_MANAGER_SERVICE"
+    reload_session_bus
+  fi
+}
+
+# So the session bus reads its service files again.
+reload_session_bus() {
+  command -v busctl >/dev/null || return 0
+  busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
+}
+
 apply_compatibility() {
   [[ -x $COMPAT ]] || return 0
   "$COMPAT" compat associate auto || true
@@ -650,6 +701,7 @@ cmd_apply() {
   apply_default_layout
   apply_compatibility
   apply_open
+  apply_file_manager
   if command -v hyprctl >/dev/null && hyprctl version >/dev/null 2>&1; then
     hyprctl reload >/dev/null
   fi
@@ -870,6 +922,7 @@ cmd_status() {
   say "hyprland.lua: $(grep -qxF "$REQUIRE_LINE" "$HYPR_MAIN" 2>/dev/null && echo "requires hypr.windows-like" || echo "not hooked up")"
   say "update hook: $([[ -x $HOOK_FILE ]] && echo installed || echo "not installed")"
   say "default layout: $(default_layout)"
+  say "folders open with: $(xdg-mime query default inode/directory 2>/dev/null || echo unknown)"
   say "windows programs: $("$COMPAT" compat status --json 2>/dev/null | jq -r '
     (if .ready then "ready" elif (.missing | length) > 0 then "needs " + (.missing | join(", ")) else (.reason // "not ready") end)
     + ", " + .layer + (if .resolved.name != "" then " (" + .resolved.name + ")" else "" end)
@@ -887,6 +940,7 @@ cmd_uninstall() {
   # The .exe and .msi association; Windows programs and their entries stay.
   "$COMPAT" compat associate remove 2>/dev/null || true
   "$REPO/bin/windows-like-open" associate off 2>/dev/null || true
+  restore_file_manager
   remove_require
   remove_fzf_binding
   rm -f "$HYPR_STUB" "$HOOK_FILE"

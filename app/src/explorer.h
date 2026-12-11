@@ -38,7 +38,8 @@ public:
         QStringList opener;     // opens a file: the path goes last
         QStringList terminal;   // a terminal in a folder: {dir} is replaced
         QStringList newWindow;  // another File Explorer: the path goes last
-        QString xdgMime, ffprobe;
+        QString xdgMime, ffprobe, ffmpeg, pdftoppm;
+        QString previewCache;   // pictures made of videos, songs' covers and PDFs
         bool systemClipboard = true;
     };
     static Tools defaultTools();
@@ -119,6 +120,14 @@ public:
     // inspected(path, {opensWith, media: [{label, value}]}).
     Q_INVOKABLE void inspect(const QString &path);
     Q_INVOKABLE void checksum(const QString &path);
+    // What Get Info shows at its top: previewed(path, {image: url} or
+    // {text: the first lines}). A picture shows itself; a video a frame,
+    // music its cover, a PDF its first page, text its start.
+    Q_INVOKABLE void preview(const QString &path);
+    // chmod: an error to show, or "".
+    Q_INVOKABLE QString setPermissions(const QString &path, int mode);
+    // Who is using it, to say whether permissions can be changed.
+    Q_INVOKABLE QString userName() const;
 
     // "name - Copy.txt", "name (2).txt", "New folder (2)": free in folder.
     static QString uniqueName(const QString &folder, const QString &name, const QString &style);
@@ -136,6 +145,7 @@ signals:
     void measured(const QString &key, const QVariantMap &result);
     void inspected(const QString &path, const QVariantMap &result);
     void checksummed(const QString &path, const QString &sha256);
+    void previewed(const QString &path, const QVariantMap &result);
 
 public:
     struct Job {

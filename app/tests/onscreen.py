@@ -67,6 +67,7 @@ hl.window_rule({{ name = "setup-size", match = {{ class = "windows-like-settings
 hl.window_rule({{ name = "task-manager-size", match = {{ class = "windows-like-task-manager" }}, float = true, size = {{ 1120, 740 }}, center = true }})
 hl.window_rule({{ name = "files-size", match = {{ class = "folio" }}, float = true, size = {{ 1100, 720 }}, center = true }})
 hl.window_rule({{ name = "explorer-size", match = {{ class = "windows-like-file-explorer" }}, float = true, size = {{ 1180, 760 }}, center = true }})
+hl.window_rule({{ name = "explorer-info", match = {{ class = "windows-like-file-explorer", title = "^.* Info$" }}, float = true, size = {{ 400, 560 }}, center = true }})
 '''
 
 
@@ -262,10 +263,18 @@ def file_explorer(screen):
   (home / 'Documents/Budget.csv').write_text('month,amount\njan,10\n' * 200)
   (home / 'Documents/Letter to the council.md').write_text('# Dear council\n\nThe bins.\n')
   (home / 'Documents/notes.txt').write_text('remember the milk\n')
+  manual = Path('/usr/share/doc/speex/manual.pdf')
+  if manual.exists():
+    shutil.copy(manual, home / 'Documents/Manual.pdf')
   (home / 'Downloads/setup.exe').write_bytes(b'MZ' + bytes(4096))
   (home / 'Downloads/archive.tar.gz').write_bytes(bytes(20000))
   (home / 'Projects/site/index.html').write_text('<html></html>\n')
   (home / '.bashrc').write_text('# hidden\n')
+  # A short video, for Get Info's preview and length.
+  if shutil.which('ffmpeg'):
+    subprocess.run(['ffmpeg', '-v', 'quiet', '-f', 'lavfi', '-i', 'testsrc=duration=8:size=640x360:rate=30', '-f', 'lavfi',
+                    '-i', 'sine=frequency=440:duration=8', '-shortest', '-metadata', 'title=Test pattern',
+                    str(home / 'Videos/clip.mp4')], check=False)
   recent = home / '.local/share/recently-used.xbel'
   recent.parent.mkdir(parents=True, exist_ok=True)
   marks = ''.join(f'<bookmark href="file://{home}/{p}" added="2026-12-0{i + 1}T10:00:00Z" modified="2026-12-0{i + 1}T10:00:00Z" visited="2026-12-0{i + 1}T10:00:00Z"/>'
@@ -290,9 +299,49 @@ def file_explorer(screen):
   screen.key('Menu', wait=1)
   screen.capture('explorer-menu')
   screen.key('Escape')
-  screen.key('alt', 'Return', wait=2)
-  screen.capture('explorer-properties')
-  screen.key('Escape')
+  def info_window():
+    """The Info window just opened, brought to the output the shots are of
+    (it opens on the monitor under the pointer, here the hidden one)."""
+    time.sleep(1)
+    window = next((c for c in screen.n.clients() if c['title'].endswith(' Info')), None)
+    if not window:
+      return explorer
+    screen.n.ctl('dispatch', 'hl.dsp.window.move({ monitor = "%s", window = "address:%s" })' % (OUTPUT, window['address']))
+    screen.n.ctl('dispatch', 'hl.dsp.focus({ window = "address:%s" })' % window['address'])
+    time.sleep(1)
+    return window['address']
+
+  # Get Info: a window of its own, over the explorer.
+  explorer = screen.address
+  screen.key('alt', 'Return', wait=2.5)
+  screen.address = info_window()
+  screen.capture('explorer-info-text')
+  screen.key('Escape', wait=1)
+  screen.address = explorer
+  # A PDF: its first page, on paper.
+  screen.n.ctl('dispatch', 'hl.dsp.focus({ window = "address:%s" })' % explorer)
+  screen.key('Down', wait=.3)
+  screen.key('ctrl', 'i', wait=2.5)
+  screen.address = info_window()
+  screen.capture('explorer-info-pdf')
+  screen.key('Escape', wait=1)
+  screen.address = explorer
+  screen.n.ctl('dispatch', 'hl.dsp.focus({ window = "address:%s" })' % explorer)
+  screen.key('ctrl', 'l')
+  screen.type(str(home / 'Videos'))
+  screen.key('Return', wait=1.5)
+  screen.key('Down', wait=.5)
+  screen.key('ctrl', 'i', wait=4)
+  screen.address = info_window()
+  screen.capture('explorer-info-video')
+  # Sections open and close (Tab to one, Space), and the window stays as it is.
+  for _ in range(5):
+    screen.key('Tab', wait=.15)
+  screen.key('space', wait=1)
+  screen.capture('explorer-info-section')
+  screen.key('Escape', wait=1)
+  screen.n.ctl('dispatch', 'hl.dsp.focus({ window = "address:%s" })' % explorer)
+  screen.address = explorer
   screen.key('ctrl', 'l')
   screen.type(str(home / 'Pictures'))
   screen.key('Return', wait=1)

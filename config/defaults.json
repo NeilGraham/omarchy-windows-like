@@ -6,7 +6,12 @@
     "height": 44,
     "showWorkspaces": false,
     "showDesktops": true,
-    "leftWidgets": ["omarchy.weather", "omarchy.elsewhen", "omarchy.system-update", "omarchy.indicators"],
+    "leftWidgets": [
+      "omarchy.weather",
+      "omarchy.elsewhen",
+      "omarchy.system-update",
+      "omarchy.indicators"
+    ],
     "richWeather": true,
     "trayFlyout": true,
     "largeIcons": true,
@@ -47,6 +52,9 @@
     "superZ": true,
     "scrollUnfocused": true,
     "taskManager": true
+  },
+  "files": {
+    "fileManager": "explorer"
   },
   "games": {
     "vrr": false,
