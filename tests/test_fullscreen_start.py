@@ -39,7 +39,7 @@ for name in ('omarchy', 'hyprctl'):
   (stubs / name).write_text('#!/bin/sh\nexit 0\n')
   (stubs / name).chmod(0o755)
 subprocess.run([str(REPO / 'bin/omarchy-windows-like'), 'apply'], check=True,
-               env=dict(os.environ, HOME=str(home), PATH=f'{stubs}:{os.environ["PATH"]}'))
+               env=dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / '.config'), XDG_DATA_HOME=str(home / '.local/share'), XDG_STATE_HOME=str(home / '.local/state'), PATH=f'{stubs}:{os.environ["PATH"]}'))
 
 extra = f'''
 hl.config({{ misc = {{ on_focus_under_fullscreen = 1, focus_on_activate = true }}, input = {{ follow_mouse = 2 }} }})

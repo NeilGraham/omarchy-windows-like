@@ -50,7 +50,7 @@ stubs.mkdir()
 for name in ('omarchy', 'hyprctl'):
   (stubs / name).write_text('#!/bin/sh\nexit 0\n')
   (stubs / name).chmod(0o755)
-env = dict(os.environ, HOME=str(home), XDG_STATE_HOME=str(state), PATH=f'{stubs}:{os.environ["PATH"]}')
+env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / '.config'), XDG_DATA_HOME=str(home / '.local/share'), XDG_STATE_HOME=str(state), PATH=f'{stubs}:{os.environ["PATH"]}')
 subprocess.run([str(REPO / 'bin/omarchy-windows-like'), 'apply'], check=True, env=env)
 assert (state / 'omarchy-windows-like/bar-windows.json').exists(), 'apply lays out the taskbar for Windows workspaces'
 

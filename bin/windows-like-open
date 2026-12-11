@@ -75,8 +75,9 @@ def before_file():
 
 
 def cli():
-  """omarchy-windows-like, spelled out: a launcher's PATH may not have it."""
-  return str(home() / '.local/bin/omarchy-windows-like')
+  """omarchy-windows-like beside this, spelled out: a launcher's PATH may not
+  have it, and it is the same whoever's HOME this runs with."""
+  return str(Path(__file__).resolve().parent / 'omarchy-windows-like')
 
 
 # ---------- What a file is ----------

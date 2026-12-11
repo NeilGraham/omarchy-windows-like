@@ -124,7 +124,7 @@ text = mimeapps.read_text()
 assert 'application/x-shellscript=windows-like-open.desktop' in text and 'application/vnd.appimage=windows-like-open.desktop' in text, text
 assert 'text/html=firefox.desktop' in text and 'omarchy-launch-editor' not in text, text
 entry = home / '.local/share/applications/windows-like-open.desktop'
-assert 'open %f' in entry.read_text() and 'NoDisplay=true' in entry.read_text()
+assert f'Exec="{REPO / "bin/omarchy-windows-like"}" open %f' in entry.read_text() and 'NoDisplay=true' in entry.read_text()
 assert subprocess.run(['xdg-mime', 'query', 'default', 'application/x-pie-executable'], env=ENV, capture_output=True,
                       text=True).stdout.strip() == 'windows-like-open.desktop'
 print('PASS: on, the entry opens programs and scripts; other types are left alone', flush=True)
