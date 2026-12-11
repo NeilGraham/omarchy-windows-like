@@ -1,0 +1,150 @@
+# The prebuilt parts of omarchy-windows-like (see bin/prebuilt): the runner for
+# Windows programs, the Settings app's package, and the drag-events plugin for
+# the Hyprland of each of Omarchy's channels. Built on every push that touches
+# them; published on the "prebuilt" release from master only (other branches
+# keep them as the run's artifacts). Every few hours the plugin is built again
+# for a Hyprland that Omarchy has put out since, so an update finds it ready.
+name: Prebuilt
+
+on:
+  push:
+    branches: [master, 'feature/**']
+    paths:
+      - compat/**
+      - native/**
+      - app/**
+      - bin/prebuilt
+      - ci/**
+      - manifest.json
+      - .github/workflows/prebuilt.yml
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prebuilt-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PUBLISH: ${{ github.ref == 'refs/heads/master' }}
+
+jobs:
+  runner:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Tools
+        run: pacman -Syu --noconfirm --needed git rust jq curl
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          name=$(bin/prebuilt name runner)
+          mkdir -p out
+          if [ "$PUBLISH" = true ] && bin/prebuilt published "$name"; then
+            echo "$name is published already"; exit 0
+          fi
+          cargo build --release --locked --manifest-path compat/Cargo.toml --target-dir compat/target
+          cp compat/target/release/windows-like-compat "out/$name"
+          (cd out && sha256sum "$name" > "$name.sha256")
+          # A build that runs: the commands that need nothing of the machine.
+          "out/$name" compat help > /dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prebuilt-runner
+          path: out/
+          if-no-files-found: ignore
+
+  app:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Tools
+        run: pacman -Syu --noconfirm --needed git jq curl qt6-base qt6-declarative qt6-wayland hicolor-icon-theme
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          name=$(bin/prebuilt name app)
+          mkdir -p out
+          if [ "$PUBLISH" = true ] && bin/prebuilt published "$name"; then
+            echo "$name is published already"; exit 0
+          fi
+          # makepkg won't run as root.
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          su builder -c "cd '$GITHUB_WORKSPACE/app/pkgbuild' && makepkg -f --nodeps"
+          cp app/pkgbuild/windows-like-settings-*.pkg.tar.zst "out/$name"
+          (cd out && sha256sum "$name" > "$name.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prebuilt-app
+          path: out/
+          if-no-files-found: ignore
+
+  plugin:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [stable, rc, edge]
+    steps:
+      - name: Tools
+        run: pacman -Syu --noconfirm --needed git jq curl
+      - uses: actions/checkout@v4
+      - name: Omarchy's repository (${{ matrix.channel }})
+        run: |
+          pacman-key --init
+          pacman-key --add ci/omarchy-keys.asc
+          for key in 40DFB630FF42BCFFB047046CF0134EE680CAC571 0C370F6E842C95CE724A651F8421F6BC798B6132; do
+            pacman-key --lsign-key "$key"
+          done
+          # Before the others, as on an Omarchy install: its Hyprland wins.
+          sed -i '/^\[core\]/i [omarchy]\nServer = https://pkgs.omarchy.org/${{ matrix.channel }}/$arch\n' /etc/pacman.conf
+          pacman -Sy --noconfirm omarchy-keyring
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed hyprland pkgconf lua
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          name=$(bin/prebuilt name plugin)
+          echo "Hyprland $(bin/prebuilt name plugin | sed 's/.*-hyprland-//; s/\.so$//') on ${{ matrix.channel }}"
+          mkdir -p out
+          if [ "$PUBLISH" = true ] && bin/prebuilt published "$name"; then
+            echo "$name is published already"; exit 0
+          fi
+          make -C native/drag-events
+          cp native/drag-events/drag-events.so "out/$name"
+          (cd out && sha256sum "$name" > "$name.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prebuilt-plugin-${{ matrix.channel }}
+          path: out/
+          if-no-files-found: ignore
+
+  publish:
+    needs: [runner, app, plugin]
+    if: ${{ always() && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: prebuilt-*
+          merge-multiple: true
+          path: out
+      - name: Publish on the prebuilt release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          files=(out/*)
+          if (( ${#files[@]} == 0 )); then echo "Nothing new."; exit 0; fi
+          gh release view prebuilt >/dev/null 2>&1 ||
+            gh release create prebuilt --prerelease --target master --title "Prebuilt parts" \
+              --notes "Downloaded by omarchy-windows-like setup, build and the runner: builds of the runner for Windows programs, the Settings app and the drag-events plugin, each named after the sources it was built from (see bin/prebuilt). Not meant to be downloaded by hand."
+          gh release upload prebuilt "${files[@]}" --clobber

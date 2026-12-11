@@ -1,0 +1,125 @@
+#!/bin/bash
+# Prebuilt parts of omarchy-windows-like: the runner for Windows programs, the
+# Settings app's package and the drag-events Hyprland plugin, built by CI
+# (.github/workflows/prebuilt.yml) and published on the "prebuilt" release.
+#
+# Each is named after the git tree of the sources it was built from, so a
+# checkout only ever gets a build of exactly its own code; the plugin also
+# after the exact Hyprland package it was built against, which it has to
+# match to load. Anything else (local changes, a Hyprland not built for yet)
+# is built here as before.
+#
+#   prebuilt name runner|app|plugin   the file's name for this checkout
+#   prebuilt fetch runner|app|plugin <target>
+#                                     download it to <target>, checked
+#   prebuilt published <name>         whether it is on the release
+#
+# OWL_PREBUILT_URL points at another place to download from (tests).
+# Sourced, it defines the same as functions (prebuilt_name and so on).
+
+PREBUILT_REPO=${PREBUILT_REPO:-$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd)}
+
+# The sources of each part.
+prebuilt_sources() {
+  case $1 in
+    runner) echo compat ;;
+    app) echo app config ;;
+    plugin) echo native/drag-events ;;
+    *) return 1 ;;
+  esac
+}
+
+# The git tree of the folders at HEAD (of several, a hash of their trees),
+# when the checkout's copy is that.
+prebuilt_key() {
+  local dir keys=()
+  for dir in "$@"; do
+    keys+=("$(git -C "$PREBUILT_REPO" rev-parse -q --verify "HEAD:$dir" 2>/dev/null)") || return 1
+    [[ -n ${keys[-1]} ]] || return 1
+  done
+  [[ -z $(git -C "$PREBUILT_REPO" status --porcelain --untracked-files=normal -- "$@" 2>/dev/null | grep -v '^?? .*/\(target\|build\)/$') ]] || return 1
+  if (( ${#keys[@]} == 1 )); then
+    echo "${keys[0]}"
+  else
+    printf '%s\n' "${keys[@]}" | sha1sum | awk '{print $1}'
+  fi
+}
+
+# The Hyprland package installed, as pacman names its version (0.57.2-12.1).
+prebuilt_hyprland() {
+  pacman -Q hyprland 2>/dev/null | awk '{print $2}'
+}
+
+prebuilt_name() {
+  local part=$1 arch key version
+  arch=$(uname -m)
+  [[ $arch == x86_64 ]] || return 1
+  local sources
+  read -ra sources <<<"$(prebuilt_sources "$part")"
+  key=$(prebuilt_key "${sources[@]}") || return 1
+  case $part in
+    runner) echo "windows-like-compat-$key-$arch" ;;
+    app) echo "windows-like-settings-$key-$arch.pkg.tar.zst" ;;
+    plugin)
+      version=${PREBUILT_HYPRLAND:-$(prebuilt_hyprland)}
+      [[ -n $version ]] || return 1
+      echo "drag-events-$key-hyprland-$version.so"
+      ;;
+  esac
+}
+
+prebuilt_url() {
+  if [[ -n ${OWL_PREBUILT_URL:-} ]]; then
+    echo "$OWL_PREBUILT_URL"
+    return
+  fi
+  local repository
+  repository=$(jq -r '.repository // empty' "$PREBUILT_REPO/manifest.json" 2>/dev/null)
+  repository=${repository%/}
+  repository=${repository%.git}
+  [[ $repository == https://github.com/*/* ]] || return 1
+  echo "$repository/releases/download/prebuilt"
+}
+
+prebuilt_published() {
+  local url
+  url=$(prebuilt_url) || return 1
+  curl -fsIL --max-time 20 -o /dev/null "$url/$1.sha256"
+}
+
+# Downloads a part into target (in one step, so nothing half-written is ever
+# run), once it matches the sha256 published beside it.
+prebuilt_fetch() {
+  local part=$1 target=$2 name url work want have
+  name=$(prebuilt_name "$part") || return 1
+  url=$(prebuilt_url) || return 1
+  command -v curl >/dev/null && command -v sha256sum >/dev/null || return 1
+  mkdir -p "$(dirname "$target")"
+  work=$(mktemp "$target.download.XXXXXX") || return 1
+  if ! curl -fsSL --max-time 30 "$url/$name.sha256" -o "$work.sha256" ||
+    ! curl -fsSL --connect-timeout 20 --max-time 600 "$url/$name" -o "$work"; then
+    rm -f "$work" "$work.sha256"
+    return 1
+  fi
+  want=$(awk '{print $1; exit}' "$work.sha256")
+  have=$(sha256sum "$work" | awk '{print $1}')
+  rm -f "$work.sha256"
+  if [[ -z $want || $want != "$have" ]]; then
+    echo "omarchy-windows-like: $name does not match its checksum; not used" >&2
+    rm -f "$work"
+    return 1
+  fi
+  chmod 755 "$work"
+  mv -f "$work" "$target"
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  set -euo pipefail
+  case ${1:-} in
+    name) prebuilt_name "$2" ;;
+    fetch) prebuilt_fetch "$2" "$3" ;;
+    published) prebuilt_published "$2" ;;
+    key) read -ra sources <<<"$(prebuilt_sources "$2")"; prebuilt_key "${sources[@]}" ;;
+    *) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0" >&2; exit 2 ;;
+  esac
+fi
