@@ -796,6 +796,41 @@ if windows_layout_on and setting("general.altEnter", true) then
   end, { description = "Full screen" })
 end
 
+-- A minimized window that asks for the keyboard (a chat app with a message,
+-- a browser handed a link) is focused by Hyprland (focus_on_activate), which
+-- shows the whole of special:minimized over the workspace, dimmed behind it:
+-- no other window can be had until it is closed or minimized again. On a
+-- Windows workspace it comes back to the workspace instead, in front, as a
+-- window that comes forward on Windows; the minimized ones stay out of sight.
+-- Omarchy's looks keep it as Omarchy has it.
+if windows_layout_on then
+  -- Which special workspace each monitor shows, as Hyprland says (a monitor
+  -- doesn't say it itself here).
+  local special_shown = {}
+  hl.on("workspace.special_active", function(workspace, monitor)
+    local name = monitor and monitor.name or ""
+    special_shown[name] = workspace and workspace.name or nil
+    if special_shown[name] ~= "special:minimized" then
+      return
+    end
+    hl.timer(function()
+      local on = hl.get_monitor(name) or hl.get_active_monitor()
+      local shown = on and on.active_workspace
+      if not shown or layout_of(shown.id) ~= "windows" or special_shown[name] ~= "special:minimized" then
+        return
+      end
+      local window = hl.get_active_window()
+      hl.dispatch(hl.dsp.workspace.toggle_special("minimized"))
+      if window and window.workspace and window.workspace.name == "special:minimized" then
+        local selector = "address:" .. window.address
+        hl.dispatch(hl.dsp.window.move({ workspace = tostring(shown.id), follow = false, window = selector }))
+        hl.dispatch(hl.dsp.focus({ window = selector }))
+        hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = selector }))
+      end
+    end, { type = "oneshot", timeout = 1 })
+  end)
+end
+
 -- ---------- Animations ----------
 
 -- Snapped windows glide into their zone, as on Windows. Hyprland animates a

@@ -287,6 +287,11 @@ window that opens or is focused doesn't carry it to its middle
 (`general.keepPointer`; Hyprland's `cursor:no_warps`, and no warp on leaving
 for another workspace). Omarchy's layouts keep your own cursor settings.
 
+**A minimized window that asks for attention** (a chat app with a message, a
+browser handed a link) comes back to a Windows workspace in front, as on
+Windows. Hyprland would show all the minimized windows over the workspace,
+dimmed behind them, with no other window to be had until it was closed.
+
 **Default workspace layout:** setup (and `apply`) makes Windows the
 default layout (floating, to Omarchy), so every workspace without a layout
 of its own has the taskbar; *Default workspace layout* in Settings picks
@@ -605,6 +610,7 @@ python -I tests/test_look_keeps_places.py
 python -I tests/test_open_linux.py
 python -I tests/test_alt_enter.py
 python -I tests/test_keep_pointer.py
+python -I tests/test_minimized_activate.py
 python -I tests/test_keys.py native/drag-events/drag-events.so
 python -I tests/test_snap_fill.py native/drag-events/drag-events.so
 python -I tests/test_joint_resize.py native/drag-events/drag-events.so
