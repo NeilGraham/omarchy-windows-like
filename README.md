@@ -16,11 +16,11 @@ your Omarchy theme.
 
 ```sh
 omarchy plugin add https://github.com/NeilGraham/omarchy-windows-like --enable
-~/.config/omarchy/plugins/io.github.neilgraham.windows-like/bin/omarchy-windows-like setup
 ```
 
-Requires Omarchy 4. `omarchy-windows-like uninstall` puts Omarchy's own bar and
-dock back. More under [Install](#install).
+then **Finish setup** on the notification that follows. Requires Omarchy 4.
+`omarchy-windows-like uninstall` puts Omarchy's own bar and dock back. More
+under [Install](#install).
 
 ## A quick look
 
@@ -536,44 +536,60 @@ opened them before, which `files.runPrograms: false` in settings.json (then
 
 ## Install
 
-Requires Omarchy 4 (Hyprland 0.56+ with the Lua config), a compiler
-(`omarchy pkg add base-devel` if `g++` is missing) and Rust for the runner
-of Windows programs (`omarchy pkg add rust` if `cargo` is missing).
+Requires Omarchy 4 (Hyprland 0.56+ with the Lua config).
 
 ```sh
 omarchy plugin add https://github.com/NeilGraham/omarchy-windows-like --enable
-~/.config/omarchy/plugins/io.github.neilgraham.windows-like/bin/omarchy-windows-like setup
 ```
+
+A few seconds later a notification offers **Finish setup**, which runs setup in
+a terminal (or run it yourself:
+`~/.config/omarchy/plugins/io.github.neilgraham.windows-like/bin/omarchy-windows-like setup`).
+Nothing needs building: setup downloads the parts that are native code, built
+for exactly this version and your Hyprland by the repository's CI
+(`.github/workflows/prebuilt.yml`, checked against their sha256). Only a
+checkout with changes of its own, or a Hyprland too new to have a build yet,
+builds them here, which takes `base-devel` and `rust`.
 
 `setup`:
 
-1. builds the small `drag-events` Hyprland plugin for your Hyprland version
-   into `~/.local/lib/omarchy-windows-like/`, and the runner for Windows
-   programs (`compat/`, in Rust) into `compat/target/release/` of the plugin,
+1. downloads the small `drag-events` Hyprland plugin built for your exact
+   Hyprland package into `~/.local/lib/omarchy-windows-like/`, and the runner
+   for Windows programs (`compat/`, in Rust) into `compat/target/release/` of
+   the plugin (or builds them),
 2. writes `~/.config/hypr/windows-like.lua` and adds
    `require("hypr.windows-like")` to `~/.config/hypr/hyprland.lua` (after
    backing it up),
 3. adds an Alt + T binding for fzf's file picker to `~/.bashrc`,
-4. installs a `post-update` hook that rebuilds the plugin after
-   `omarchy update` brings a new Hyprland,
+4. installs a `post-update` hook that gets the plugin for the new Hyprland
+   after `omarchy update` brings one,
 5. makes Windows the default workspace layout,
 6. links `omarchy-windows-like` into `~/.local/bin`,
 7. makes `.exe`, `.msi`, Windows shortcuts, batch, `.vbs`, `.reg` and help files open with
    `omarchy-windows-like run` (a hidden `windows-like-run.desktop` in
    `~/.local/share/applications`, set as their default app); *Open Windows
-   programs from Files* in Settings, or `compat associate off`, undoes it.
+   programs from Files* in Settings, or `compat associate off`, undoes it,
+8. asks whether to install the Settings app (Settings, This PC and Task
+   Manager, as the `windows-like-settings` package) and what runs Windows
+   programs (`umu-launcher`, `icoutils`, `winetricks`), and installs them
+   together, with one password. `setup --yes` takes every default without
+   asking; `--no-app` and `--no-windows-programs` leave those out.
 
-Then, for the settings app: `omarchy-windows-like install-app` (it asks for
-your password to install the package).
+Other commands: `omarchy-windows-like status`, `apply`, `install-app`,
+`build`, `refresh`, `uninstall` (which also restores Omarchy's bar and dock).
 
-Other commands: `omarchy-windows-like status`, `omarchy-windows-like apply`,
-`omarchy-windows-like build`, `omarchy-windows-like uninstall` (which also
-restores Omarchy's bar and dock).
-
-After updating (`omarchy plugin update`, or `git pull` in a development
-checkout), run `omarchy-windows-like build`: it rebuilds the native plugin
+**Updates take care of themselves.** After `omarchy plugin update`, the next
+start of the shell (the plugin runs `omarchy-windows-like first-run`) fetches
+the new version's runner and plugin, and offers a newer Settings app with a
+notification. After `omarchy update` brings a new Hyprland, the hook fetches
+the plugin built for it; when CI hasn't built that one yet (it looks every
+six hours), it is fetched at a later login, or built at once where
+`base-devel` is installed. `omarchy-windows-like build` does all of it at once,
 and restarts the shell, which keeps `WindowsLike.qml` loaded and doesn't
-notice changes made through a linked plugin folder.
+notice changes made through a linked plugin folder (a development checkout).
+
+The Settings app is also a package of its own for the AUR
+(`packaging/aur/windows-like-settings-git`; see `packaging/README.md`).
 
 ### Settings
 
@@ -643,6 +659,7 @@ python -I tests/test_snap_fill.py native/drag-events/drag-events.so
 python -I tests/test_joint_resize.py native/drag-events/drag-events.so
 node --test tests/taskbar_model.test.js tests/layouts.test.js
 cargo test --manifest-path compat/Cargo.toml
+python -I tests/test_setup.py <folder of a Prebuilt run's files>
 app/bin/test
 ```
 
@@ -651,6 +668,11 @@ Wine: the environment built for each layer, the linked folders of a new
 prefix, journals and marks against fake folders, `.lnk` and PE parsing,
 desktop entries, Uninstall keys from a sample registry, runs end to end
 under a fake Wine, and the commands' JSON.
+
+`test_setup.py` runs setup, `first-run` and `refresh` on a clean clone in a
+scratch home, against prebuilt files served from a folder (`gh run download`
+of a Prebuilt run leaves them so), with stubs for what would reach the
+desktop or the system, and no compiler or cargo on `PATH`.
 
 `python -I tests/test_compat_e2e.py [--layers proton,wine,proton-ge]` is the
 same end to end, and opt-in: it downloads 7-Zip, Notepad++ and Inno Setup
