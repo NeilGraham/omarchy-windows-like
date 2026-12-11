@@ -22,7 +22,8 @@ stale() {
 
 fetch() {
   # shellcheck source=prebuilt
-  PREBUILT_REPO=$REPO source "$REPO/bin/prebuilt"
+  PREBUILT_REPO=$REPO
+  source "$REPO/bin/prebuilt"
   local name
   name=$(prebuilt_name runner) || return 1
   if [[ -f $FAILED && $(cat "$FAILED") == "$name" ]] && (( $(date +%s) - $(stat -c %Y "$FAILED") < 600 )); then

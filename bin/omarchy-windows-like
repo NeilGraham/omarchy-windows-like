@@ -74,7 +74,8 @@ COMPAT_CRATE="$REPO/compat"
 
 # Prebuilt parts, downloaded by name (bin/prebuilt).
 # shellcheck source=prebuilt
-PREBUILT_REPO=$REPO source "$REPO/bin/prebuilt"
+PREBUILT_REPO=$REPO
+source "$REPO/bin/prebuilt"
 COMPAT_BIN="$COMPAT_CRATE/target/release/windows-like-compat"
 # Setup's own record: done, with which version; and the Settings app's sources
 # when it was installed from here.
@@ -576,7 +577,7 @@ show_omarchy_bar() {
     if [[ -f $BAR_BACKUP ]]; then
       edit_shell_json --slurpfile bar "$BAR_BACKUP" '.bar = $bar[0]'
     else
-      edit_shell_json --arg id "$PLUGIN_ID" '(.bar.layout // {}) |= with_entries(.value |= (if type == "array" then map(select(.id != $id)) else . end))'
+      edit_shell_json --arg id "$PLUGIN_ID" 'if .bar.layout then .bar.layout |= with_entries(.value |= (if type == "array" then map(select(.id != $id)) else . end)) else . end'
     fi
   fi
   local visibility=first-app
@@ -876,7 +877,7 @@ cmd_uninstall() {
   show_omarchy_bar
   rm -f "$BAR_BACKUP" "$BAR_WINDOWS" "$TOML_WINDOWS" "$DOCK_VISIBILITY"
   # Taskbar widgets left in a bar that is still in use.
-  edit_shell_json --arg id "$PLUGIN_ID" '(.bar.layout // {}) |= with_entries(.value |= map(select(.id != $id)))'
+  edit_shell_json --arg id "$PLUGIN_ID" 'if .bar.layout then .bar.layout |= with_entries(.value |= (if type == "array" then map(select(.id != $id)) else . end)) else . end'
   if ! dock_enabled; then
     omarchy plugin enable omarchy.dock >/dev/null 2>&1 || true
   fi
