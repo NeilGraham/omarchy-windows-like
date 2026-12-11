@@ -202,8 +202,13 @@ Item {
 
     // A zone's outer box (border and title bar included), global logical px.
     function zoneOuterRect(m, layoutIndex, zoneIndex) {
+        return root.fractionRect(m, root.layouts[layoutIndex][zoneIndex]);
+    }
+
+    // The outer box of a part of m's work area, given as [x, y, w, h] fractions
+    // of it, with the gaps between zones.
+    function fractionRect(m, z) {
         var a = root.workArea(m);
-        var z = root.layouts[layoutIndex][zoneIndex];
         var half = root.innerGap / 2;
         var x1 = a.x + z[0] * a.w + (z[0] > 0.001 ? half : 0);
         var x2 = a.x + (z[0] + z[2]) * a.w - (z[0] + z[2] < 0.999 ? half : 0);
@@ -371,10 +376,12 @@ Item {
     function rememberSize(address, c, w, h) {
         var sizes = Object.assign({}, root.restoreSizes);
         var old = sizes[address];
-        // Keep the size from before the first snap through later snaps.
-        var orig = old ? { w: old.w, h: old.h } : (c && c.size ? { w: c.size[0], h: c.size[1] } : null);
+        // Keep the size from before the first snap through later snaps, and
+        // where it stood then (for Super + Down).
+        var orig = old ? { w: old.w, h: old.h, x: old.x, y: old.y }
+            : (c && c.size ? { w: c.size[0], h: c.size[1], x: c.at ? c.at[0] : undefined, y: c.at ? c.at[1] : undefined } : null);
         if (orig)
-            sizes[address] = { w: orig.w, h: orig.h, placed: { w: w, h: h } };
+            sizes[address] = { w: orig.w, h: orig.h, x: orig.x, y: orig.y, placed: { w: w, h: h } };
         root.restoreSizes = sizes;
     }
 
@@ -451,6 +458,169 @@ Item {
     }
 
     property string maximizeAddress: ""
+
+    // ---------- Super + arrows ----------
+
+    // As on Windows 11: Left and Right snap to a half, and from the other half
+    // go back to the size from before; Up maximizes, or takes a half to its
+    // top quarter; Down restores a maximized window, takes a half to its
+    // bottom quarter, a quarter to its half, and minimizes the rest. Past the
+    // last half on a screen, Left and Right go on to the screen beside.
+    // Super + Shift + Left/Right moves a window to the screen beside, where it
+    // stood on its own.
+    property string snapKey: ""
+    readonly property var snapParts: ({
+        left: [0, 0, 0.5, 1], right: [0.5, 0, 0.5, 1],
+        topleft: [0, 0, 0.5, 0.5], topright: [0.5, 0, 0.5, 0.5],
+        bottomleft: [0, 0.5, 0.5, 0.5], bottomright: [0.5, 0.5, 0.5, 0.5]
+    })
+    readonly property var snapSteps: ({
+        left: { free: "left", max: "left", right: "restore", topright: "topleft", bottomright: "bottomleft",
+            left: "beside", topleft: "beside", bottomleft: "beside" },
+        right: { free: "right", max: "right", left: "restore", topleft: "topright", bottomleft: "bottomright",
+            right: "beside", topright: "beside", bottomright: "beside" },
+        up: { free: "max", left: "topleft", right: "topright", bottomleft: "left", bottomright: "right",
+            topleft: "max", topright: "max" },
+        down: { max: "restore", left: "bottomleft", right: "bottomright", topleft: "left", topright: "right",
+            bottomleft: "minimize", bottomright: "minimize", free: "minimize" }
+    })
+
+    // A window's outer box (border and title bar included).
+    function outerBox(c) {
+        var b = root.borderSize;
+        var bar = root.titleBarFor(c);
+        return { x: c.at[0] - b, y: c.at[1] - bar - b, w: c.size[0] + 2 * b, h: c.size[1] + 2 * b + bar };
+    }
+
+    // Which part of m the window fills: a half, a quarter, "max" or "free".
+    function snapStateOf(c, m) {
+        if (root.isMaximized(c, m))
+            return "max";
+        var box = root.outerBox(c);
+        var a = root.workArea(m);
+        var near = function(r) {
+            return Math.abs(box.x - r.x) <= 6 && Math.abs(box.y - r.y) <= 6
+                && Math.abs(box.w - r.w) <= 6 && Math.abs(box.h - r.h) <= 6;
+        };
+        if (near(a))
+            return "max";
+        for (var part in root.snapParts)
+            if (near(root.fractionRect(m, root.snapParts[part])))
+                return part;
+        return "free";
+    }
+
+    // The screen right beside m on that side, or null.
+    function monitorBeside(m, side) {
+        for (var i = 0; i < root.monitors.length; i++) {
+            var o = root.monitors[i];
+            if (o.name === m.name || !(o.y < m.y + m.h && o.y + o.h > m.y))
+                continue;
+            if (side === "left" && Math.abs(o.x + o.w - m.x) <= 1)
+                return root.monitorById(o.id);
+            if (side === "right" && Math.abs(m.x + m.w - o.x) <= 1)
+                return root.monitorById(o.id);
+        }
+        return null;
+    }
+
+    function handleSnapKey(key) {
+        var c = root.activeIpc ? root.clientByAddress(root.activeIpc.address) : null;
+        var m = c ? root.monitorById(c.monitor) : null;
+        if (!c || !m || !c.at || !c.size || c.floating !== true || Number(c.fullscreen) === 2 || Number(c.workspace && c.workspace.id) < 1)
+            return;
+        var address = c.address;
+        if (key === "monitor-left" || key === "monitor-right") {
+            root.moveToScreenBeside(c, m, key === "monitor-left" ? "left" : "right");
+            return;
+        }
+        var steps = root.snapSteps[key];
+        var state = root.snapStateOf(c, m);
+        var step = steps ? steps[state] : undefined;
+        if (!step)
+            return;
+        if (step === "max") {
+            root.maximize(address);
+        } else if (step === "restore") {
+            root.restoreFromSnap(address);
+        } else if (step === "minimize") {
+            Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/omarchy-windows-like", "minimize", address]);
+        } else if (step === "beside") {
+            // On to the screen beside, as the half (or quarter) facing it.
+            var side = key === "left" ? "left" : "right";
+            var other = root.monitorBeside(m, side);
+            if (!other)
+                return;
+            var facing = state.replace(side, side === "left" ? "right" : "left");
+            root.forgetMaximized(address);
+            root.placeOuter(address, root.fractionRect(other, root.snapParts[facing]), other.workspaceId);
+        } else {
+            root.forgetMaximized(address);
+            root.placeOuter(address, root.fractionRect(m, root.snapParts[step]), m.workspaceId);
+        }
+    }
+
+    // Back to the size (and place) from before the window was snapped or
+    // maximized.
+    function restoreFromSnap(address) {
+        var c = root.clientByAddress(address);
+        var m = c ? root.monitorById(c.monitor) : null;
+        if (c && m && root.maximizedFrom[address] && root.isMaximized(c, m)) {
+            root.toggleMaximize(address);
+            return;
+        }
+        var saved = root.restoreSizes[address];
+        root.forgetMaximized(address);
+        if (!saved || !c || !m)
+            return;
+        root.forgetSize(address);
+        var a = root.workArea(m);
+        var x = saved.x !== undefined ? saved.x : Math.round(a.x + (a.w - saved.w) / 2);
+        var y = saved.y !== undefined ? saved.y : Math.round(a.y + (a.h - saved.h) / 2);
+        var sel = "address:" + address;
+        var moveTo = "hl.dispatch(hl.dsp.window.move({ x = " + Math.round(x) + ", y = " + Math.round(y) + ", window = '" + sel + "' }))";
+        root.run([
+            moveTo,
+            "hl.dispatch(hl.dsp.window.resize({ x = " + Math.round(saved.w) + ", y = " + Math.round(saved.h) + ", relative = false, window = '" + sel + "' }))",
+            moveTo,
+            root.raiseLua(sel)
+        ]);
+    }
+
+    // Super + Shift + Left/Right: to the screen beside, at the same place
+    // relative to its work area (made smaller if it doesn't fit), or filling
+    // the same part of it when snapped or maximized.
+    function moveToScreenBeside(c, m, side) {
+        var other = root.monitorBeside(m, side);
+        if (!other)
+            return;
+        var state = root.snapStateOf(c, m);
+        if (state === "max") {
+            var b = root.workArea(other);
+            root.placeOuter(c.address, { x: b.x, y: b.y, w: b.w, h: b.h }, other.workspaceId);
+            return;
+        }
+        if (state !== "free") {
+            root.placeOuter(c.address, root.fractionRect(other, root.snapParts[state]), other.workspaceId);
+            return;
+        }
+        var box = root.outerBox(c);
+        var a = root.workArea(m);
+        var t = root.workArea(other);
+        var w = Math.min(box.w, t.w);
+        var h = Math.min(box.h, t.h);
+        var fx = a.w > box.w ? (box.x - a.x) / (a.w - box.w) : 0.5;
+        var fy = a.h > box.h ? (box.y - a.y) / (a.h - box.h) : 0.5;
+        var rect = {
+            x: Math.round(t.x + Math.max(0, Math.min(1, fx)) * (t.w - w)),
+            y: Math.round(t.y + Math.max(0, Math.min(1, fy)) * (t.h - h)),
+            w: w,
+            h: h
+        };
+        root.placeOuter(c.address, rect, other.workspaceId);
+        // Not snapped: dragging it away keeps its size.
+        root.forgetSize(c.address);
+    }
 
     // A snapped window dragged into open space gets its old size back, with
     // the pointer keeping its place along the title bar.
@@ -1051,6 +1221,8 @@ Item {
                     root.startPicker();
                 } else if (root.snapshotReason === "maximize") {
                     root.toggleMaximize(root.maximizeAddress);
+                } else if (root.snapshotReason === "key") {
+                    root.handleSnapKey(root.snapKey);
                 } else if (root.snapshotReason === "drag" && root.dragActive) {
                     var c = root.clientByAddress(root.dragAddress);
                     // Only floating windows snap; a tiled drag belongs to the layout.
@@ -1097,6 +1269,13 @@ Item {
                 // Where the window stands now decides which way this goes.
                 root.maximizeAddress = data.slice("windows-like-maximize:".length);
                 root.requestSnapshot("maximize");
+            } else if (data.indexOf("windows-like-key:") === 0) {
+                // Super + an arrow (hypr/windows-like.lua): where the focused
+                // window stands now decides where it goes.
+                root.snapKey = data.slice("windows-like-key:".length);
+                root.requestSnapshot("key");
+            } else if (data.indexOf("windows-like-switch:") === 0) {
+                switcher.handle(data.slice("windows-like-switch:".length));
             }
         }
     }
@@ -1423,6 +1602,12 @@ Item {
     property bool overlayMade: false
     onOpenedChanged: if (root.opened) root.overlayMade = true
     onDragOverlayChanged: if (root.dragOverlay) root.overlayMade = true
+
+    // Alt + Tab (Switcher.qml).
+    Switcher {
+        id: switcher
+        host: root
+    }
     Loader {
         active: root.overlayMade && root.monitor !== null
         sourceComponent: overlayComponent

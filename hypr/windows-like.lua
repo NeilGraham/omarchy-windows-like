@@ -779,6 +779,161 @@ if windows_layout_on then
   end)
 end
 
+-- ---------- Windows keys ----------
+
+-- Keys Windows has, on a Windows workspace. Elsewhere each does what Omarchy
+-- binds it to (given as a dispatcher, a command or a function), or, for a key
+-- Omarchy leaves free, goes on to the app.
+local cli = "'" .. (home .. "/.local/bin/omarchy-windows-like"):gsub("'", "'\\''") .. "'"
+
+local function run_dispatcher(dispatcher)
+  if type(dispatcher) == "string" then
+    hl.exec_cmd(dispatcher)
+  elseif type(dispatcher) == "function" then
+    dispatcher()
+  elseif dispatcher ~= nil then
+    hl.dispatch(dispatcher)
+  end
+end
+
+local function windows_key(keys, description, on_windows, ...)
+  local otherwise = { ... } -- a nil one (Omarchy without it) leaves the key to the app
+  o.rebind(keys, description, function()
+    if on_windows_workspace() then
+      on_windows()
+    elseif #otherwise == 0 then
+      return { pass_event = true }
+    else
+      for _, dispatcher in ipairs(otherwise) do
+        run_dispatcher(dispatcher)
+      end
+    end
+  end)
+end
+
+local function shell_event(name)
+  return function()
+    hl.dispatch(hl.dsp.event(name))
+  end
+end
+
+-- Show the desktop: every window on the workspace minimized, and the same
+-- ones back, as they stood, on the next press. Windows already brought back
+-- by hand are left where they are.
+local desktop_shown = {}
+
+local function show_desktop()
+  local workspace = hl.get_active_workspace()
+  if not workspace then
+    return
+  end
+  local id = tostring(workspace.id)
+  local kept = desktop_shown[id]
+  desktop_shown[id] = nil
+  if kept then
+    local back = false
+    for _, address in ipairs(kept.windows) do
+      local window = hl.get_window("address:" .. address)
+      if window and window.workspace and window.workspace.name == "special:minimized" then
+        hl.dispatch(hl.dsp.window.move({ workspace = id, follow = false, window = "address:" .. address }))
+        back = true
+      end
+    end
+    if kept.focused and hl.get_window("address:" .. kept.focused) then
+      hl.dispatch(hl.dsp.focus({ window = "address:" .. kept.focused }))
+      hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = "address:" .. kept.focused }))
+    end
+    if back then
+      return
+    end
+  end
+  local active = hl.get_active_window()
+  local windows = {}
+  for _, window in ipairs(hl.get_workspace_windows(id) or {}) do
+    if window.address then
+      windows[#windows + 1] = tostring(window.address)
+    end
+  end
+  if #windows == 0 then
+    return
+  end
+  for _, address in ipairs(windows) do
+    local selector = "address:" .. address
+    hl.dispatch(hl.dsp.window.tag({ tag = "+omarchy-minimized-from-" .. id, window = selector }))
+    hl.dispatch(hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = selector }))
+  end
+  desktop_shown[id] = { windows = windows, focused = active and tostring(active.address) or nil }
+end
+
+if windows_layout_on then
+  -- Super + M minimizes to the taskbar (Omarchy's minimize does nothing while
+  -- its dock is off, as it is under the taskbar).
+  if setting("keys.superM", true) then
+    windows_key("SUPER + M", "Minimize window", function() hl.exec_cmd(cli .. " minimize") end,
+      "omarchy-hyprland-window-minimize")
+  end
+  -- Super + arrows snap the focused window: halves, quarters, maximized and
+  -- back (WindowsLike.qml); Super + Shift + Left/Right move it to the screen
+  -- beside. Omarchy's looks keep moving focus and swapping windows with them.
+  if setting("keys.superArrows", true) then
+    windows_key("SUPER + LEFT", "Snap window left", shell_event("windows-like-key:left"), hl.dsp.focus({ direction = "l" }))
+    windows_key("SUPER + RIGHT", "Snap window right", shell_event("windows-like-key:right"), hl.dsp.focus({ direction = "r" }))
+    windows_key("SUPER + UP", "Maximize or snap window up", shell_event("windows-like-key:up"), hl.dsp.focus({ direction = "u" }))
+    windows_key("SUPER + DOWN", "Restore, snap down or minimize window", shell_event("windows-like-key:down"), hl.dsp.focus({ direction = "d" }))
+    windows_key("SUPER + SHIFT + LEFT", "Move window to the screen on the left", shell_event("windows-like-key:monitor-left"),
+      hl.dsp.window.swap({ direction = "l" }))
+    windows_key("SUPER + SHIFT + RIGHT", "Move window to the screen on the right", shell_event("windows-like-key:monitor-right"),
+      hl.dsp.window.swap({ direction = "r" }))
+  end
+  -- Super + D shows the desktop, and the windows again.
+  if setting("keys.superD", true) then
+    windows_key("SUPER + D", "Show desktop", show_desktop)
+  end
+  -- Super + V: clipboard history (Omarchy's clipboard manager), as Windows has
+  -- it; Omarchy's looks keep it as their universal paste.
+  if setting("keys.superV", true) then
+    windows_key("SUPER + V", "Clipboard history", function() hl.exec_cmd("omarchy-shell shell toggle omarchy.clipboard") end,
+      o.universal_paste)
+  end
+  -- Alt + Tab: the switcher, with a picture of each window (WindowsLike.qml),
+  -- while Alt is held; letting go of Alt picks. Omarchy's looks keep cycling.
+  if setting("keys.altTab", true) then
+    local switching = false
+    windows_key("ALT + TAB", "Switch windows", function()
+      hl.dispatch(hl.dsp.event(switching and "windows-like-switch:next" or "windows-like-switch:open"))
+      switching = true
+    end, hl.dsp.window.cycle_next(), hl.dsp.window.bring_to_top())
+    windows_key("ALT + SHIFT + TAB", "Switch windows back", function()
+      hl.dispatch(hl.dsp.event(switching and "windows-like-switch:prev" or "windows-like-switch:open-back"))
+      switching = true
+    end, hl.dsp.window.alter_zorder({ mode = "bottom" }), hl.dsp.window.cycle_next({ next = false }))
+    -- Alt let go, whatever else was pressed with it, and left to the app too.
+    for _, alt in ipairs({ "Alt_L", "Alt_R" }) do
+      hl.bind("ALT + " .. alt, function()
+        if switching then
+          switching = false
+          hl.dispatch(hl.dsp.event("windows-like-switch:pick"))
+        end
+      end, { release = true, transparent = true, ignore_mods = true, non_consuming = true, description = "Switch windows: pick" })
+    end
+  end
+end
+
+-- Super + E: File Explorer, as Files at This PC (its plugin comes with
+-- Settings: omarchy-windows-like install-app), or at home without it.
+if setting("keys.superE", true) then
+  o.bind("SUPER + E", "File Explorer", function()
+    local plugin = io.open("/usr/share/folio/plugins/windows-like/manifest.json", "r")
+      or io.open(home .. "/.local/share/folio/plugins/windows-like/manifest.json", "r")
+    if plugin then
+      plugin:close()
+      hl.exec_cmd("uwsm-app -- folio plugin:windows-like")
+    else
+      hl.exec_cmd("uwsm-app -- folio")
+    end
+  end)
+end
+
 -- Alt + Enter: the focused window full screen, without borders or bars, and
 -- back, as games and many programs on Windows have it. On a Windows workspace;
 -- on Omarchy's looks the key is the app's. A Windows program under Wine gets
