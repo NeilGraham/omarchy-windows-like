@@ -136,9 +136,25 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           shopt -s nullglob
+          # Two channels can build the same Hyprland: whichever file came
+          # last, its checksum is the one beside it.
+          for f in out/*; do
+            case $f in *.sha256) continue ;; esac
+            (cd out && sha256sum "$(basename "$f")" > "$(basename "$f").sha256")
+          done
           files=(out/*)
           if (( ${#files[@]} == 0 )); then echo "Nothing new."; exit 0; fi
           gh release view prebuilt >/dev/null 2>&1 ||
             gh release create prebuilt --prerelease --target master --title "Prebuilt parts" \
               --notes "Downloaded by omarchy-windows-like setup, build and the runner: builds of the runner for Windows programs, the Settings app and the drag-events plugin, each named after the sources it was built from (see bin/prebuilt). Not meant to be downloaded by hand."
           gh release upload prebuilt "${files[@]}" --clobber
+      - name: Prune
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Builds nobody has had for four months go (a release holds at most
+          # 1000 files); a checkout that old builds what it needs itself.
+          cutoff=$(date -u -d '120 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          gh api "repos/$GH_REPO/releases/tags/prebuilt" --jq ".assets[] | select(.created_at < \"$cutoff\") | .id" |
+            while read -r id; do gh api -X DELETE "repos/$GH_REPO/releases/assets/$id"; done
