@@ -704,8 +704,72 @@ function trayOwnedByOmarchy(item, layout) {
   return (named("dropbox") && hasWidget("omarchy.dropbox")) || (named("superwhisper") && hasWidget("superwhisper.panel"))
 }
 
+// ---------- Jump lists ----------
+
+// The files an app opened lately, for its taskbar button's menu, as Windows'
+// jump lists have them: from the record freedesktop apps keep
+// (~/.local/share/recently-used.xbel), the newest first, each once. An app
+// is the one the record names (by its name or desktop id), or whose command
+// runs the same program as the entry's. Only local files: { path, name }.
+function xmlText(s) {
+  return String(s || "").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&#(\d+);/g, function(m, n) { return String.fromCharCode(Number(n)) }).replace(/&amp;/g, "&")
+}
+
+function xmlAttr(tag, name) {
+  var m = new RegExp("\\s" + name + "=\"([^\"]*)\"").exec(tag)
+  return m ? xmlText(m[1]) : ""
+}
+
+function recentFiles(xbel, entry, limit) {
+  if (!xbel || !entry)
+    return []
+  var id = String(entry.id || "").replace(/\.desktop$/, "").toLowerCase()
+  var name = String(entry.name || "").toLowerCase()
+  var program = baseName(programOf(entry.command || []))
+  var found = []
+  var bookmark = /<bookmark\s[^>]*>[\s\S]*?<\/bookmark>/g
+  var m
+  while ((m = bookmark.exec(String(xbel))) !== null) {
+    var open = /<bookmark\s[^>]*>/.exec(m[0])[0]
+    var href = xmlAttr(open, "href")
+    if (href.indexOf("file://") !== 0)
+      continue
+    var apps = m[0].match(/<bookmark:application\s[^>]*>/g) || []
+    var when = ""
+    for (var a = 0; a < apps.length; a++) {
+      var appName = xmlAttr(apps[a], "name").toLowerCase()
+      var exec = xmlAttr(apps[a], "exec").replace(/^'|'$/g, "").trim()
+      var runs = baseName(exec.split(/\s+/)[0].replace(/^['"]|['"]$/g, ""))
+      if ((appName && (appName === name || appName === id)) || (program && runs === program)) {
+        var t = xmlAttr(apps[a], "modified") || xmlAttr(open, "modified")
+        if (t > when)
+          when = t
+      }
+    }
+    if (!when)
+      continue
+    var path
+    try {
+      path = decodeURIComponent(href.slice("file://".length))
+    } catch (e) {
+      continue
+    }
+    found.push({ path: path, name: baseName(path) || path, when: when })
+  }
+  found.sort(function(x, y) { return x.when < y.when ? 1 : (x.when > y.when ? -1 : 0) })
+  var out = []
+  for (var i = 0; i < found.length && out.length < (limit || 6); i++) {
+    if (out.some(function(o) { return o.path === found[i].path }))
+      continue
+    out.push({ path: found[i].path, name: found[i].name })
+  }
+  return out
+}
+
 if (typeof module !== "undefined")
   module.exports = {
+    recentFiles: recentFiles,
     isMinimizedWorkspace: isMinimizedWorkspace,
     collapseTabs: collapseTabs,
     entryForProcess: entryForProcess,

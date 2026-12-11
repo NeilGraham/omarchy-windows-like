@@ -280,3 +280,45 @@ test("tray: icons Omarchy's own widgets stand in for are left out", () => {
   assert.equal(M.trayOwnedByOmarchy({ id: "org.localsend" }, null), true)
   assert.equal(M.trayOwnedByOmarchy({ id: "steam" }, layout), false)
 })
+
+const XBEL = `<?xml version="1.0" encoding="UTF-8"?>
+<xbel version="1.0" xmlns:bookmark="http://www.freedesktop.org/standards/desktop-bookmarks">
+  <bookmark href="file:///home/u/Downloads/report%20final.pdf" added="2026-11-02T03:28:14Z" modified="2026-11-02T03:28:19Z">
+    <info><metadata owner="http://freedesktop.org"><bookmark:applications>
+      <bookmark:application name="Firefox" exec="&apos;firefox %u&apos;" modified="2026-11-02T03:28:19Z" count="2"/>
+      <bookmark:application name="Document Viewer" exec="&apos;org.gnome.Evince %u&apos;" modified="2026-12-01T10:00:00Z" count="1"/>
+    </bookmark:applications></metadata></info>
+  </bookmark>
+  <bookmark href="file:///home/u/notes.txt" modified="2026-12-02T09:00:00Z">
+    <info><metadata owner="http://freedesktop.org"><bookmark:applications>
+      <bookmark:application name="Firefox" exec="&apos;firefox %u&apos;" modified="2026-12-02T09:00:00Z" count="1"/>
+    </bookmark:applications></metadata></info>
+  </bookmark>
+  <bookmark href="https://example.com/" modified="2026-12-03T09:00:00Z">
+    <info><metadata owner="http://freedesktop.org"><bookmark:applications>
+      <bookmark:application name="Firefox" exec="&apos;firefox %u&apos;" modified="2026-12-03T09:00:00Z" count="1"/>
+    </bookmark:applications></metadata></info>
+  </bookmark>
+  <bookmark href="file:///home/u/Pictures" modified="2026-11-02T03:13:56Z">
+    <info><metadata owner="http://freedesktop.org"><bookmark:applications>
+      <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2026-11-02T03:13:56Z" count="1"/>
+    </bookmark:applications></metadata></info>
+  </bookmark>
+</xbel>`
+
+test("jump lists: an app's recent files, newest first, local ones only", () => {
+  const firefox = { id: "firefox.desktop", name: "Firefox", command: ["/usr/lib/firefox/firefox", "%u"] }
+  assert.deepEqual(M.recentFiles(XBEL, firefox, 6), [
+    { path: "/home/u/notes.txt", name: "notes.txt" },
+    { path: "/home/u/Downloads/report final.pdf", name: "report final.pdf" }
+  ])
+  // By the program its command runs, under another name.
+  const evince = { id: "org.gnome.Evince.desktop", name: "Papers", command: ["org.gnome.Evince", "%U"] }
+  assert.deepEqual(M.recentFiles(XBEL, evince, 6).map((f) => f.name), ["report final.pdf"])
+  // By its desktop id.
+  const files = { id: "org.gnome.Nautilus.desktop", name: "Files", command: ["nautilus", "--new-window"] }
+  assert.deepEqual(M.recentFiles(XBEL, files, 6).map((f) => f.path), ["/home/u/Pictures"])
+  assert.deepEqual(M.recentFiles(XBEL, { id: "gimp.desktop", name: "GIMP", command: ["gimp"] }, 6), [])
+  assert.equal(M.recentFiles(XBEL, firefox, 1).length, 1)
+  assert.deepEqual(M.recentFiles("", firefox, 6), [])
+})

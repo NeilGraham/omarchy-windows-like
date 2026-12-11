@@ -912,6 +912,17 @@ BarWidget {
   readonly property string themeText: root.hexOf(Commons.Color.foreground)
   readonly property string iconColors: root.themeAccent.slice(1) + root.themeText.slice(1)
   property string settingsIcon: ""
+  // What apps opened lately, for the jump lists on the buttons' menus
+  // (Model.recentFiles).
+  property string recentText: ""
+  FileView {
+    path: root.part === "apps" ? (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/recently-used.xbel" : ""
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.recentText = text()
+    onFileChanged: reload()
+  }
+
   readonly property string settingsIconPath: Quickshell.env("HOME") + "/.local/state/omarchy-windows-like/settings-icon.svg"
 
   FileView {
@@ -2082,6 +2093,13 @@ BarWidget {
                 rows.push({ id: "here", text: "Move to this screen", windows: stranded })
             }
             var entry = DesktopEntries.byId(item.key)
+            // Its jump list: the files it opened lately.
+            var recent = entry ? Model.recentFiles(root.recentText, { id: item.key, name: entry.name, command: entry.command || [] }, 6) : []
+            if (recent.length) {
+              rows.push({ id: "heading", text: "Recent" })
+              for (var r = 0; r < recent.length; r++)
+                rows.push({ id: "recent", text: recent[r].name, path: recent[r].path })
+            }
             if (entry) {
               rows.push({ id: "new", text: entry.name })
               rows.push({ id: "pin", text: item.pinned ? "Unpin from taskbar" : "Pin to taskbar" })
@@ -2102,10 +2120,10 @@ BarWidget {
               anchors.verticalCenter: parent.verticalCenter
               x: Style.spacing.rowPaddingX || 10
               width: parent.width - 2 * x
-              elide: Text.ElideRight
+              elide: Text.ElideMiddle
               textFormat: Text.PlainText
               text: parent.modelData.text
-              color: Commons.Color.popups.text
+              color: parent.modelData.id === "heading" ? Commons.Util.alpha(Commons.Color.popups.text, 0.6) : Commons.Color.popups.text
               font.family: Style.font.menuFamily
               font.pixelSize: Style.font.body
             }
@@ -2113,6 +2131,7 @@ BarWidget {
             MouseArea {
               id: rowMouse
               anchors.fill: parent
+              enabled: parent.modelData.id !== "heading"
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
               onClicked: {
@@ -2122,7 +2141,9 @@ BarWidget {
                 root.contextOpen = false
                 if (!item)
                   return
-                if (id === "here")
+                if (id === "recent")
+                  Quickshell.execDetached(["uwsm-app", "--", "gtk-launch", item.key, parent.modelData.path])
+                else if (id === "here")
                   root.moveToThisScreen(rowWindows)
                 else if (id === "new")
                   root.launch(item.key)
