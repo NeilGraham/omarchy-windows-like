@@ -1,0 +1,34 @@
+#!/bin/sh
+# Lays out what the windows-like-settings package installs under a root
+# (makepkg's $pkgdir): the app, its launcher entries and icons, and its
+# plugins for Files and Nautilus. Shared by app/pkgbuild/PKGBUILD and the
+# AUR's windows-like-settings-git (packaging/aur), so both install the same.
+#
+#   app/bin/install-files <root>     after app/bin/build
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+dest=$1
+pkg=$ROOT/pkgbuild
+
+install -Dm755 "$ROOT/build/windows-like-settings" "$dest/usr/bin/windows-like-settings"
+install -Dm644 "$ROOT/LICENSE" "$dest/usr/share/licenses/windows-like-settings/LICENSE"
+install -Dm644 "$pkg/windows-like-settings.svg" "$dest/usr/share/icons/hicolor/scalable/apps/windows-like-settings.svg"
+install -Dm644 "$pkg/windows-like-settings.desktop" "$dest/usr/share/applications/windows-like-settings.desktop"
+# This PC: a launcher entry and icon that open Files on the plugin's view.
+install -Dm644 "$pkg/windows-like-this-pc.svg" "$dest/usr/share/icons/hicolor/scalable/apps/windows-like-this-pc.svg"
+install -Dm644 "$pkg/windows-like-this-pc.desktop" "$dest/usr/share/applications/windows-like-this-pc.desktop"
+# Task Manager: the same binary with --task-manager (Ctrl + Shift + Esc).
+install -Dm644 "$pkg/windows-like-task-manager.svg" "$dest/usr/share/icons/hicolor/scalable/apps/windows-like-task-manager.svg"
+install -Dm644 "$pkg/windows-like-task-manager.desktop" "$dest/usr/share/applications/windows-like-task-manager.desktop"
+# Files (Folio) reads plugins from here: This PC in its sidebar, and which
+# Windows program made a file. Folio skips one anybody but its owner can write to.
+install -Dm644 "$ROOT/folio/windows-like/manifest.json" "$dest/usr/share/folio/plugins/windows-like/manifest.json"
+install -Dm755 "$ROOT/folio/windows-like/windows-like" "$dest/usr/share/folio/plugins/windows-like/windows-like"
+install -Dm644 "$ROOT/folio/windows-like/this-pc.svg" "$dest/usr/share/folio/plugins/windows-like/this-pc.svg"
+install -Dm644 "$ROOT/folio/windows-like/i18n/en.json" "$dest/usr/share/folio/plugins/windows-like/i18n/en.json"
+# On a file a Windows program created: which program, and what else it made.
+install -Dm644 "$ROOT/nautilus/windows-like-program.py" "$dest/usr/share/nautilus-python/extensions/windows-like-program.py"
+# The plugin's defaults, so the app can say what each setting is even
+# before the plugin is set up.
+install -Dm644 "$ROOT/../config/defaults.json" "$dest/usr/share/windows-like-settings/defaults.json"

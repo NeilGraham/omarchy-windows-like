@@ -1,0 +1,44 @@
+# Maintainer: Neil Graham
+# Settings, This PC and Task Manager of omarchy-windows-like, built from git.
+# The same files as the package setup installs (app/bin/install-files).
+pkgname=windows-like-settings-git
+_repo=omarchy-windows-like
+pkgver=r0.0000000
+pkgrel=1
+pkgdesc='Settings, This PC and Task Manager, like Windows 11, for omarchy-windows-like on Omarchy'
+arch=('x86_64' 'aarch64')
+url="https://github.com/NeilGraham/$_repo"
+license=('GPL-3.0-or-later')
+depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'hicolor-icon-theme' 'jq')
+optdepends=('udisks2: mount and eject drives from This PC'
+            'hwdata: the names of graphics cards and network adapters in Task Manager'
+            'nvidia-utils: NVIDIA graphics cards in Task Manager (nvidia-smi)'
+            'folio: This PC in the sidebar of Files, and which Windows program made a file (its plugin is installed either way)'
+            'nautilus-python: the same from the right-click menu of GNOME Files (Nautilus)'
+            'umu-launcher: run Windows programs with Proton (Settings > Compatibility)'
+            'wine: run Windows programs with Wine instead of Proton'
+            'wine-mono: .NET for the Wine layers, so their first run does not stop to ask'
+            'wine-gecko: HTML for the Wine layers, so their first run does not stop to ask'
+            'winetricks: Winetricks among the Compatibility tools'
+            'icoutils: icons for installed Windows programs, taken from their .exe')
+makedepends=('git' 'gcc' 'make')
+provides=('windows-like-settings')
+conflicts=('windows-like-settings')
+options=('!debug')
+source=("git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$_repo"
+  printf 'r%s.%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+  cd "$_repo/app"
+  ./bin/build
+}
+
+package() {
+  cd "$_repo/app"
+  ./bin/install-files "$pkgdir"
+}
