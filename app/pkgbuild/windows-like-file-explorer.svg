@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- File Explorer (omarchy-windows-like): a folder in the package's own
+       yellow, like Settings', This PC's and Task Manager's icons. -->
+  <path d="M6 16a5 5 0 0 1 5-5h13.5l5 5H53a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H11a5 5 0 0 1-5-5z" fill="#d9b300"/>
+  <path d="M6 24a5 5 0 0 1 5-5h42a5 5 0 0 1 5 5v24a5 5 0 0 1-5 5H11a5 5 0 0 1-5-5z" fill="#FFD60A"/>
+  <rect x="17" y="30" width="30" height="4" rx="2" fill="#382f02"/>
+  <rect x="17" y="38" width="20" height="4" rx="2" fill="#382f02"/>
+</svg>

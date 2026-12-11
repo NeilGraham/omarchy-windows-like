@@ -1,5 +1,5 @@
 pkgbase = windows-like-settings-git
-	pkgdesc = Settings, This PC and Task Manager, like Windows 11, for omarchy-windows-like on Omarchy
+	pkgdesc = Settings, File Explorer, This PC and Task Manager, like Windows 11, for omarchy-windows-like on Omarchy
 	pkgver = r0.0000000
 	pkgrel = 1
 	url = https://github.com/NeilGraham/omarchy-windows-like
@@ -14,7 +14,8 @@ pkgbase = windows-like-settings-git
 	depends = qt6-wayland
 	depends = hicolor-icon-theme
 	depends = jq
-	optdepends = udisks2: mount and eject drives from This PC
+	optdepends = udisks2: mount and eject drives from This PC and File Explorer
+	optdepends = ffmpeg: the length, size and tags of music and videos in Properties in File Explorer (ffprobe)
 	optdepends = hwdata: the names of graphics cards and network adapters in Task Manager
 	optdepends = nvidia-utils: NVIDIA graphics cards in Task Manager (nvidia-smi)
 	optdepends = folio: This PC in the sidebar of Files, and which Windows program made a file (its plugin is installed either way)

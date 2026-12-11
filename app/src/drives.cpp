@@ -470,7 +470,8 @@ void Drives::refresh() {
 void Drives::finishRefresh() {
     if (m_lsblk.state() != QProcess::NotRunning || m_findmnt.state() != QProcess::NotRunning)
         return;
-    QVariantList drives = parseDrives(m_lsblk.readAllStandardOutput());
+    // Without lsblk there is nothing to read (and reading says so).
+    QVariantList drives = m_tools.lsblk.isEmpty() ? QVariantList() : parseDrives(m_lsblk.readAllStandardOutput());
     QVariantList network = m_kernelNetwork;
     if (!m_tools.gvfs.isEmpty()) {
         const QStringList entries = QDir(m_tools.gvfs).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
@@ -549,6 +550,27 @@ void Drives::open(const QVariantMap &item) {
             setError(tr("Mounted, but udisksctl didn't say where."));
         else
             openPath(path);
+    });
+}
+
+void Drives::mount(const QVariantMap &item) {
+    setError({});
+    const QString id = item.value("id").toString();
+    if (item.value("locked").toBool()) {
+        setError(tr("%1 is encrypted. Unlock it in Files first.").arg(item.value("name").toString()));
+        return;
+    }
+    if (item.value("mounted").toBool()) {
+        emit mounted(id, item.value("path").toString());
+        return;
+    }
+    udisks({"mount", "-b", item.value("device").toString()}, [this, id](const QString &output) {
+        refresh();
+        const QString path = mountedAt(output);
+        if (path.isEmpty())
+            setError(tr("Mounted, but udisksctl didn't say where."));
+        else
+            emit mounted(id, path);
     });
 }
 

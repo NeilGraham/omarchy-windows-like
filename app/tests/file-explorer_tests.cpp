@@ -1,0 +1,627 @@
+#include <QDir>
+#include <QFile>
+#include <QGuiApplication>
+#include <QImage>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQmlExpression>
+#include <QQuickStyle>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtQml>
+#include <QtTest>
+
+#include "drives.h"
+#include "explorer.h"
+#include "foldermodel.h"
+#include "theme.h"
+#include "translator.h"
+
+// File Explorer: how a folder is listed, sorted, filtered and searched; what
+// copying, moving, renaming and deleting do on real files in a scratch
+// folder; Properties' facts; and that the window loads and can be used.
+class FileExplorerTests : public QObject {
+    Q_OBJECT
+
+    static void write(const QString &path, const QByteArray &contents = "x")
+    {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(contents);
+    }
+
+    static QByteArray readBytes(const QString &path)
+    {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+
+    static QStringList names(const FolderModel &model)
+    {
+        QStringList out;
+        for (int i = 0; i < model.count(); ++i)
+            out << model.get(i).value("name").toString();
+        return out;
+    }
+
+    // An Explorer that keeps to the scratch folder: its own settings, no
+    // system clipboard, and openers that write down what they were given.
+    static Explorer::Tools tools(const QTemporaryDir &dir)
+    {
+        Explorer::Tools t;
+        t.settingsFile = dir.filePath("settings/file-explorer.ini");
+        t.recentFile = dir.filePath("recently-used.xbel");
+        t.systemClipboard = false;
+        const QString opener = dir.filePath("open.sh");
+        write(opener, ("#!/bin/sh\necho \"$1\" >> '" + dir.filePath("opened.log") + "'\n").toUtf8());
+        QFile::setPermissions(opener, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        t.opener = {opener};
+        t.terminal = {opener, "{dir}"};
+        t.newWindow = {opener};
+        return t;
+    }
+
+    static bool finish(Explorer &explorer, QSignalSpy &spy, int jobs = 1)
+    {
+        return QTest::qWaitFor([&] { return spy.count() >= jobs && !explorer.busy(); }, 10000);
+    }
+
+    static void type(QWindow *window, const char *text)
+    {
+        for (const char *c = text; *c; ++c)
+            QTest::keyClick(window, *c);
+    }
+
+    static inline QStringList warnings;
+    static void collectWarnings(QtMsgType type, const QMessageLogContext &, const QString &message)
+    {
+        // The offscreen platform says this of any window with a smallest size; a real one doesn't.
+        if (type != QtDebugMsg && type != QtInfoMsg && !message.contains("propagateSizeHints"))
+            warnings << message;
+    }
+
+private slots:
+    void initTestCase()
+    {
+        QQuickStyle::setStyle("Material");
+        QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
+    }
+
+    // ---------- Listing ----------
+
+    void foldersFirstThenNamesAsPeopleCount()
+    {
+        QTemporaryDir dir;
+        for (const char *name : {"b.txt", "a10.png", "a2.png", ".hidden", "notes"})
+            write(dir.filePath(name));
+        QDir(dir.path()).mkdir("Zeta");
+        QDir(dir.path()).mkdir("alpha");
+        FolderModel model;
+        model.setPath(dir.path());
+        QCOMPARE(names(model), (QStringList{"alpha", "Zeta", "a2.png", "a10.png", "b.txt", "notes"}));
+        QCOMPARE(model.get(0).value("typeText").toString(), QString("File folder"));
+        QCOMPARE(model.get(0).value("kind").toString(), QString("folder"));
+        QCOMPARE(model.get(2).value("kind").toString(), QString("image"));
+        QCOMPARE(model.get(4).value("kind").toString(), QString("document"));
+        QCOMPARE(model.get(2).value("sizeText").toString(), QString("1 bytes"));
+        QVERIFY(model.get(0).value("sizeText").toString().isEmpty());
+
+        // Hidden items, on and off.
+        model.setShowHidden(true);
+        QCOMPARE(model.count(), 7);
+        QVERIFY(model.get(model.indexOf(dir.filePath(".hidden"))).value("hidden").toBool());
+        model.setShowHidden(false);
+        QCOMPARE(model.count(), 6);
+
+        // Extensions show by default; hidden, the name stops at its last dot.
+        QCOMPARE(model.get(2).value("displayName").toString(), QString("a2.png"));
+        model.setShowExtensions(false);
+        QCOMPARE(model.get(2).value("displayName").toString(), QString("a2"));
+        QCOMPARE(model.get(5).value("displayName").toString(), QString("notes"));
+
+        // Descending keeps folders first, as Windows does.
+        model.setSortDescending(true);
+        QCOMPARE(names(model), (QStringList{"Zeta", "alpha", "notes", "b.txt", "a10.png", "a2.png"}));
+        model.setSortDescending(false);
+        // By type (plain text, then PNG image), then by name.
+        model.setSortKey("type");
+        QCOMPARE(names(model), (QStringList{"alpha", "Zeta", "b.txt", "notes", "a2.png", "a10.png"}));
+
+        // A filter: what isn't ticked goes, and the total says how many there are.
+        model.setKinds({"image"});
+        QCOMPARE(names(model), (QStringList{"a2.png", "a10.png"}));
+        QCOMPARE(model.unfilteredCount(), 7);
+        model.setKinds({"image", "folder"});
+        QCOMPARE(model.count(), 4);
+        model.setKinds({});
+
+        // Typing a name's start finds it, from the row after the one given.
+        model.setSortKey("name");
+        QCOMPARE(model.find("a", 0), 0);
+        QCOMPARE(model.find("a", 1), 2);
+        QCOMPARE(model.find("B", 0), 4);
+        QCOMPARE(model.find("q", 0), -1);
+    }
+
+    void aFolderFollowsChangesWithoutStartingOver()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("one.txt"));
+        FolderModel model;
+        model.setPath(dir.path());
+        QCOMPARE(model.count(), 1);
+        QSignalSpy resets(&model, &QAbstractItemModel::modelReset);
+        QSignalSpy inserted(&model, &QAbstractItemModel::rowsInserted);
+        write(dir.filePath("two.txt"));
+        QTRY_COMPARE(model.count(), 2);
+        QCOMPARE(resets.count(), 0);
+        QVERIFY(inserted.count() >= 1);
+        QFile::remove(dir.filePath("one.txt"));
+        QTRY_COMPARE(names(model), QStringList{"two.txt"});
+        QCOMPARE(resets.count(), 0);
+    }
+
+    void aFolderThatIsntThereSaysSo()
+    {
+        FolderModel model;
+        model.setPath("/no/such/folder");
+        QCOMPARE(model.count(), 0);
+        QVERIFY(model.error().contains("isn't there"));
+    }
+
+    void searchLooksInEveryFolderBelow()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("top.png"));
+        write(dir.filePath("Pictures/Holiday/beach.PNG"));
+        write(dir.filePath("Pictures/notes.txt"));
+        write(dir.filePath(".secret/hidden.png"));
+        FolderModel model;
+        model.setPath(dir.path());
+        model.setSearch("png");
+        QTRY_VERIFY(!model.searching() && model.count() == 2);
+        // Nearest first, with where each is.
+        QCOMPARE(names(model), (QStringList{"top.png", "beach.PNG"}));
+        QCOMPARE(model.get(1).value("location").toString(), dir.filePath("Pictures/Holiday"));
+        // Hidden folders only when hidden items show.
+        model.setShowHidden(true);
+        QTRY_VERIFY(!model.searching() && model.count() == 3);
+        // Patterns, as Windows takes them.
+        model.setSearch("*.txt");
+        QTRY_VERIFY(!model.searching() && model.count() == 1);
+        QCOMPARE(names(model), QStringList{"notes.txt"});
+        // An empty box is the folder again.
+        model.setSearch("");
+        QCOMPARE(model.count(), 3);
+        // Going somewhere else clears the search.
+        model.setSearch("beach");
+        model.setPath(dir.filePath("Pictures"));
+        QCOMPARE(model.search(), QString());
+        QCOMPARE(model.count(), 2);
+    }
+
+    void kindsNamesAndMatches()
+    {
+        QCOMPARE(FolderModel::kindOf("video/mp4", false), QString("video"));
+        QCOMPARE(FolderModel::kindOf("audio/flac", false), QString("audio"));
+        QCOMPARE(FolderModel::kindOf("application/zip", false), QString("archive"));
+        QCOMPARE(FolderModel::kindOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document", false), QString("document"));
+        QCOMPARE(FolderModel::kindOf("text/x-c++src", false), QString("code"));
+        QCOMPARE(FolderModel::kindOf("application/x-ms-dos-executable", false), QString("program"));
+        QCOMPARE(FolderModel::kindOf("application/octet-stream", false), QString("other"));
+        QCOMPARE(FolderModel::kindOf("inode/directory", true), QString("folder"));
+        FolderModel::Entry e;
+        e.name = ".bashrc";
+        e.suffix = "bashrc";
+        QCOMPARE(FolderModel::displayName(e, false), QString(".bashrc"));
+        e.name = "archive.tar.gz";
+        e.suffix = "gz";
+        QCOMPARE(FolderModel::displayName(e, false), QString("archive.tar"));
+        QVERIFY(FolderModel::matches("Holiday Photo.JPG", "photo"));
+        QVERIFY(FolderModel::matches("Holiday Photo.JPG", "*.jpg"));
+        QVERIFY(FolderModel::matches("a1.txt", "a?.txt"));
+        QVERIFY(!FolderModel::matches("a12.txt", "a?.txt"));
+        QVERIFY(!FolderModel::matches("readme", "photo"));
+    }
+
+    // ---------- Changes ----------
+
+    void namesForCopiesAndNewThings()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("a.txt"));
+        QCOMPARE(Explorer::uniqueName(dir.path(), "a.txt", "copy"), QString("a - Copy.txt"));
+        write(dir.filePath("a - Copy.txt"));
+        QCOMPARE(Explorer::uniqueName(dir.path(), "a.txt", "copy"), QString("a - Copy (2).txt"));
+        QCOMPARE(Explorer::uniqueName(dir.path(), "a.txt", "number"), QString("a (2).txt"));
+        QCOMPARE(Explorer::uniqueName(dir.path(), "b.txt", "number"), QString("b.txt"));
+        write(dir.filePath("x.tar.gz"));
+        QCOMPARE(Explorer::uniqueName(dir.path(), "x.tar.gz", "copy"), QString("x - Copy.tar.gz"));
+        QDir(dir.path()).mkdir("v1.2");
+        QCOMPARE(Explorer::uniqueName(dir.path(), "v1.2", "number"), QString("v1.2 (2)"));
+        write(dir.filePath(".env"));
+        QCOMPARE(Explorer::uniqueName(dir.path(), ".env", "number"), QString(".env (2)"));
+    }
+
+    void copyingMovingAndDeleting()
+    {
+        QTemporaryDir dir;
+        Explorer explorer(tools(dir));
+        QSignalSpy done(&explorer, &Explorer::jobFinished);
+        write(dir.filePath("src/report.txt"), "report");
+        write(dir.filePath("src/Album/song.flac"), QByteArray(300000, 'a'));
+        QFile::link("report.txt", dir.filePath("src/link"));
+        QDir().mkpath(dir.filePath("dest"));
+
+        explorer.copyTo({dir.filePath("src/report.txt"), dir.filePath("src/Album"), dir.filePath("src/link")}, dir.filePath("dest"));
+        QVERIFY(finish(explorer, done));
+        QCOMPARE(done.last().at(0).toString(), QString());
+        QCOMPARE(done.last().at(1).toStringList(), (QStringList{dir.filePath("dest/report.txt"), dir.filePath("dest/Album"), dir.filePath("dest/link")}));
+        QCOMPARE(readBytes(dir.filePath("dest/report.txt")), QByteArray("report"));
+        QCOMPARE(QFileInfo(dir.filePath("dest/Album/song.flac")).size(), 300000);
+        // A link is copied as a link.
+        QCOMPARE(QFileInfo(dir.filePath("dest/link")).symLinkTarget(), dir.filePath("dest/report.txt"));
+        QCOMPARE(QFileInfo(dir.filePath("dest/report.txt")).lastModified(), QFileInfo(dir.filePath("src/report.txt")).lastModified());
+
+        // Again: what's there is kept, skipped or replaced.
+        write(dir.filePath("src/report.txt"), "newer");
+        explorer.copyTo({dir.filePath("src/report.txt")}, dir.filePath("dest"), "keep");
+        QVERIFY(finish(explorer, done, 2));
+        QCOMPARE(readBytes(dir.filePath("dest/report (2).txt")), QByteArray("newer"));
+        explorer.copyTo({dir.filePath("src/report.txt")}, dir.filePath("dest"), "skip");
+        QVERIFY(finish(explorer, done, 3));
+        QCOMPARE(readBytes(dir.filePath("dest/report.txt")), QByteArray("report"));
+        explorer.copyTo({dir.filePath("src/report.txt")}, dir.filePath("dest"), "replace");
+        QVERIFY(finish(explorer, done, 4));
+        QCOMPARE(readBytes(dir.filePath("dest/report.txt")), QByteArray("newer"));
+
+        // Into its own folder: "- Copy".
+        explorer.copyTo({dir.filePath("src/report.txt")}, dir.filePath("src"));
+        QVERIFY(finish(explorer, done, 5));
+        QVERIFY(QFile::exists(dir.filePath("src/report - Copy.txt")));
+
+        // Never into itself.
+        explorer.copyTo({dir.filePath("src/Album")}, dir.filePath("src/Album"));
+        QVERIFY(finish(explorer, done, 6));
+        QVERIFY(done.last().at(0).toString().contains("inside it"));
+
+        // A folder onto a folder of the same name merges into it (replace).
+        write(dir.filePath("more/Album/cover.jpg"));
+        explorer.moveTo({dir.filePath("more/Album")}, dir.filePath("dest"), "replace");
+        QVERIFY(finish(explorer, done, 7));
+        QVERIFY(QFile::exists(dir.filePath("dest/Album/cover.jpg")));
+        QVERIFY(QFile::exists(dir.filePath("dest/Album/song.flac")));
+        QVERIFY(!QFile::exists(dir.filePath("more/Album")));
+
+        // Moving.
+        explorer.moveTo({dir.filePath("src/report - Copy.txt")}, dir.filePath("dest"));
+        QVERIFY(finish(explorer, done, 8));
+        QVERIFY(!QFile::exists(dir.filePath("src/report - Copy.txt")));
+        QVERIFY(QFile::exists(dir.filePath("dest/report - Copy.txt")));
+
+        // Deleting outright.
+        explorer.remove({dir.filePath("dest/Album"), dir.filePath("dest/report.txt")});
+        QVERIFY(finish(explorer, done, 9));
+        QVERIFY(!QFile::exists(dir.filePath("dest/Album")));
+        QVERIFY(!QFile::exists(dir.filePath("dest/report.txt")));
+        QCOMPARE(done.last().at(0).toString(), QString());
+    }
+
+    void theClipboardAndWhatIsThereAlready()
+    {
+        QTemporaryDir dir;
+        Explorer explorer(tools(dir));
+        QSignalSpy done(&explorer, &Explorer::jobFinished);
+        write(dir.filePath("a/one.txt"), "1");
+        write(dir.filePath("a/two.txt"), "2");
+        write(dir.filePath("b/one.txt"), "old");
+        QVERIFY(!explorer.canPaste());
+        explorer.copy({dir.filePath("a/one.txt"), dir.filePath("a/two.txt")});
+        QVERIFY(explorer.canPaste());
+        QVERIFY(!explorer.clipboardCut());
+        QCOMPARE(explorer.pasteConflicts(dir.filePath("b")), QStringList{"one.txt"});
+        // In their own folder there's nothing to ask: they become copies.
+        QCOMPARE(explorer.pasteConflicts(dir.filePath("a")), QStringList());
+        explorer.paste(dir.filePath("b"), "skip");
+        QVERIFY(finish(explorer, done));
+        QCOMPARE(readBytes(dir.filePath("b/one.txt")), QByteArray("old"));
+        QCOMPARE(readBytes(dir.filePath("b/two.txt")), QByteArray("2"));
+        // Cut and pasted once, then the clipboard is empty.
+        explorer.cut({dir.filePath("a/one.txt")});
+        QVERIFY(explorer.clipboardCut());
+        explorer.paste(dir.filePath("b"), "replace");
+        QVERIFY(finish(explorer, done, 2));
+        QCOMPARE(readBytes(dir.filePath("b/one.txt")), QByteArray("1"));
+        QVERIFY(!QFile::exists(dir.filePath("a/one.txt")));
+        QVERIFY(!explorer.canPaste());
+    }
+
+    void renamingAndNewFolders()
+    {
+        QTemporaryDir dir;
+        Explorer explorer(tools(dir));
+        write(dir.filePath("a.txt"));
+        write(dir.filePath("b.txt"));
+        QCOMPARE(explorer.rename(dir.filePath("a.txt"), "c.txt"), QString());
+        QVERIFY(QFile::exists(dir.filePath("c.txt")));
+        QVERIFY(explorer.rename(dir.filePath("c.txt"), "b.txt").contains("already"));
+        QVERIFY(!explorer.rename(dir.filePath("c.txt"), "x/y").isEmpty());
+        QVERIFY(!explorer.rename(dir.filePath("c.txt"), "  ").isEmpty());
+        QCOMPARE(explorer.rename(dir.filePath("c.txt"), "c.txt"), QString());
+
+        QCOMPARE(explorer.createFolder(dir.path()), dir.filePath("New folder"));
+        QCOMPARE(explorer.createFolder(dir.path()), dir.filePath("New folder (2)"));
+        QVERIFY(QFileInfo(dir.filePath("New folder (2)")).isDir());
+        QCOMPARE(explorer.createFile(dir.path()), dir.filePath("New Text Document.txt"));
+        QCOMPARE(QFileInfo(dir.filePath("New Text Document.txt")).size(), 0);
+        QCOMPARE(explorer.createFolder("/proc"), QString());
+        QVERIFY(!explorer.lastError().isEmpty());
+    }
+
+    void deletingGoesToTheTrash()
+    {
+        QTemporaryDir dir;
+        qputenv("XDG_DATA_HOME", dir.filePath("data").toUtf8());
+        QDir().mkpath(dir.filePath("data"));
+        Explorer explorer(tools(dir));
+        write(dir.filePath("old.txt"), "bye");
+        QCOMPARE(explorer.trash({dir.filePath("old.txt")}), QStringList());
+        QVERIFY(!QFile::exists(dir.filePath("old.txt")));
+        QDir trash(dir.filePath("data/Trash/files"));
+        QCOMPARE(trash.entryList(QDir::Files), QStringList{"old.txt"});
+        qunsetenv("XDG_DATA_HOME");
+    }
+
+    // ---------- Places ----------
+
+    void quickAccessIsKept()
+    {
+        QTemporaryDir dir;
+        Explorer::Tools t = tools(dir);
+        {
+            Explorer explorer(t);
+            QSignalSpy changed(&explorer, &Explorer::pinnedChanged);
+            const QStringList start = explorer.pinned();
+            explorer.pin(dir.path());
+            QCOMPARE(explorer.pinned(), start + QStringList{dir.path()});
+            QVERIFY(explorer.isPinned(dir.path()));
+            explorer.pin(dir.path());
+            QCOMPARE(changed.count(), 1);
+            // A pinned folder renamed stays pinned under its new name.
+            QDir().mkdir(dir.filePath("Work"));
+            explorer.pin(dir.filePath("Work"));
+            QCOMPARE(explorer.rename(dir.filePath("Work"), "Job"), QString());
+            QVERIFY(explorer.isPinned(dir.filePath("Job")));
+            for (const QString &path : explorer.pinned())
+                explorer.unpin(path);
+        }
+        // Unpinning everything is kept as nothing, not as the defaults.
+        Explorer again(t);
+        QCOMPARE(again.pinned(), QStringList());
+        again.setSetting("view/mode", "tiles");
+        QCOMPARE(Explorer(t).setting("view/mode", "details").toString(), QString("tiles"));
+        QCOMPARE(Explorer(t).setting("view/showHidden", false).toBool(), false);
+    }
+
+    void recentFilesNewestFirst()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("old.txt"));
+        write(dir.filePath("new.png"));
+        const QByteArray xbel = "<?xml version=\"1.0\"?><xbel version=\"1.0\">"
+            "<bookmark href=\"file://" + dir.filePath("old.txt").toUtf8() + "\" added=\"2026-01-01T10:00:00Z\" visited=\"2026-01-02T10:00:00Z\"/>"
+            "<bookmark href=\"file://" + dir.filePath("gone.txt").toUtf8() + "\" added=\"2026-06-01T10:00:00Z\"/>"
+            "<bookmark href=\"https://example.com/x\" added=\"2026-06-01T10:00:00Z\"/>"
+            "<bookmark href=\"file://" + dir.filePath("new.png").toUtf8() + "\" added=\"2026-03-01T10:00:00.123456Z\"/>"
+            "</xbel>";
+        const QVariantList recent = Explorer::parseRecent(xbel, 10);
+        QCOMPARE(recent.size(), 2);
+        QCOMPARE(recent[0].toMap().value("name").toString(), QString("new.png"));
+        QCOMPARE(recent[0].toMap().value("kind").toString(), QString("image"));
+        QCOMPARE(recent[1].toMap().value("name").toString(), QString("old.txt"));
+        QCOMPARE(Explorer::parseRecent(xbel, 1).size(), 1);
+    }
+
+    void addressesTyped()
+    {
+        QTemporaryDir dir;
+        Explorer explorer(tools(dir));
+        QDir().mkpath(dir.filePath("a/b"));
+        QCOMPARE(explorer.resolve("~", ""), QDir::homePath());
+        QCOMPARE(explorer.resolve("b", dir.filePath("a")), dir.filePath("a/b"));
+        QCOMPARE(explorer.resolve("..", dir.filePath("a/b")), dir.filePath("a"));
+        QCOMPARE(explorer.resolve("file://" + dir.filePath("a"), ""), dir.filePath("a"));
+        QCOMPARE(explorer.resolve(dir.filePath("nope"), ""), QString());
+        QCOMPARE(explorer.parentOf("/"), QString());
+        QCOMPARE(explorer.parentOf(dir.filePath("a/b")), dir.filePath("a"));
+        QCOMPARE(explorer.subfolders(dir.path()).size(), 1);
+        QVERIFY(explorer.open(dir.filePath("a/b")));
+        QTRY_COMPARE(readBytes(dir.filePath("opened.log")).trimmed(), dir.filePath("a/b").toUtf8());
+    }
+
+    // ---------- Properties ----------
+
+    void propertiesOfAFileAndAFolder()
+    {
+        QTemporaryDir dir;
+        Explorer explorer(tools(dir));
+        write(dir.filePath("Docs/letter.txt"), QByteArray(5000, 'x'));
+        write(dir.filePath("Docs/Old/memo.md"), QByteArray(1000, 'y'));
+        QFile::setPermissions(dir.filePath("Docs/letter.txt"), QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup | QFile::ReadOther);
+        const QVariantMap info = explorer.info(dir.filePath("Docs/letter.txt"));
+        QCOMPARE(info.value("name").toString(), QString("letter.txt"));
+        QCOMPARE(info.value("folder").toString(), dir.filePath("Docs"));
+        QCOMPARE(info.value("mime").toString(), QString("text/plain"));
+        QCOMPARE(info.value("size").toLongLong(), 5000);
+        QCOMPARE(info.value("sizeBytes").toString(), QString("5,000 bytes"));
+        QCOMPARE(info.value("permissions").toString(), QString("rw-r--r--"));
+        QCOMPARE(info.value("mode").toString(), QString("644"));
+        QVERIFY(!info.value("modified").toString().isEmpty());
+        QVERIFY(!info.value("volumeRoot").toString().isEmpty());
+        QVERIFY(info.value("writable").toBool());
+        QVERIFY(!info.value("executable").toBool());
+
+        QSignalSpy measured(&explorer, &Explorer::measured);
+        explorer.measure({dir.filePath("Docs")});
+        QVERIFY(QTest::qWaitFor([&] { return !measured.isEmpty() && measured.last().at(1).toMap().value("done").toBool(); }, 5000));
+        const QVariantMap size = measured.last().at(1).toMap();
+        QCOMPARE(measured.last().at(0).toString(), dir.filePath("Docs"));
+        QCOMPARE(size.value("bytes").toLongLong(), 6000);
+        QCOMPARE(size.value("files").toInt(), 2);
+        QCOMPARE(size.value("folders").toInt(), 1);
+
+        QSignalSpy hashed(&explorer, &Explorer::checksummed);
+        write(dir.filePath("abc"), "abc");
+        explorer.checksum(dir.filePath("abc"));
+        QTRY_COMPARE(hashed.count(), 1);
+        QCOMPARE(hashed.first().at(1).toString(), QString("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+        QCOMPARE(Explorer::permissionText(04755), QString("rwsr-xr-x"));
+        QCOMPARE(Explorer::permissionText(01777), QString("rwxrwxrwt"));
+    }
+
+    void whatIsInsideASongOrAVideo()
+    {
+        const QByteArray json = R"json({"streams": [
+            {"codec_type": "video", "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10", "width": 1920, "height": 1080,
+             "avg_frame_rate": "30000/1001", "disposition": {"attached_pic": 0}},
+            {"codec_type": "audio", "codec_long_name": "AAC (Advanced Audio Coding)", "sample_rate": "48000", "channels": 2}],
+            "format": {"duration": "185.4", "bit_rate": "4500000", "tags": {"title": "Trip", "ARTIST": "Me", "date": "2024-05-01"}}})json";
+        QStringList rows;
+        for (const QVariant &row : Explorer::mediaRows(json))
+            rows << row.toMap().value("label").toString() + ": " + row.toMap().value("value").toString();
+        QCOMPARE(rows, (QStringList{"Length: 3:05", "Title: Trip", "Contributing artists: Me", "Year: 2024",
+                                    "Frame size: 1920 × 1080", "Frame rate: 29.97 frames/second", "Video: H.264",
+                                    "Audio: AAC, 48 kHz, stereo", "Bit rate: 4500 kbps"}));
+        QCOMPARE(Explorer::mediaRows("not json").size(), 0);
+    }
+
+    // ---------- The window ----------
+
+    void theWindowLoadsAndCanBeUsed()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("Docs/report.txt"), "report");
+        QImage picture(8, 8, QImage::Format_RGB32);
+        picture.fill(Qt::red);
+        QVERIFY(picture.save(dir.filePath("Docs/photo.png")));
+        write(dir.filePath("Docs/.hidden"));
+        QDir().mkpath(dir.filePath("Docs/Old"));
+        warnings.clear();
+        const auto previous = qInstallMessageHandler(collectWarnings);
+
+        Translator translator(dir.filePath("language"), ":/i18n");
+        Theme theme(dir.path());
+        Drives::Tools driveTools;
+        driveTools.watch = false;
+        Drives drives(driveTools);
+        Explorer explorer(tools(dir));
+        FolderModel folder;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("drives", &drives);
+        engine.rootContext()->setContextProperty("explorer", &explorer);
+        engine.rootContext()->setContextProperty("folder", &folder);
+        engine.rootContext()->setContextProperty("startLocation", dir.filePath("Docs"));
+        engine.load(QUrl("qrc:/FileExplorer.qml"));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
+
+        QCOMPARE(window->property("title").toString(), QString("Docs - File Explorer"));
+        QCOMPARE(folder.path(), dir.filePath("Docs"));
+        QCOMPARE(folder.count(), 3);
+        QCOMPARE(eval("crumbs.map(c => c.label).join('/')").toString().endsWith("/Docs"), true);
+
+        // Home, This PC, back, forward and up.
+        eval("go('home')");
+        QCOMPARE(window->property("location").toString(), QString("home"));
+        QCOMPARE(folder.path(), QString());
+        eval("go('thispc')");
+        eval("back(); back()");
+        QCOMPARE(window->property("location").toString(), dir.filePath("Docs"));
+        QCOMPARE(eval("forwardStack.length").toInt(), 2);
+        eval("forward()");
+        QCOMPARE(window->property("location").toString(), QString("home"));
+        eval("back()");
+        eval("up()");
+        QCOMPARE(window->property("location").toString(), dir.path());
+        // Up leaves the folder you came from selected, as Windows does.
+        QTRY_COMPARE(eval("selection.map(i => i.name).join()").toString(), QString("Docs"));
+        eval("typedAddress('Docs')");
+        QCOMPARE(window->property("location").toString(), dir.filePath("Docs"));
+        eval("typedAddress('nowhere')");
+        QVERIFY(window->property("message").toString().contains("Can't find"));
+
+        // Selecting, and what the status bar counts.
+        eval("folderView.selectAll()");
+        QCOMPARE(eval("selection.length").toInt(), 3);
+        eval("folderView.invert()");
+        QCOMPARE(eval("selection.length").toInt(), 0);
+
+        // The keyboard: Ctrl + H shows hidden items; typing selects by name.
+        eval("folderView.focusView()");
+        QTest::keyClick(window, Qt::Key_H, Qt::ControlModifier);
+        QCOMPARE(folder.showHidden(), true);
+        QCOMPARE(folder.count(), 4);
+        QCOMPARE(explorer.setting("view/showHidden", false).toBool(), true);
+        QTest::keyClick(window, Qt::Key_H, Qt::ControlModifier);
+        type(window, "re");
+        QCOMPARE(eval("selection.map(i => i.name).join()").toString(), QString("report.txt"));
+
+        // Views, each of them.
+        for (const QString mode : {"large", "medium", "small", "list", "tiles", "details"}) {
+            eval("setView('" + mode + "')");
+            QCOMPARE(window->property("viewMode").toString(), mode);
+        }
+        eval("zoom(1)");
+        QCOMPARE(window->property("viewMode").toString(), QString("list"));
+        QCOMPARE(explorer.setting("view/mode", "").toString(), QString("list"));
+        eval("setView('details')");
+
+        // A new folder, named where it is.
+        eval("newFolder()");
+        QTRY_COMPARE(eval("folderView.renaming").toString(), dir.filePath("Docs/New folder"));
+        // The name is ready to type over once the field has the keys.
+        QTRY_VERIFY(eval("typing").toBool());
+        type(window, "Taxes");
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(QFileInfo(dir.filePath("Docs/Taxes")).isDir());
+        QTRY_COMPARE(eval("selection.map(i => i.name).join()").toString(), QString("Taxes"));
+
+        // Copy and paste into it, and Properties.
+        eval("folderView.selectPaths(['" + dir.filePath("Docs/report.txt") + "'])");
+        QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+        eval("paste('" + dir.filePath("Docs/Taxes") + "')");
+        QTRY_VERIFY(QFile::exists(dir.filePath("Docs/Taxes/report.txt")));
+        eval("showProperties()");
+        QTRY_VERIFY(eval("properties.visible").toBool());
+        QVERIFY(eval("properties.rows.some(r => r.label === 'Size' && r.value.startsWith('6 bytes'))").toBool());
+        eval("properties.close()");
+
+        // A search, and Esc clears it.
+        eval("search('report')");
+        QTRY_VERIFY(!folder.searching() && folder.count() == 2);
+        QTRY_COMPARE(eval("crumbs[crumbs.length - 1].label").toString(), QString("Search results"));
+        eval("search('')");
+        QCOMPARE(folder.count(), 4);
+
+        // Filter: pictures only.
+        eval("toggleKind('image')");
+        QCOMPARE(folder.count(), 1);
+        eval("go('home')");
+        QCOMPARE(folder.kinds(), QStringList());
+
+        qInstallMessageHandler(previous);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+};
+
+QTEST_MAIN(FileExplorerTests)
+#include "file-explorer_tests.moc"

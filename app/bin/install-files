@@ -18,6 +18,9 @@ install -Dm644 "$pkg/windows-like-settings.desktop" "$dest/usr/share/application
 # This PC: a launcher entry and icon that open Files on the plugin's view.
 install -Dm644 "$pkg/windows-like-this-pc.svg" "$dest/usr/share/icons/hicolor/scalable/apps/windows-like-this-pc.svg"
 install -Dm644 "$pkg/windows-like-this-pc.desktop" "$dest/usr/share/applications/windows-like-this-pc.desktop"
+# File Explorer: the same binary with --file-explorer (Super + E).
+install -Dm644 "$pkg/windows-like-file-explorer.svg" "$dest/usr/share/icons/hicolor/scalable/apps/windows-like-file-explorer.svg"
+install -Dm644 "$pkg/windows-like-file-explorer.desktop" "$dest/usr/share/applications/windows-like-file-explorer.desktop"
 # Task Manager: the same binary with --task-manager (Ctrl + Shift + Esc).
 install -Dm644 "$pkg/windows-like-task-manager.svg" "$dest/usr/share/icons/hicolor/scalable/apps/windows-like-task-manager.svg"
 install -Dm644 "$pkg/windows-like-task-manager.desktop" "$dest/usr/share/applications/windows-like-task-manager.desktop"

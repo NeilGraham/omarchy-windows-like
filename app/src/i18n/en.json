@@ -7,12 +7,48 @@
     "one": "%n file",
     "other": "%n files"
   },
+  "%n folder(s)": {
+    "one": "%n folder",
+    "other": "%n folders"
+  },
+  "%n item(s)": {
+    "one": "%n item",
+    "other": "%n items"
+  },
+  "%n item(s) can't go to the Trash (the drive has none). Delete them permanently instead?": {
+    "one": "%n item can't go to the Trash (the drive has none). Delete it permanently instead?",
+    "other": "%n items can't go to the Trash (the drive has none). Delete them permanently instead?"
+  },
+  "%n item(s) selected": {
+    "one": "%n item selected",
+    "other": "%n items selected"
+  },
   "%n key(s) added": {
     "one": "%n key added",
     "other": "%n keys added"
   },
+  "Copying %n item(s) to %1": {
+    "one": "Copying %n item to %1",
+    "other": "Copying %n items to %1"
+  },
+  "Deleting %n item(s)": {
+    "one": "Deleting %n item",
+    "other": "Deleting %n items"
+  },
+  "Moving %n item(s) to %1": {
+    "one": "Moving %n item to %1",
+    "other": "Moving %n items to %1"
+  },
   "Reverting to the previous display settings in %n second(s).": {
     "one": "Reverting to the previous display settings in %n second.",
     "other": "Reverting to the previous display settings in %n seconds."
+  },
+  "The destination has %n item(s) with the same names.": {
+    "one": "The destination has %n item with the same name.",
+    "other": "The destination has %n items with the same names."
+  },
+  "these %n item(s)": {
+    "one": "this item",
+    "other": "these %n items"
   }
 }

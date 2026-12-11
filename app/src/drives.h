@@ -52,6 +52,8 @@ public:
     Q_INVOKABLE void refresh();
     // Opens an item in Files, mounting a drive first if it isn't mounted.
     Q_INVOKABLE void open(const QVariantMap &item);
+    // Mounts a drive if it isn't mounted, then says where: mounted(id, path).
+    Q_INVOKABLE void mount(const QVariantMap &item);
     // Unmounts a removable drive and powers it off, so it can be pulled out.
     Q_INVOKABLE void eject(const QVariantMap &item);
     Q_INVOKABLE void clearError() { setError({}); }
@@ -84,6 +86,7 @@ public:
 signals:
     void changed();
     void statusChanged();
+    void mounted(const QString &id, const QString &path);
 
 private:
     void setError(const QString &error);

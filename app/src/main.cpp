@@ -12,6 +12,12 @@
 // Windows groups it, and the processor, memory, disks, network and graphics
 // cards over the last minute. Started again, it brings the one open forward.
 //
+// `windows-like-settings --file-explorer [folder]` is File Explorer, laid out
+// like Windows 11's: Home (Quick access and recent files), This PC (every
+// drive with the space used and free), folders in any view, Properties on one
+// page, and Cut, Copy and Paste that Files understands too. Each is a window
+// of its own; "this-pc" or "home" for the folder starts there.
+//
 // `windows-like-settings --page compatibility` opens Settings on that page;
 // `--page compatibility/files/<program>` on what one Windows program created
 // (Files' right-click menu opens it so).
@@ -39,6 +45,8 @@
 #include "backend.h"
 #include "compat.h"
 #include "drives.h"
+#include "explorer.h"
+#include "foldermodel.h"
 #include "iconprovider.h"
 #include "monitors.h"
 #include "performance.h"
@@ -99,7 +107,10 @@ int main(int argc, char *argv[]) {
     // windows-like-task-manager.desktop), so the compositor (Wayland app_id),
     // the taskbar and the launcher tell the two apart and pick up their icons.
     const bool taskManager = app.arguments().contains("--task-manager");
-    const QString id = taskManager ? "windows-like-task-manager" : "windows-like-settings";
+    const qsizetype fileExplorer = app.arguments().indexOf("--file-explorer");
+    const QString id = taskManager ? "windows-like-task-manager"
+                     : fileExplorer >= 0 ? "windows-like-file-explorer"
+                     : "windows-like-settings";
     app.setDesktopFileName(id);
     app.setWindowIcon(QIcon::fromTheme(id));
 
@@ -114,6 +125,9 @@ int main(int argc, char *argv[]) {
     }
 
     QQuickStyle::setStyle("Material");
+    // File Explorer is dense, as Windows' is: shorter menus, rows and buttons.
+    if (fileExplorer >= 0 && qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_MATERIAL_VARIANT"))
+        qputenv("QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense");
 
     // Installed before anything is translated, and every qsTr() binding is
     // re-evaluated when the Omarchy language changes.
@@ -129,6 +143,9 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<Processes> processes;
     std::unique_ptr<Performance> performance;
     std::unique_ptr<Services> services;
+    std::unique_ptr<Drives> drives;
+    std::unique_ptr<Explorer> explorer;
+    std::unique_ptr<FolderModel> folder;
     const qsizetype setupFile = app.arguments().indexOf("--setup-progress");
 
     QQmlApplicationEngine engine;
@@ -139,6 +156,21 @@ int main(int argc, char *argv[]) {
         setup = std::make_unique<SetupProgress>(app.arguments().value(setupFile + 1));
         engine.rootContext()->setContextProperty("setup", setup.get());
         engine.load(QUrl("qrc:/SetupProgress.qml"));
+    } else if (fileExplorer >= 0) {
+        drives = std::make_unique<Drives>();
+        explorer = std::make_unique<Explorer>();
+        folder = std::make_unique<FolderModel>();
+        // A folder, a file:// address, or where to start: home (the default) or this-pc.
+        QString start = app.arguments().value(fileExplorer + 1);
+        if (start.startsWith("file:"))
+            start = QUrl(start).toLocalFile();
+        else if (start.startsWith("--"))
+            start.clear();
+        engine.rootContext()->setContextProperty("drives", drives.get());
+        engine.rootContext()->setContextProperty("explorer", explorer.get());
+        engine.rootContext()->setContextProperty("folder", folder.get());
+        engine.rootContext()->setContextProperty("startLocation", start);
+        engine.load(QUrl("qrc:/FileExplorer.qml"));
     } else if (taskManager) {
         processes = std::make_unique<Processes>();
         performance = std::make_unique<Performance>();

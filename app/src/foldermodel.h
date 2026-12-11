@@ -1,0 +1,141 @@
+#pragma once
+
+#include <QAbstractListModel>
+#include <QCollator>
+#include <QDateTime>
+#include <QFileInfo>
+#include <QFileSystemWatcher>
+#include <QMimeDatabase>
+#include <QThread>
+#include <QTimer>
+#include <atomic>
+#include <memory>
+
+// What File Explorer shows of a folder: its entries, sorted and filtered as
+// the View, Sort and Filter menus say, or, while there is something in the
+// search box, what a search through it and every folder below it finds.
+// Follows changes on disk; a reload keeps the rows that are still there, so
+// the view keeps its place.
+class FolderModel : public QAbstractListModel {
+    Q_OBJECT
+    Q_PROPERTY(QString path READ path WRITE setPath NOTIFY pathChanged)
+    Q_PROPERTY(bool showHidden READ showHidden WRITE setShowHidden NOTIFY optionsChanged)
+    Q_PROPERTY(bool showExtensions READ showExtensions WRITE setShowExtensions NOTIFY optionsChanged)
+    // name, modified, type or size
+    Q_PROPERTY(QString sortKey READ sortKey WRITE setSortKey NOTIFY optionsChanged)
+    Q_PROPERTY(bool sortDescending READ sortDescending WRITE setSortDescending NOTIFY optionsChanged)
+    // Kinds to show (folder, document, image, video, audio, archive, code,
+    // program, other); none ticked shows everything.
+    Q_PROPERTY(QStringList kinds READ kinds WRITE setKinds NOTIFY optionsChanged)
+    Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY searchChanged)
+    Q_PROPERTY(bool searching READ searching NOTIFY searchingChanged)
+    // The search stopped at SearchLimit results.
+    Q_PROPERTY(bool searchLimited READ searchLimited NOTIFY searchingChanged)
+    Q_PROPERTY(int count READ count NOTIFY countChanged)
+    // Entries before the filter: "3 of 40 items" when a filter hides some.
+    Q_PROPERTY(int unfilteredCount READ unfilteredCount NOTIFY countChanged)
+    Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+
+public:
+    enum Role {
+        NameRole = Qt::UserRole + 1, DisplayNameRole, PathRole, IsDirRole, IsLinkRole, HiddenRole, SizeRole,
+        SizeTextRole, ModifiedRole, ModifiedTextRole, TypeTextRole, MimeRole, KindRole, LocationRole,
+        IsImageRole, SuffixRole
+    };
+
+    struct Entry {
+        QString name, path, suffix, mime, typeText, kind, location;
+        bool dir = false, link = false, hidden = false, image = false;
+        qint64 size = -1;
+        QDateTime modified;
+        bool operator==(const Entry &o) const {
+            return path == o.path && name == o.name && size == o.size && modified == o.modified && mime == o.mime
+                   && dir == o.dir && link == o.link && hidden == o.hidden && location == o.location;
+        }
+    };
+
+    static constexpr int SearchLimit = 5000;
+
+    explicit FolderModel(QObject *parent = nullptr);
+    ~FolderModel() override;
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    QString path() const { return m_path; }
+    void setPath(const QString &path);
+    bool showHidden() const { return m_showHidden; }
+    void setShowHidden(bool show);
+    bool showExtensions() const { return m_showExtensions; }
+    void setShowExtensions(bool show);
+    QString sortKey() const { return m_sortKey; }
+    void setSortKey(const QString &key);
+    bool sortDescending() const { return m_sortDescending; }
+    void setSortDescending(bool descending);
+    QStringList kinds() const { return m_kinds; }
+    void setKinds(const QStringList &kinds);
+    QString search() const { return m_search; }
+    void setSearch(const QString &search);
+    bool searching() const { return m_searching; }
+    bool searchLimited() const { return m_searchLimited; }
+    int count() const { return int(m_rows.size()); }
+    int unfilteredCount() const { return int(m_all.size()); }
+    QString error() const { return m_error; }
+
+    // The row's fields as a map (for menus and Properties), or {} past the end.
+    Q_INVOKABLE QVariantMap get(int row) const;
+    Q_INVOKABLE int indexOf(const QString &path) const;
+    // The next row (after "from", round to the start) whose shown name starts
+    // with the text typed, as typing in Windows' Explorer selects.
+    Q_INVOKABLE int find(const QString &text, int from) const;
+    Q_INVOKABLE void reload();
+
+    // An entry as the views show it; a search fills in its location.
+    static Entry entryFor(const QFileInfo &info, const QMimeDatabase &mimes);
+    // folder, document, image, video, audio, archive, code, program or other.
+    static QString kindOf(const QString &mime, bool dir);
+    // "Report.pdf" as "Report" when extensions are hidden (never a dotfile's
+    // whole name, nor a folder's).
+    static QString displayName(const Entry &entry, bool showExtensions);
+    // Whether a name matches what was typed in the search box: anywhere in
+    // it, ignoring case, or as a pattern with * and ?.
+    static bool matches(const QString &name, const QString &search);
+    // Names compared as people read them: "file 2" before "file 10", any case.
+    // (Under the C locale ICU can't, so English's rules stand in.)
+    static QCollator collator();
+
+signals:
+    void pathChanged();
+    void optionsChanged();
+    void searchChanged();
+    void searchingChanged();
+    void countChanged();
+    void errorChanged();
+    // After a different folder is listed (not after a reload of the same).
+    void listed();
+
+private:
+    void list(bool samePath);
+    void applyRows(QList<Entry> rows, bool keepPlace);
+    QList<Entry> filtered(const QList<Entry> &entries) const;
+    void sortEntries(QList<Entry> &entries) const;
+    bool accepts(const Entry &entry) const;
+    void setError(const QString &error);
+    void startSearch();
+    void stopSearch();
+    void addFound(const QList<Entry> &found);
+
+    QString m_path, m_search, m_error;
+    QString m_sortKey = "name";
+    bool m_showHidden = false, m_showExtensions = true, m_sortDescending = false;
+    bool m_searching = false, m_searchLimited = false;
+    QStringList m_kinds;
+    QList<Entry> m_all, m_rows;
+    QMimeDatabase m_mimes;
+    QFileSystemWatcher m_watcher;
+    QTimer m_reloadSoon, m_searchSoon;
+    // Searches still finishing (a new one doesn't wait for the old).
+    QList<QThread *> m_searchThreads;
+    std::shared_ptr<std::atomic_bool> m_searchStop;
+};

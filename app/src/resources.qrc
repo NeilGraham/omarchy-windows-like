@@ -11,6 +11,17 @@
         <file alias="DisplayPage.qml">DisplayPage.qml</file>
         <file alias="DisplayLayout.js">DisplayLayout.js</file>
         <file alias="EnvironmentCard.qml">EnvironmentCard.qml</file>
+        <file alias="FeAddressBar.qml">FeAddressBar.qml</file>
+        <file alias="FeButton.qml">FeButton.qml</file>
+        <file alias="FeDriveTile.qml">FeDriveTile.qml</file>
+        <file alias="FeFileIcon.qml">FeFileIcon.qml</file>
+        <file alias="FeFolderView.qml">FeFolderView.qml</file>
+        <file alias="FeHome.qml">FeHome.qml</file>
+        <file alias="FeIcons.js">FeIcons.js</file>
+        <file alias="FeNavPane.qml">FeNavPane.qml</file>
+        <file alias="FeProperties.qml">FeProperties.qml</file>
+        <file alias="FeThisPc.qml">FeThisPc.qml</file>
+        <file alias="FileExplorer.qml">FileExplorer.qml</file>
         <file alias="Icon.qml">Icon.qml</file>
         <file alias="Icons.js">Icons.js</file>
         <file alias="LeftoversDialog.qml">LeftoversDialog.qml</file>

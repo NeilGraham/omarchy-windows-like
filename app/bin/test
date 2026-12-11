@@ -16,6 +16,13 @@ qmake6 "$ROOT/tests/task-manager_tests.pro"
 make -j"$(nproc)"
 QT_QPA_PLATFORM=offscreen ./task-manager_tests
 
+# File Explorer: listing, searching, copying and the rest on scratch files, and its window.
+mkdir -p "$ROOT/build/file-explorer-tests"
+cd "$ROOT/build/file-explorer-tests"
+qmake6 "$ROOT/tests/file-explorer_tests.pro"
+make -j"$(nproc)"
+QT_QPA_PLATFORM=offscreen ./file-explorer_tests
+
 # The Files extension, loaded as Files loads it, on real files that carry the mark.
 python3 -I "$ROOT/tests/test_nautilus_extension.py"
 

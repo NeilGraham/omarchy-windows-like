@@ -162,9 +162,12 @@ with Nested(artifacts, extra_config=CONFIG, extra_env=ENV) as n:
   press(n, 'Super_L', 'e')
   press(n, 'Super_L', 'v')
   said = calls.read_text()
-  assert 'uwsm-app -- folio plugin:windows-like' in said or 'uwsm-app -- folio' in said, said
+  # File Explorer when Settings' package is installed; otherwise Files (at This PC).
+  assert ('uwsm-app -- windows-like-settings --file-explorer' in said
+          if os.path.exists('/usr/share/applications/windows-like-file-explorer.desktop')
+          else 'uwsm-app -- folio' in said), said
   assert 'omarchy-shell shell toggle omarchy.clipboard' in said, said
-  print('PASS: Super + E opens Files (at This PC), Super + V the clipboard history', flush=True)
+  print('PASS: Super + E opens File Explorer (or Files), Super + V the clipboard history', flush=True)
 
   # Alt + Tab. Used last: c, then a (b is minimized).
   n.ctl('dispatch', f'hl.dsp.focus({{ window = "address:{a["address"]}" }})')

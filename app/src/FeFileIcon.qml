@@ -1,0 +1,86 @@
+import QtQuick
+import "Icons.js" as Icons
+import "FeIcons.js" as FeIcons
+
+// A file, a folder or a drive as File Explorer draws it: a folder filled in
+// the theme's accent (with what kind of folder it is on it: Documents,
+// Pictures…), a file as a page with its kind drawn on it in that kind's
+// color, a picture as its thumbnail when there's room, and a link with an
+// arrow in its corner.
+Item {
+    id: root
+    property string kind: "other"
+    property bool isDir: kind === "folder"
+    property bool isLink: false
+    property bool isImage: false
+    property string path: ""
+    // desktop, documents, downloads, music, pictures, videos, programs, home
+    property string special: isDir && path !== "" ? specialOf(path) : ""
+    // A drive's item from Drives, drawn as its kind.
+    property var drive: null
+    property real size: 24
+    property bool thumbnail: size >= 40
+    readonly property color accent: theme.accent
+
+    implicitWidth: size
+
+    // Desktop, Documents, … and home, which have pictures of their own.
+    function specialOf(p) {
+        if (typeof explorer !== "undefined" && p === explorer.home)
+            return "home"
+        const folders = typeof drives !== "undefined" ? drives.folders : []
+        for (const f of folders)
+            if (f.path === p)
+                return f.folder
+        return ""
+    }
+    implicitHeight: size
+
+    readonly property bool showThumb: thumbnail && isImage && path !== "" && thumb.status === Image.Ready
+
+    Image {
+        id: thumb
+        anchors.fill: parent
+        visible: root.showThumb
+        source: root.thumbnail && root.isImage && root.path !== "" ? FeIcons.url(root.path) : ""
+        sourceSize.width: Math.ceil(root.size * 2)
+        sourceSize.height: Math.ceil(root.size * 2)
+        fillMode: Image.PreserveAspectFit
+        asynchronous: true
+        cache: true
+        smooth: true
+    }
+
+    Icon {
+        anchors.centerIn: parent
+        visible: !root.showThumb && (root.drive !== null || !root.isDir)
+        size: root.size
+        path: root.drive ? Icons.forItem(root.drive) : FeIcons.forKind(root.kind)
+        color: root.drive ? theme.accent : FeIcons.tone(theme, root.kind)
+    }
+    // Folders: filled, and the kind of folder drawn over them.
+    Icon {
+        anchors.centerIn: parent
+        visible: root.isDir && root.drive === null
+        size: root.size
+        path: FeIcons.folderShape
+        color: theme.accent
+        fill: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.28)
+    }
+    Icon {
+        visible: root.isDir && root.drive === null && root.special !== "" && root.special !== "folder"
+        x: root.size * 0.3
+        y: root.size * 0.34
+        size: root.size * 0.48
+        path: root.special === "home" ? FeIcons.home : Icons.forItem({ kind: "folder", folder: root.special })
+        color: theme.accent
+    }
+    Icon {
+        visible: root.isLink
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        size: Math.max(10, root.size * 0.45)
+        path: FeIcons.link
+        color: theme.foreground
+    }
+}

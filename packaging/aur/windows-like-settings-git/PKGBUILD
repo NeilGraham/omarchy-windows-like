@@ -1,16 +1,17 @@
 # Maintainer: Neil Graham
-# Settings, This PC and Task Manager of omarchy-windows-like, built from git.
+# Settings, File Explorer, This PC and Task Manager of omarchy-windows-like, built from git.
 # The same files as the package setup installs (app/bin/install-files).
 pkgname=windows-like-settings-git
 _repo=omarchy-windows-like
 pkgver=r0.0000000
 pkgrel=1
-pkgdesc='Settings, This PC and Task Manager, like Windows 11, for omarchy-windows-like on Omarchy'
+pkgdesc='Settings, File Explorer, This PC and Task Manager, like Windows 11, for omarchy-windows-like on Omarchy'
 arch=('x86_64' 'aarch64')
 url="https://github.com/NeilGraham/$_repo"
 license=('GPL-3.0-or-later')
 depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'hicolor-icon-theme' 'jq')
-optdepends=('udisks2: mount and eject drives from This PC'
+optdepends=('udisks2: mount and eject drives from This PC and File Explorer'
+            'ffmpeg: the length, size and tags of music and videos in Properties in File Explorer (ffprobe)'
             'hwdata: the names of graphics cards and network adapters in Task Manager'
             'nvidia-utils: NVIDIA graphics cards in Task Manager (nvidia-smi)'
             'folio: This PC in the sidebar of Files, and which Windows program made a file (its plugin is installed either way)'

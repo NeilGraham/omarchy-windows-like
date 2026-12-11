@@ -1,11 +1,12 @@
 pkgname=windows-like-settings
 pkgver=0.3.0
 pkgrel=1
-pkgdesc='Settings, This PC and Task Manager, like Windows 11: display, drives, processes and performance, and the taskbar and Start, snapping and tabs of omarchy-windows-like'
+pkgdesc='Settings, File Explorer, This PC and Task Manager, like Windows 11: display, drives, processes and performance, and the taskbar and Start, snapping and tabs of omarchy-windows-like'
 arch=('x86_64' 'aarch64')
 license=('GPL-3.0-or-later')
 depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'hicolor-icon-theme' 'jq')
-optdepends=('udisks2: mount and eject drives from This PC'
+optdepends=('udisks2: mount and eject drives from This PC and File Explorer'
+            'ffmpeg: the length, size and tags of music and videos in Properties in File Explorer (ffprobe)'
             'hwdata: the names of graphics cards and network adapters in Task Manager'
             'nvidia-utils: NVIDIA graphics cards in Task Manager (nvidia-smi)'
             'folio: This PC in the sidebar of Files, and which Windows program made a file (its plugin is installed either way)'

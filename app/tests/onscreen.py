@@ -3,7 +3,7 @@ Files (Folio) with this package's plugin, inside a disposable nested Hyprland
 (tests/nested.py) and takes screenshots with grim. This is how the pages are
 checked by eye; bin/test checks what they do.
 
-Usage: python -I app/tests/onscreen.py [pages|files|taskmanager|all] [output-folder]
+Usage: python -I app/tests/onscreen.py [pages|files|taskmanager|explorer|all] [output-folder]
 
   pages   the Compatibility page (top and further down), Installed programs,
           the list of what a program left behind, Separate Windows, a
@@ -14,6 +14,9 @@ Usage: python -I app/tests/onscreen.py [pages|files|taskmanager|all] [output-fol
           section, and a .bat opened from Files with Enter, which goes through
           the real runner (the Wine layer; needs wine) into a throwaway
           Windows
+  explorer  File Explorer in a made-up home: Home, This PC (the real
+          drives), a folder in Details and Large icons, a search, the
+          right-click menu, Properties and the shortcuts
   taskmanager  Task Manager on what is really running: Processes (and a group
           opened, and a search), Performance (the processor both ways, memory,
           a disk, the network, a graphics card), Details and Services
@@ -63,6 +66,7 @@ hl.window_rule({{ name = "settings-size", match = {{ class = "windows-like-setti
 hl.window_rule({{ name = "setup-size", match = {{ class = "windows-like-settings", title = "Setting up Windows" }}, float = true, size = {{ 460, 260 }}, center = true }})
 hl.window_rule({{ name = "task-manager-size", match = {{ class = "windows-like-task-manager" }}, float = true, size = {{ 1120, 740 }}, center = true }})
 hl.window_rule({{ name = "files-size", match = {{ class = "folio" }}, float = true, size = {{ 1100, 720 }}, center = true }})
+hl.window_rule({{ name = "explorer-size", match = {{ class = "windows-like-file-explorer" }}, float = true, size = {{ 1180, 760 }}, center = true }})
 '''
 
 
@@ -247,6 +251,68 @@ def task_manager(screen):
   screen.stop(proc)
 
 
+def file_explorer(screen):
+  """File Explorer around a home with folders, pictures and documents in it."""
+  home = scratch_home('explorer-home')
+  for folder in ('Desktop', 'Documents/Taxes 2025', 'Documents/Recipes', 'Downloads', 'Music', 'Pictures/Holiday', 'Videos', 'Projects/site'):
+    (home / folder).mkdir(parents=True, exist_ok=True)
+  pictures = sorted(Path('/usr/share/icons/hicolor/256x256/apps').glob('*.png'))[:9]
+  for i, picture in enumerate(pictures):
+    shutil.copy(picture, home / 'Pictures' / f'IMG_{2040 + i}.png')
+  (home / 'Documents/Budget.csv').write_text('month,amount\njan,10\n' * 200)
+  (home / 'Documents/Letter to the council.md').write_text('# Dear council\n\nThe bins.\n')
+  (home / 'Documents/notes.txt').write_text('remember the milk\n')
+  (home / 'Downloads/setup.exe').write_bytes(b'MZ' + bytes(4096))
+  (home / 'Downloads/archive.tar.gz').write_bytes(bytes(20000))
+  (home / 'Projects/site/index.html').write_text('<html></html>\n')
+  (home / '.bashrc').write_text('# hidden\n')
+  recent = home / '.local/share/recently-used.xbel'
+  recent.parent.mkdir(parents=True, exist_ok=True)
+  marks = ''.join(f'<bookmark href="file://{home}/{p}" added="2026-12-0{i + 1}T10:00:00Z" modified="2026-12-0{i + 1}T10:00:00Z" visited="2026-12-0{i + 1}T10:00:00Z"/>'
+                  for i, p in enumerate(('Documents/notes.txt', 'Pictures/IMG_2041.png', 'Documents/Budget.csv')))
+  recent.write_text(f'<?xml version="1.0"?><xbel version="1.0">{marks}</xbel>')
+  # Its warnings go to apps.log rather than the journal.
+  env = dict(screen.n.env, HOME=str(home), QT_QPA_PLATFORM='wayland', QT_FORCE_STDERR_LOGGING='1')
+  for name in ('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME', 'DISPLAY'):
+    env.pop(name, None)
+
+  proc = screen.start([str(settings_app), '--file-explorer'], env, settle=3)
+  screen.capture('explorer-home')
+  for shot, address in (('explorer-this-pc', 'This PC'), ('explorer-details', str(home / 'Documents'))):
+    screen.key('ctrl', 'l')
+    screen.type(address)
+    screen.key('Return', wait=1.5)
+    screen.capture(shot)
+  screen.key('Down', wait=.3)
+  screen.key('Down', wait=.3)
+  screen.key('Down', wait=.6)
+  screen.capture('explorer-selected')
+  screen.key('Menu', wait=1)
+  screen.capture('explorer-menu')
+  screen.key('Escape')
+  screen.key('alt', 'Return', wait=2)
+  screen.capture('explorer-properties')
+  screen.key('Escape')
+  screen.key('ctrl', 'l')
+  screen.type(str(home / 'Pictures'))
+  screen.key('Return', wait=1)
+  screen.key('ctrl', 'shift', '2', wait=2.5)
+  screen.capture('explorer-large-icons')
+  screen.key('ctrl', 'shift', '7', wait=1.5)
+  screen.capture('explorer-tiles')
+  screen.key('ctrl', 'shift', '6', wait=.5)
+  screen.key('alt', 'Up', wait=1)
+  screen.key('ctrl', 'f')
+  screen.type('t', wait=2)
+  screen.capture('explorer-search')
+  screen.key('Escape', wait=.5)
+  screen.key('ctrl', 'h', wait=1)
+  screen.capture('explorer-hidden')
+  screen.key('F1', wait=1)
+  screen.capture('explorer-shortcuts')
+  screen.stop(proc)
+
+
 def files(screen):
   """Files (Folio) with the plugin, and a Windows program opened from it."""
   if not shutil.which('folio'):
@@ -406,6 +472,8 @@ try:
       pages(screen)
     if what in ('taskmanager', 'all'):
       task_manager(screen)
+    if what in ('explorer', 'all'):
+      file_explorer(screen)
     if what in ('files', 'all'):
       files(screen)
     screen.log.close()

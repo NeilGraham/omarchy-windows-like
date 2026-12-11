@@ -7,6 +7,8 @@ Item {
     id: icon
     property string path
     property color color: "white"
+    // Inside closed shapes (File Explorer's folders); none by default.
+    property color fill: "transparent"
     property real size: 20
     property bool mirrorable: false
 
@@ -26,7 +28,7 @@ Item {
         ShapePath {
             strokeColor: icon.color
             strokeWidth: 1.6
-            fillColor: "transparent"
+            fillColor: icon.fill
             capStyle: ShapePath.RoundCap
             joinStyle: ShapePath.RoundJoin
             PathSvg { path: icon.path }

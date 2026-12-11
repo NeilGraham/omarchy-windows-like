@@ -919,10 +919,16 @@ if windows_layout_on then
   end
 end
 
--- Super + E: File Explorer, as Files at This PC (its plugin comes with
--- Settings: omarchy-windows-like install-app), or at home without it.
+-- Super + E: File Explorer (it comes with Settings: omarchy-windows-like
+-- install-app); without it, Files at This PC (the plugin), or at home.
 if setting("keys.superE", true) then
   o.bind("SUPER + E", "File Explorer", function()
+    local explorer = io.open("/usr/share/applications/windows-like-file-explorer.desktop", "r")
+    if explorer then
+      explorer:close()
+      hl.exec_cmd("uwsm-app -- windows-like-settings --file-explorer")
+      return
+    end
     local plugin = io.open("/usr/share/folio/plugins/windows-like/manifest.json", "r")
       or io.open(home .. "/.local/share/folio/plugins/windows-like/manifest.json", "r")
     if plugin then

@@ -1,4 +1,4 @@
-# Settings, Task Manager and This PC in Files
+# Settings, File Explorer, Task Manager and This PC in Files
 
 Settings laid out like Windows 11's: a search box and the categories down the
 left, the current page on the right under a large title, its settings in
@@ -205,6 +205,94 @@ Settings (`nautilus/windows-like-program.py`).
 Both windows follow the Omarchy theme live: its accent and colors (light
 themes too) and Hyprland's rounding.
 
+## File Explorer
+
+**File Explorer** (`windows-like-settings --file-explorer [folder]`, its own
+launcher entry, and **Super + E**) is Windows 11's File Explorer, in the
+Omarchy theme: its accent, its colors (light themes too) and Hyprland's
+rounding. It is a file manager of its own, beside Files (Folio), which stays
+Omarchy's.
+
+- **The command bar** across the top: *New* (folder, text document), Cut,
+  Copy, Paste, Rename, Properties and Delete, then **Sort** (name, date
+  modified, type, size; ascending or descending), **View** (Large, Medium and
+  Small icons, List, Details, Tiles; *Compact view*; and *Show*: Navigation
+  pane, **File name extensions**, **Hidden items**), **Filter** (Folders,
+  Documents, Pictures, Videos, Music, Archives, Code and text, Programs,
+  Other; the button says how many are ticked) and **⋯** (select all, none or
+  the rest, Open in Terminal, New window, Copy as path, Pin to Quick access,
+  Properties, the keyboard shortcuts). File name extensions show unless
+  turned off, unlike Windows.
+- **The address row**: Back, Forward, the places visited, and **Up** (↑, or
+  Alt + ↑, or Backspace), which from a drive's top folder goes to This PC.
+  The address bar is a trail of places, each a click away, with an arrow after
+  each listing the folders in it (the drives after This PC). Click its empty
+  part (or Ctrl + L) to type a path: `~`, relative paths and `file://`
+  addresses work, and a file's path opens it. **Search** is to its right: it
+  looks through the folder and every folder below it as you type (anywhere in
+  a name, ignoring case, or a pattern with `*` and `?`), nearest first,
+  with each result's folder in a column of its own.
+- **The navigation pane**: Home; the folders pinned to Quick access; **This
+  PC** with each drive under it; and Network when there are network drives.
+  Drag its edge to make it wider.
+- **Home** is Quick access (Desktop, Downloads, Documents, Pictures, Music and
+  Videos to begin with; pin and unpin from any folder's right-click menu)
+  and **Recent**, the files opened lately, from
+  `~/.local/share/recently-used.xbel`.
+- **This PC** is every drive with how full it is (a bar, red once 90 % full,
+  and "X free of Y"), then network locations: the same list as This PC in
+  Files. A drive that isn't mounted is mounted when opened (`udisksctl`, so
+  polkit asks for a password where it must). Right-click a removable drive to
+  eject it.
+- **Folders**, in any view. Pictures show as thumbnails in the bigger views;
+  hidden items and what is cut are drawn faded. Select as on Windows: click,
+  Ctrl + click, Shift + click, a box drawn over the background, Ctrl + A, the
+  arrows, Home, End, Page Up/Down, or the first letters of a name. Click a
+  column heading in Details to sort by it, and drag the edge between headings
+  to resize. Ctrl + wheel makes the icons bigger or smaller.
+- **Changing things**: a new folder or text document is named where it is,
+  as is a rename (F2; the name is selected without its extension). Cut, Copy
+  and Paste use the clipboard Files and GNOME's Files use, so files go
+  between them. Pasting where things of the same names are asks: replace,
+  skip, or keep both ("name (2)"); into the same folder, a copy is "name -
+  Copy". Copies and moves run in the background with their progress in the
+  status bar (and Cancel); a folder can't go into itself. **Delete** moves to
+  the Trash; **Shift + Delete** asks, then deletes outright, as does anything
+  on a drive without a Trash.
+- **Properties** (Alt + Enter, or the right-click menu) are on **one page**
+  rather than Windows' tabs:
+  - **General**: the type (and its MIME type), what opens it, where it is,
+    its size and size on disk (in bytes too), and for a folder what it
+    contains, counted as you watch; a link's target.
+  - **Details**: a picture's dimensions and megapixels; for music and video
+    (with `ffprobe`, from ffmpeg) the length, title, artists, album, year,
+    genre, track, frame size and rate, the video and audio codecs, and the
+    bit rate.
+  - **Dates**: created, modified, accessed and attributes changed.
+  - **Security**: owner and group, permissions (`rw-r--r--` and `644`),
+    what you can do with it, and its attributes (hidden, read-only,
+    executable).
+  - **Drive**: the drive it is on, its file system and device, and the space
+    free, with a bar.
+  - **SHA-256** on request, to compare with what a download page gives.
+
+  A drive's Properties are its type, file system, where it is mounted, its
+  device, disk and connection, and the space used, free and in all with
+  Windows' ring; several items' are their total size and what they contain.
+- **The status bar**: how many items (and of how many, when filtered), how
+  many are selected and their size, a search's progress, a copy's progress,
+  and Details / Large icons at its right end, as in Windows.
+
+The window's choices (view, sort, hidden items, extensions, the pane and its
+width) and Quick access are kept in
+`~/.config/omarchy-windows-like/file-explorer.ini`. Each window is a process of
+its own (Ctrl + N opens another); `--file-explorer this-pc` starts at This PC.
+
+What isn't there: tabs (Hyprland's window tabs group File Explorer windows
+instead), dragging files between windows, the Recycle Bin as a place to look
+in and restore from, Open with… other apps, network discovery, and the
+preview and details panes.
+
 ## Task Manager
 
 **Task Manager** (`windows-like-settings --task-manager`, its own launcher
@@ -284,11 +372,12 @@ omarchy-windows-like install-app     # or: app/bin/install
 ```
 
 It builds the app and installs it as an Arch package (`makepkg -fsi`, which
-asks for your password), so **Settings**, **This PC** and **Task Manager**
-appear in the launcher and in Start. The package, binary and Settings' desktop
+asks for your password), so **Settings**, **File Explorer**, **This PC** and
+**Task Manager** appear in the launcher and in Start. The package, binary and Settings' desktop
 entry keep the id `windows-like-settings`, so pins and Start's settings button
-keep working; This PC's entry (which opens Files) is `windows-like-this-pc`
-and Task Manager `windows-like-task-manager`.
+keep working; File Explorer's entry is `windows-like-file-explorer`, This PC's
+(which opens Files) `windows-like-this-pc` and Task Manager
+`windows-like-task-manager`.
 
 ## Shortcuts
 
@@ -301,6 +390,27 @@ and Task Manager `windows-like-task-manager`.
 | Space | Toggle the focused setting |
 | ? | Show or hide the shortcuts |
 | Q | Quit |
+
+In File Explorer (F1 shows them):
+
+| Key | Action |
+|---|---|
+| Alt + ←, Alt + → | Back, forward |
+| Alt + ↑, Backspace | Up a folder |
+| Ctrl + L, Alt + D, F4 | Type an address |
+| Ctrl + F, Ctrl + E, F3 | Search (Esc to clear) |
+| Enter, Alt + Enter | Open; Properties |
+| F2 | Rename |
+| Ctrl + Shift + N | New folder |
+| Ctrl + C, Ctrl + X, Ctrl + V | Copy, cut, paste |
+| Delete, Shift + Delete | Move to the Trash; delete permanently |
+| Ctrl + A | Select all |
+| Ctrl + H | Show or hide hidden items |
+| Ctrl + Shift + 2 … 7 | Large icons, Medium, Small, List, Details, Tiles |
+| Ctrl + wheel, Ctrl + + / − | Bigger or smaller icons |
+| F5, Ctrl + R | Refresh |
+| Ctrl + N, Ctrl + W | New window; close |
+| Menu, Shift + F10 | The right-click menu |
 
 In Task Manager:
 
@@ -325,7 +435,7 @@ bin/build    # build/windows-like-settings
 bin/test     # Qt tests, offscreen (fake hyprctl, lsblk, udisksctl, omarchy-windows-like and the rest: no real display, drive or Windows program is touched)
 python -I tests/test_nautilus_extension.py   # the Nautilus extension alone (bin/test runs it too)
 python -I tests/test_folio_plugin.py         # the Folio plugin alone (bin/test runs it too)
-python -I tests/onscreen.py [pages|files|taskmanager|all] [folder]   # screenshots from a real compositor, see below
+python -I tests/onscreen.py [pages|files|taskmanager|explorer|all] [folder]   # screenshots from a real compositor, see below
 ```
 
 C++ reads and writes the settings and runs `apply` (`src/backend.*`), asks

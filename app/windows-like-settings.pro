@@ -8,6 +8,8 @@ HEADERS += \
     src/backend.h \
     src/compat.h \
     src/drives.h \
+    src/explorer.h \
+    src/foldermodel.h \
     src/iconprovider.h \
     src/monitors.h \
     src/performance.h \
@@ -24,6 +26,8 @@ SOURCES += \
     src/backend.cpp \
     src/compat.cpp \
     src/drives.cpp \
+    src/explorer.cpp \
+    src/foldermodel.cpp \
     src/iconprovider.cpp \
     src/monitors.cpp \
     src/performance.cpp \

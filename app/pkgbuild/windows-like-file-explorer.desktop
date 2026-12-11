@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=File Explorer
+Comment=Files, folders and drives, laid out like Windows 11's File Explorer
+Exec=windows-like-settings --file-explorer
+Icon=windows-like-file-explorer
+Terminal=false
+Categories=System;FileManager;Utility;
+Keywords=files;folders;explorer;browse;drives;disks;this pc;manager;
+StartupWMClass=windows-like-file-explorer
+Actions=this-pc;
+
+[Desktop Action this-pc]
+Name=This PC
+Exec=windows-like-settings --file-explorer this-pc

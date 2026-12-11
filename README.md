@@ -157,7 +157,14 @@ the way Windows does, all on one page: arrange them by dragging, extend,
 duplicate or turn them off, and change scale, resolution, orientation,
 refresh rate, variable refresh rate, HDR and color, with *Keep these display
 settings?* for anything that could leave a screen blank.
-**This PC** is in Files, Omarchy's file manager: a *This PC* row in its
+**File Explorer** (**Super + E**) is Windows 11's, in the Omarchy theme:
+Home with Quick access and recent files, This PC with every drive's space
+used and free, the Up arrow beside the address bar, search to its right,
+Sort, View and Filter above it (hidden items, file name extensions, shown
+by default), and Properties for any file, folder or drive on one page: type
+and what opens it, sizes, dates, owner and permissions, what is inside a
+picture, song or video, the drive it is on, and a checksum on request.
+**This PC** is also in Files, Omarchy's file manager: a *This PC* row in its
 sidebar shows this computer's drives and then the network's, as tiles with
 the space free on each, like Windows' This PC, and opens them there; each
 drive is a row in the sidebar too.
@@ -301,7 +308,8 @@ Omarchy's layouts keep Omarchy's own):
   screen beside.
 - **Super + D** shows the desktop, and the same windows again.
 - **Super + M** minimizes to the taskbar.
-- **Super + E** opens File Explorer: Files, at This PC.
+- **Super + E** opens File Explorer (Files at This PC without the Settings
+  app).
 - **Super + V** opens the clipboard history (Omarchy's clipboard manager).
 
 **The pointer stays where it is** on a Windows workspace, as on Windows: a
@@ -569,8 +577,8 @@ builds them here, which takes `base-devel` and `rust`.
    `omarchy-windows-like run` (a hidden `windows-like-run.desktop` in
    `~/.local/share/applications`, set as their default app); *Open Windows
    programs from Files* in Settings, or `compat associate off`, undoes it,
-8. asks whether to install the Settings app (Settings, This PC and Task
-   Manager, as the `windows-like-settings` package) and what runs Windows
+8. asks whether to install the Settings app (Settings, File Explorer, This
+   PC and Task Manager, as the `windows-like-settings` package) and what runs Windows
    programs (`umu-launcher`, `icoutils`, `winetricks`), and installs them
    together, with one password. `setup --yes` takes every default without
    asking; `--no-app` and `--no-windows-programs` leave those out.
