@@ -32,6 +32,8 @@ state = home / '.local/state'
 (state / 'omarchy/workspace-layouts').mkdir(parents=True)
 (state / 'omarchy-windows-like').mkdir(parents=True)
 (state / 'omarchy/workspace-layouts/default.lua').write_text('o.workspace_mode({ default = "floating" })\n')
+# Workspace 3 tiles: Omarchy's keys there.
+(state / 'omarchy/workspace-layouts/3.lua').write_text('o.workspace_mode({ workspace = "3", mode = "dwindle" })\n')
 (home / '.local/bin').mkdir(parents=True)
 (home / '.local/bin/omarchy-windows-like').symlink_to(REPO / 'bin/omarchy-windows-like')
 settings = home / '.config/omarchy-windows-like/settings.json'
@@ -50,6 +52,8 @@ package.path = "{state}/?.lua;/usr/share/omarchy/?.lua;" .. package.path
 require("default.hypr.helpers")
 require("default.hypr.workspace-layouts")
 dofile("{REPO / 'hypr/windows-like.lua'}")
+-- nested.py floats every window; these two tile, as on Omarchy's tiling.
+hl.window_rule({{ name = "owl-test-tiles", match = {{ class = "^(left|right)$" }}, float = false }})
 '''
 ENV = {'HOME': str(home), 'XDG_STATE_HOME': str(state), 'PATH': f'{stubs}:{os.environ["PATH"]}', 'PULSE_SERVER': 'none'}
 
@@ -190,4 +194,32 @@ with Nested(artifacts, extra_config=CONFIG, extra_env=ENV) as n:
   time.sleep(.8)
   assert active(n) == before and 'windows-like-switcher' not in layers(n), (active(n), before)
   print('PASS: Escape leaves things as they were', flush=True)
+
+  # On a tiling workspace the keys are Omarchy's: Super + arrows move focus
+  # between tiles and Super + Shift + arrows swap them, nothing snaps; Super +
+  # D minimizes nothing; Alt + Tab cycles focus, with no pictures.
+  n.ctl('dispatch', 'hl.dsp.focus({ monitor = "OWL" })')
+  n.ctl('dispatch', 'hl.dsp.focus({ workspace = "3" })')
+  time.sleep(.6)
+  left = n.open_window(title='left', app_id='left')
+  right = n.open_window(title='right', app_id='right')
+  time.sleep(.6)
+  tiles = {x['address']: (x['at'], x['size']) for x in (n.client(left['address']), n.client(right['address']))}
+  assert not n.client(left['address'])['floating'] and n.client(left['address'])['at'][0] < n.client(right['address'])['at'][0]
+  assert active(n) == right['address']
+  press(n, 'Super_L', 'Left')
+  assert active(n) == left['address'], 'Super + Left moves focus to the tile on the left'
+  assert {x['address']: (x['at'], x['size']) for x in (n.client(left['address']), n.client(right['address']))} == tiles, 'and nothing snaps'
+  press(n, 'Super_L', 'Shift_L', 'Right')
+  assert n.client(left['address'])['at'][0] > n.client(right['address'])['at'][0], 'Super + Shift + Right swaps the tiles'
+  press(n, 'Super_L', 'd')
+  assert geo(n, left)[3] == '3' and geo(n, right)[3] == '3', 'Super + D minimizes nothing'
+  before = active(n)
+  keys(n, 'down Alt_L', 'tap Tab', 'wait 400')
+  time.sleep(.2)
+  assert 'windows-like-switcher' not in layers(n), 'no pictures'
+  keys(n, 'up Alt_L')
+  time.sleep(.5)
+  assert active(n) != before, 'Alt + Tab cycles focus'
+  print('PASS: on a tiling workspace the keys are Omarchy\'s: focus and swap tiles, nothing snaps or hides', flush=True)
 print('ALL PASS', flush=True)
