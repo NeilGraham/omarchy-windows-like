@@ -13,8 +13,9 @@ Usage: omarchy-windows-like <command>
              position and height, dock, Hyprland module settings, floating default
   install-app  Build and install the Settings, This PC and Task Manager apps as a package
              (asks for your password)
-  build      Rebuild the drag-events plugin for the running Hyprland, reload it,
-             and restart the shell so it runs the current WindowsLike.qml
+  build      Rebuild the drag-events plugin for the running Hyprland and the
+             runner for Windows programs, reload the plugin, and restart the
+             shell so it runs the current WindowsLike.qml
   run        Run a Windows program (.exe, .msi, .bat, .lnk) where it is:
              omarchy-windows-like run <file> [arguments...]
              omarchy-windows-like run --tool winecfg|regedit|control|taskmgr|...
@@ -60,8 +61,10 @@ DOCK_VISIBILITY="$STATE_DIR/dock-visibility"
 SHELL_JSON="$HOME/.config/omarchy/shell.json"
 SHELL_TOML="$HOME/.config/omarchy/shell.toml"
 
-# Windows programs are run by the Python runner beside this script.
+# Windows programs are run by the runner in compat/ (Rust), through this,
+# which builds it when it isn't built yet.
 COMPAT="$REPO/bin/windows-like-compat"
+COMPAT_CRATE="$REPO/compat"
 
 say() { printf '%s\n' "$*"; }
 fail() { printf 'omarchy-windows-like: %s\n' "$*" >&2; exit 1; }
@@ -98,6 +101,14 @@ build() {
   rm -rf "$work"
   headers_version >"$STAMP"
   say "Installed $LIB"
+}
+
+# The runner for Windows programs (compat/), built in this checkout.
+build_compat() {
+  command -v cargo >/dev/null || fail "missing: cargo, to build the runner for Windows programs (omarchy pkg add rust)"
+  say "Building the runner for Windows programs..."
+  cargo build --quiet --release --manifest-path "$COMPAT_CRATE/Cargo.toml" --target-dir "$COMPAT_CRATE/target" ||
+    fail "the runner for Windows programs didn't build"
 }
 
 plugin_loaded() {
@@ -508,7 +519,7 @@ apply_open() {
 }
 
 apply_compatibility() {
-  [[ -x $COMPAT ]] && command -v python3 >/dev/null || return 0
+  [[ -x $COMPAT ]] || return 0
   "$COMPAT" compat associate auto || true
   "$COMPAT" compat sync >/dev/null 2>&1 || true
 }
@@ -539,6 +550,7 @@ cmd_apply() {
 
 cmd_setup() {
   build
+  build_compat
   write_stub
   add_require
   install_hook
@@ -556,6 +568,7 @@ cmd_setup() {
 
 cmd_build() {
   build
+  build_compat
   reload_plugin
   reload_shell
 }

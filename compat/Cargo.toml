@@ -1,0 +1,28 @@
+[package]
+name = "windows-like-compat"
+version = "0.2.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "The runner for Windows programs behind omarchy-windows-like run and compat"
+publish = false
+
+[[bin]]
+name = "windows-like-compat"
+path = "src/main.rs"
+
+[dependencies]
+indexmap = "2"
+libc = "0.2"
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case"] }
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+sha1 = "0.10"
+sha2 = "0.10"
+
+[dev-dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

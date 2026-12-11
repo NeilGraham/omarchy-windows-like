@@ -1,7 +1,9 @@
 # Compatibility gaps: Wine and Proton
 
 Review of the Windows-program runner (`compat/`, its file associations and its
-tests) at `c6af6da`, 2026-12-06. It starts from a three-item list by Qwen4,
+tests) at `c6af6da`, 2026-12-06. The runner was in Python then; the file
+and line references below are to that code (`git show c6af6da:compat/runner.py`).
+It is in Rust now, with the same module and function names under `compat/src/`. It starts from a three-item list by Qwen4,
 checks each item, and adds what that list missed. **All of it is built**, but
 games haven't been tried yet ("What to test with"). The sections below describe
 the code as it was before; "How it was done" says where the result differs.

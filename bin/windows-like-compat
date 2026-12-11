@@ -1,12 +1,30 @@
-#!/usr/bin/python3 -I
-"""The runner for Windows programs; omarchy-windows-like hands run and compat
-to it. See compat/__init__.py for the environment variables it honours."""
-import os
-import sys
+#!/bin/bash
+# The runner for Windows programs (compat/, in Rust); omarchy-windows-like
+# hands run and compat to it. See compat/src/lib.rs for the environment
+# variables it honours.
+#
+# It is built in this checkout (compat/target/release), by setup and build,
+# or here the first time it is needed and again whenever its sources are
+# newer than the build.
+set -euo pipefail
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
-sys.dont_write_bytecode = True
+REPO=$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd)
+CRATE="$REPO/compat"
+BINARY="$CRATE/target/release/windows-like-compat"
 
-from compat.cli import main  # noqa: E402
+stale() {
+  [[ ! -x $BINARY ]] && return 0
+  [[ -n $(find "$CRATE/src" "$CRATE/Cargo.toml" "$CRATE/Cargo.lock" -newer "$BINARY" -print -quit 2>/dev/null) ]]
+}
 
-sys.exit(main(sys.argv[1:]))
+if stale; then
+  if command -v cargo >/dev/null; then
+    cargo build --quiet --release --manifest-path "$CRATE/Cargo.toml" --target-dir "$CRATE/target" >&2 ||
+      [[ -x $BINARY ]] || { echo "omarchy-windows-like: the runner didn't build" >&2; exit 1; }
+  elif [[ ! -x $BINARY ]]; then
+    echo "omarchy-windows-like: the runner needs building, which takes Rust: omarchy pkg add rust, then omarchy-windows-like build" >&2
+    exit 1
+  fi
+fi
+
+exec "$BINARY" "$@"

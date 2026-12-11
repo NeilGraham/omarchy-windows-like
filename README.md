@@ -536,8 +536,9 @@ opened them before, which `files.runPrograms: false` in settings.json (then
 
 ## Install
 
-Requires Omarchy 4 (Hyprland 0.56+ with the Lua config) and a compiler
-(`omarchy pkg add base-devel` if `g++` is missing).
+Requires Omarchy 4 (Hyprland 0.56+ with the Lua config), a compiler
+(`omarchy pkg add base-devel` if `g++` is missing) and Rust for the runner
+of Windows programs (`omarchy pkg add rust` if `cargo` is missing).
 
 ```sh
 omarchy plugin add https://github.com/NeilGraham/omarchy-windows-like --enable
@@ -547,7 +548,8 @@ omarchy plugin add https://github.com/NeilGraham/omarchy-windows-like --enable
 `setup`:
 
 1. builds the small `drag-events` Hyprland plugin for your Hyprland version
-   into `~/.local/lib/omarchy-windows-like/`,
+   into `~/.local/lib/omarchy-windows-like/`, and the runner for Windows
+   programs (`compat/`, in Rust) into `compat/target/release/` of the plugin,
 2. writes `~/.config/hypr/windows-like.lua` and adds
    `require("hypr.windows-like")` to `~/.config/hypr/hyprland.lua` (after
    backing it up),
@@ -640,14 +642,15 @@ python -I tests/test_keys.py native/drag-events/drag-events.so
 python -I tests/test_snap_fill.py native/drag-events/drag-events.so
 python -I tests/test_joint_resize.py native/drag-events/drag-events.so
 node --test tests/taskbar_model.test.js tests/layouts.test.js
-python -I tests/test_compat_unit.py
+cargo test --manifest-path compat/Cargo.toml
 app/bin/test
 ```
 
-`test_compat_unit.py` covers the runner for Windows programs without Wine:
-the environment built for each layer, the linked folders of a new prefix,
-journals and marks against fake folders, `.lnk` and PE parsing, desktop
-entries, Uninstall keys from a sample registry, and the commands' JSON.
+`cargo test` in `compat/` covers the runner for Windows programs without
+Wine: the environment built for each layer, the linked folders of a new
+prefix, journals and marks against fake folders, `.lnk` and PE parsing,
+desktop entries, Uninstall keys from a sample registry, runs end to end
+under a fake Wine, and the commands' JSON.
 
 `python -I tests/test_compat_e2e.py [--layers proton,wine,proton-ge]` is the
 same end to end, and opt-in: it downloads 7-Zip, Notepad++ and Inno Setup
@@ -663,7 +666,7 @@ separate environments, a new Proton arriving while a program is open, folders,
 scripts and consoles (on a display of their own, with `Xvfb` and `xdotool`),
 Wayland, the setup window and the DirectX shader compiler. It needs `umu-launcher` and `wine`; the
 variables that point the runner at throwaway folders are listed at the top
-of `compat/__init__.py`.
+of `compat/src/lib.rs`.
 
 `tests/preview_shell.py` runs Omarchy's real shell, with the taskbar applied
 to a copy of your shell config, inside a nested Hyprland and takes screenshots

@@ -594,14 +594,20 @@ def shader_compiler():
   """dxc.exe from Microsoft's release, alone in a folder: it starts only
   when it finds dxcompiler.dll in system32 (64-bit) or syswow64 (32-bit),
   which is the runner's doing, and stops starting when it is turned off."""
-  import sys
-  sys.path.insert(0, str(e2e.REPO))
-  from compat import dxc
   archive = DL / 'dxc-release.zip'
   if not archive.exists():
     try:
-      e2e.fetch(dxc.latest()['url'], archive)
-    except OSError as error:
+      # The Windows build of the newest release, as the runner picks it (dxc.rs).
+      import re
+      import urllib.request
+      request = urllib.request.Request('https://api.github.com/repos/microsoft/DirectXShaderCompiler/releases/latest',
+                                       headers={'User-Agent': 'omarchy-windows-like'})
+      with urllib.request.urlopen(request, timeout=15) as response:
+        release = json.loads(response.read())
+      url = next(a['browser_download_url'] for a in release.get('assets', [])
+                 if re.fullmatch(r'(?i)dxc_[\d_]+\.zip', a.get('name', '')))
+      e2e.fetch(url, archive)
+    except (OSError, ValueError, StopIteration) as error:
       skip('shader compiler', f'the release could not be downloaded: {error}')
       return
   import zipfile
@@ -630,7 +636,7 @@ def shader_compiler():
 
 def directx_vulkan():
   """Under the Wine layer, Direct3D 11 and 12 go through DXVK and VKD3D-Proton
-  (vulkan.py): the probe sees the real GPU, shader model 6 and a ray tracing
+  (vulkan.rs): the probe sees the real GPU, shader model 6 and a ray tracing
   tier; with compatibility.directxVulkan off, Wine's own, which has no
   Direct3D 12 device to give at feature level 12."""
   compiler = shutil.which('x86_64-w64-mingw32-gcc')
@@ -702,7 +708,7 @@ def download_stage():
     window_gone = not any('Setting up Windows' in c.get('title', '') for c in json.loads(listing or '[]'))
     stages = [s[1] for s in seen]
     order = [s for s in stages if s in ('downloading', 'creating', 'done')]
-    # The shader compiler's own download (dxc.py) may follow, the first time.
+    # The shader compiler's own download (dxc.rs) may follow, the first time.
     check('downloading stage: the file went downloading, then creating, then done',
           order[:2] == ['downloading', 'creating'] and order[-1:] == ['done'] and set(order[2:-1]) <= {'downloading'},
           str(seen))
