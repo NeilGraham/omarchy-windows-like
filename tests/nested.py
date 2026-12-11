@@ -183,6 +183,7 @@ class Nested:
     (self.scratch / 'omarchy').mkdir(exist_ok=True)
     shell_env = dict(self.env, OMARCHY_WINDOWS_LIKE_ROOT=str(qml.parent), OMARCHY_WINDOWS_LIKE_SETTINGS_JSON=str(self.settings_json),
                      OMARCHY_WINDOWS_LIKE_SHELL_CONFIG=str(self.scratch / 'omarchy'), XDG_STATE_HOME=str(self.scratch / 'state'),
+                     OWL_NO_FIRST_RUN='1',
                      **(env or {}))
     self.shell_log = (self.artifacts / 'shell.log').open('w')
     proc = subprocess.Popen(['qs', '-p', str(self.shell_dir)], env=shell_env, stdout=self.shell_log, stderr=self.shell_log)

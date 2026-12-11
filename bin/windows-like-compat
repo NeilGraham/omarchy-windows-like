@@ -3,26 +3,48 @@
 # hands run and compat to it. See compat/src/lib.rs for the environment
 # variables it honours.
 #
-# It is built in this checkout (compat/target/release), by setup and build,
-# or here the first time it is needed and again whenever its sources are
-# newer than the build.
+# It lives in this checkout (compat/target/release). When it is missing or
+# older than its sources (a new version), a prebuilt one for exactly these
+# sources is downloaded (bin/prebuilt), or failing that it is built with
+# cargo; failing both, the one there is runs on.
 set -euo pipefail
 
 REPO=$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd)
 CRATE="$REPO/compat"
 BINARY="$CRATE/target/release/windows-like-compat"
+# A download that failed isn't tried again by every command for a while.
+FAILED="$CRATE/target/release/.prebuilt-failed"
 
 stale() {
   [[ ! -x $BINARY ]] && return 0
   [[ -n $(find "$CRATE/src" "$CRATE/Cargo.toml" "$CRATE/Cargo.lock" -newer "$BINARY" -print -quit 2>/dev/null) ]]
 }
 
+fetch() {
+  # shellcheck source=prebuilt
+  PREBUILT_REPO=$REPO source "$REPO/bin/prebuilt"
+  local name
+  name=$(prebuilt_name runner) || return 1
+  if [[ -f $FAILED && $(cat "$FAILED") == "$name" ]] && (( $(date +%s) - $(stat -c %Y "$FAILED") < 600 )); then
+    return 1
+  fi
+  if prebuilt_fetch runner "$BINARY"; then
+    rm -f "$FAILED"
+    return 0
+  fi
+  mkdir -p "$(dirname "$FAILED")"
+  echo "$name" >"$FAILED"
+  return 1
+}
+
 if stale; then
-  if command -v cargo >/dev/null; then
+  if fetch; then
+    :
+  elif command -v cargo >/dev/null; then
     cargo build --quiet --release --manifest-path "$CRATE/Cargo.toml" --target-dir "$CRATE/target" >&2 ||
       [[ -x $BINARY ]] || { echo "omarchy-windows-like: the runner didn't build" >&2; exit 1; }
   elif [[ ! -x $BINARY ]]; then
-    echo "omarchy-windows-like: the runner needs building, which takes Rust: omarchy pkg add rust, then omarchy-windows-like build" >&2
+    echo "omarchy-windows-like: the runner for Windows programs isn't here yet: there is no prebuilt one for this version (yet), and building it takes Rust (omarchy pkg add rust)" >&2
     exit 1
   fi
 fi

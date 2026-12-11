@@ -1571,6 +1571,16 @@ Item {
     }
     Component.onCompleted: announceProc.running = true
 
+    // A little after the shell starts: finishing setup after the plugin was
+    // just added (a notification whose button runs setup in a terminal), or
+    // bringing the prebuilt parts in line after an update (first-run in
+    // bin/omarchy-windows-like). Left to itself: it waits for the click.
+    Timer {
+        interval: 5000
+        running: wl.sourceDir !== "" && !Quickshell.env("OWL_NO_FIRST_RUN")
+        onTriggered: Quickshell.execDetached([wl.sourceDir + "/bin/omarchy-windows-like", "first-run"])
+    }
+
     // ---------- UI ----------
 
     function withAlpha(c, a) {

@@ -61,7 +61,8 @@ dofile("{REPO / 'hypr/windows-like.lua'}")
 '''
 with Nested(artifacts, extra_config=extra, extra_env={'OMARCHY_WINDOWS_LIKE_NATIVE': str(plugin),
                                                       'OMARCHY_WINDOWS_LIKE_SETTINGS': str(home / '.config/omarchy-windows-like/settings.lua')}) as n:
-  shell_env = dict(n.env, HOME=str(home), OMARCHY_PATH='/usr/share/omarchy')
+  # The real shell loads the plugin with its manifest: no setup prompt from it here.
+  shell_env = dict(n.env, HOME=str(home), OMARCHY_PATH='/usr/share/omarchy', OWL_NO_FIRST_RUN='1')
   shell_log = (artifacts / 'omarchy-shell.log').open('w')
   shell = subprocess.Popen(['quickshell', '-n', '-p', '/usr/share/omarchy/shell'], env=shell_env, stdout=shell_log, stderr=shell_log)
   n._clients.append(shell)

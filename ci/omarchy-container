@@ -1,0 +1,30 @@
+#!/bin/bash
+# Makes an archlinux container into an Omarchy install's package set, for
+# one of Omarchy's channels: its repository (first, so its Hyprland wins), its
+# signing keys, and for stable and rc the snapshot of Arch they install from.
+# What is built in it then runs on that channel, and the runner and the app,
+# built on stable (the oldest), on all of them.
+#
+#   ci/omarchy-container <stable|rc|edge> [packages to install...]
+set -euo pipefail
+
+channel=$1
+shift
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+
+pacman-key --init
+pacman-key --add "$here/omarchy-keys.asc"
+for key in 40DFB630FF42BCFFB047046CF0134EE680CAC571 0C370F6E842C95CE724A651F8421F6BC798B6132; do
+  pacman-key --lsign-key "$key"
+done
+grep -q '^\[omarchy\]' /etc/pacman.conf ||
+  sed -i "/^\[core\]/i [omarchy]\nServer = https://pkgs.omarchy.org/$channel/\$arch\n" /etc/pacman.conf
+if [[ $channel != edge ]]; then
+  echo "Server = https://$channel-mirror.omarchy.org/\$repo/os/\$arch" >/etc/pacman.d/mirrorlist
+fi
+pacman -Sy --noconfirm omarchy-keyring
+# -uu: back to the snapshot, where it is older than the image.
+pacman -Syyuu --noconfirm
+if (( $# )); then
+  pacman -S --noconfirm --needed "$@"
+fi

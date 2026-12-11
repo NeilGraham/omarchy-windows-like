@@ -7,15 +7,21 @@ usage() {
   cat <<'USAGE'
 Usage: omarchy-windows-like <command>
 
-  setup      Build the drag-events plugin, hook it into Hyprland, apply the
-             settings, and rebuild automatically after `omarchy update`
+  setup      Everything, in one go: the drag-events plugin and the runner for
+             Windows programs (prebuilt when there is a build of this version,
+             else built here), hooked into Hyprland, the settings applied, and
+             (asked first) the Settings app and what runs Windows programs.
+             setup --yes takes every default without asking; --no-app and
+             --no-windows-programs leave those out
   apply      Apply ~/.config/omarchy-windows-like/settings.json: taskbar layout,
              position and height, dock, Hyprland module settings, floating default
-  install-app  Build and install the Settings, This PC and Task Manager apps as a package
-             (asks for your password)
-  build      Rebuild the drag-events plugin for the running Hyprland and the
-             runner for Windows programs, reload the plugin, and restart the
-             shell so it runs the current WindowsLike.qml
+  install-app  Install the Settings, This PC and Task Manager apps as a package
+             (prebuilt when there is a build of this version; asks for your password)
+  build      Get the drag-events plugin for the running Hyprland and the runner
+             for Windows programs again (prebuilt, or built here), reload the
+             plugin, and restart the shell so it runs the current WindowsLike.qml
+  refresh    Bring the prebuilt parts in line with this version and Hyprland's,
+             quietly (the shell runs it at start; see first-run)
   run        Run a Windows program (.exe, .msi, .bat, .lnk) where it is:
              omarchy-windows-like run <file> [arguments...]
              omarchy-windows-like run --tool winecfg|regedit|control|taskmgr|...
@@ -66,6 +72,15 @@ SHELL_TOML="$HOME/.config/omarchy/shell.toml"
 COMPAT="$REPO/bin/windows-like-compat"
 COMPAT_CRATE="$REPO/compat"
 
+# Prebuilt parts, downloaded by name (bin/prebuilt).
+# shellcheck source=prebuilt
+PREBUILT_REPO=$REPO source "$REPO/bin/prebuilt"
+COMPAT_BIN="$COMPAT_CRATE/target/release/windows-like-compat"
+# Setup's own record: done, with which version; and the Settings app's sources
+# when it was installed from here.
+SETUP_STATE="$STATE_DIR/setup.json"
+FIRST_RUN_ASKED="$STATE_DIR/first-run-asked"
+
 say() { printf '%s\n' "$*"; }
 fail() { printf 'omarchy-windows-like: %s\n' "$*" >&2; exit 1; }
 
@@ -73,17 +88,42 @@ hyprland_version() {
   hyprctl version -j 2>/dev/null | jq -r '.tag // empty' 2>/dev/null || true
 }
 
+# Hyprland's version, as its headers say, or (without pkg-config) its package.
 headers_version() {
-  pkg-config --modversion hyprland 2>/dev/null || true
+  pkg-config --modversion hyprland 2>/dev/null && return 0
+  prebuilt_hyprland | sed 's/-[^-]*$//'
 }
 
+# The exact Hyprland package (0.57.2-12.1): the plugin has to be built for
+# this, which changes with every rebuild of Hyprland, not only its releases.
+hyprland_build() {
+  local version
+  version=$(prebuilt_hyprland)
+  if [[ -n $version ]]; then echo "$version"; else headers_version; fi
+}
+
+# The drag-events plugin for the installed Hyprland: a build for exactly this
+# Hyprland and this version of the plugin downloaded when there is one, else
+# built here.
 build() {
+  mkdir -p "$LIB_DIR"
+  # Replace rather than overwrite, so a running Hyprland keeps its loaded copy.
+  if prebuilt_fetch plugin "$LIB.new"; then
+    mv -f "$LIB.new" "$LIB"
+    hyprland_build >"$STAMP"
+    prebuilt_key native/drag-events >"$LIB_DIR/built-from" 2>/dev/null || rm -f "$LIB_DIR/built-from"
+    say "Downloaded the drag-events plugin for Hyprland $(hyprland_build)"
+    return 0
+  fi
+  rm -f "$LIB.new"
+
   local missing=()
-  for tool in g++ make pkg-config jq; do
+  for tool in g++ make pkg-config; do
     command -v "$tool" >/dev/null || missing+=("$tool")
   done
   pkg-config --exists hyprland 2>/dev/null || missing+=("hyprland headers")
-  (( ${#missing[@]} == 0 )) || fail "missing: ${missing[*]} (on Arch: omarchy pkg add base-devel)"
+  (( ${#missing[@]} == 0 )) ||
+    fail "there is no prebuilt drag-events plugin for Hyprland $(hyprland_build) yet (one is usually out within hours of an update), and building it here needs: ${missing[*]} (omarchy pkg add base-devel)"
 
   local work
   work=$(mktemp -d -t owl-build-XXXXXX)
@@ -94,21 +134,81 @@ build() {
     rm -rf "$work"
     fail "build failed"
   fi
-  mkdir -p "$LIB_DIR"
-  # Replace rather than overwrite, so a running Hyprland keeps its loaded copy.
   install -m 755 "$work/drag-events.so" "$LIB.new"
   mv -f "$LIB.new" "$LIB"
   rm -rf "$work"
-  headers_version >"$STAMP"
+  hyprland_build >"$STAMP"
+  prebuilt_key native/drag-events >"$LIB_DIR/built-from" 2>/dev/null || rm -f "$LIB_DIR/built-from"
   say "Installed $LIB"
 }
 
-# The runner for Windows programs (compat/), built in this checkout.
+# The runner for Windows programs (compat/): a build of exactly this version
+# downloaded when there is one, else built here.
 build_compat() {
-  command -v cargo >/dev/null || fail "missing: cargo, to build the runner for Windows programs (omarchy pkg add rust)"
+  if prebuilt_fetch runner "$COMPAT_BIN"; then
+    say "Downloaded the runner for Windows programs"
+    return 0
+  fi
+  command -v cargo >/dev/null ||
+    fail "there is no prebuilt runner for Windows programs for this version (it has changes of its own, or is too new to have one yet), and building it needs cargo: omarchy pkg add rust"
   say "Building the runner for Windows programs..."
   cargo build --quiet --release --manifest-path "$COMPAT_CRATE/Cargo.toml" --target-dir "$COMPAT_CRATE/target" ||
     fail "the runner for Windows programs didn't build"
+}
+
+# Whether the runner is older than its sources (this version was updated).
+compat_stale() {
+  [[ ! -x $COMPAT_BIN ]] && return 0
+  [[ -n $(find "$COMPAT_CRATE/src" "$COMPAT_CRATE/Cargo.toml" "$COMPAT_CRATE/Cargo.lock" -newer "$COMPAT_BIN" -print -quit 2>/dev/null) ]]
+}
+
+# Settings, This PC and Task Manager, as the windows-like-settings package: a
+# build of exactly this version downloaded when there is one, else built here
+# with makepkg. Asks for the password (pacman).
+install_app() {
+  local work package key
+  key=$(prebuilt_name app 2>/dev/null) || key=""
+  work=$(mktemp -d -t owl-app-XXXXXX)
+  package="$work/windows-like-settings-x86_64.pkg.tar.zst"
+  if prebuilt_fetch app "$package"; then
+    say "Installing Settings, This PC and Task Manager..."
+    if ! sudo pacman -U --noconfirm "$package"; then
+      rm -rf "$work"
+      fail "the Settings app didn't install"
+    fi
+  else
+    say "Building Settings, This PC and Task Manager..."
+    "$REPO/app/bin/install" --noconfirm || { rm -rf "$work"; fail "the Settings app didn't build"; }
+  fi
+  rm -rf "$work"
+  record_setup app "$key"
+}
+
+# Whether the Settings app installed is this version's (as far as is known:
+# one installed before that was noted counts as current).
+app_current() {
+  pacman -Q windows-like-settings >/dev/null 2>&1 || return 1
+  local had now
+  had=$(jq -r '.app // empty' "$SETUP_STATE" 2>/dev/null)
+  now=$(prebuilt_name app 2>/dev/null) || return 0
+  [[ -z $had || $had == "$now" ]]
+}
+
+# What running Windows programs still needs installed (packages), or nothing.
+windows_programs_missing() {
+  [[ -x $COMPAT_BIN ]] || return 0
+  "$COMPAT" compat status --json 2>/dev/null | jq -r 'if .enabled then (.missing + .optional) | unique | join(" ") else "" end' 2>/dev/null
+}
+
+# Setup's record, {version, at, app}: one field set, the rest kept.
+record_setup() {
+  mkdir -p "$STATE_DIR"
+  local state='{}'
+  [[ -f $SETUP_STATE ]] && state=$(cat "$SETUP_STATE")
+  jq -n --argjson state "$state" --arg key "${1-}" --arg value "${2-}" \
+    --arg version "$(jq -r '.version // ""' "$REPO/manifest.json")" --argjson at "$(date +%s)" \
+    '$state + {version: $version, at: $at} + (if $key == "" then {} else {($key): $value} end)' >"$SETUP_STATE.new" &&
+    mv -f "$SETUP_STATE.new" "$SETUP_STATE"
 }
 
 plugin_loaded() {
@@ -204,12 +304,15 @@ install_hook() {
   script=$(mktemp)
   cat >"$script" <<HOOK
 #!/bin/bash
-# Rebuild omarchy-windows-like's drag-events plugin when Hyprland was updated.
-if [[ -x "$REPO/bin/omarchy-windows-like" && "\$(cat "$STAMP" 2>/dev/null)" != "\$(pkg-config --modversion hyprland 2>/dev/null)" ]]; then
+# Get omarchy-windows-like's drag-events plugin again when Hyprland was updated
+# (or rebuilt): the plugin has to match the very build that runs. A prebuilt
+# one for the new Hyprland is downloaded, or it is built here.
+current=\$(pacman -Q hyprland 2>/dev/null | awk '{print \$2}')
+if [[ -x "$REPO/bin/omarchy-windows-like" && -n \$current && "\$(cat "$STAMP" 2>/dev/null)" != "\$current" ]]; then
   if ! "$REPO/bin/omarchy-windows-like" build; then
-    echo "omarchy-windows-like: rebuild failed; run: omarchy-windows-like build" >&2
+    echo "omarchy-windows-like: no plugin for Hyprland \$current yet; it is fetched at the next login, or run: omarchy-windows-like build" >&2
     # Without the plugin there is no snapping, side resizing or tabs; say so where it will be seen.
-    notify-send -u critical "Windows-like snapping is off" "The plugin didn't build for Hyprland \$(pkg-config --modversion hyprland 2>/dev/null). Run: omarchy-windows-like build" 2>/dev/null || true
+    notify-send -u critical "Windows-like snapping is off for now" "There is no drag-events plugin for Hyprland \$current yet. It is fetched by itself when it is out (usually within hours), at the next login; or run: omarchy-windows-like build" 2>/dev/null || true
   fi
 fi
 HOOK
@@ -548,7 +651,32 @@ cmd_apply() {
   fi
 }
 
+# Yes or no, in a terminal; setup --yes says yes to all. Without a terminal
+# to ask in, no.
+SETUP_YES=0
+ask() {
+  (( SETUP_YES )) && return 0
+  [[ -t 0 && -t 1 ]] || return 1
+  if command -v gum >/dev/null; then
+    gum confirm "$1"
+  else
+    local answer
+    read -rp "$1 [Y/n] " answer
+    [[ $answer != [nN]* ]]
+  fi
+}
+
 cmd_setup() {
+  local want_app=ask want_windows=ask
+  while (( $# )); do
+    case $1 in
+      -y | --yes) SETUP_YES=1 ;;
+      --no-app) want_app=no ;;
+      --no-windows-programs) want_windows=no ;;
+      *) fail "setup: unknown option $1 (setup [--yes] [--no-app] [--no-windows-programs])" ;;
+    esac
+    shift
+  done
   build
   build_compat
   write_stub
@@ -560,10 +688,120 @@ cmd_setup() {
   cmd_apply
   validate_hyprland
   reload_plugin
+  record_setup
+
+  # What else there is, asked about first and installed together, so the
+  # password is asked for once.
+  local app=no windows=no missing
+  if [[ $want_app == ask ]] && ! app_current; then
+    if pacman -Q windows-like-settings >/dev/null 2>&1; then
+      ask "Update Settings, This PC and Task Manager to this version?" && app=yes
+    else
+      ask "Install Settings, This PC and Task Manager (apps laid out like Windows 11's)?" && app=yes
+    fi
+  fi
+  missing=$(windows_programs_missing)
+  if [[ $want_windows == ask && -n $missing ]]; then
+    ask "Install what runs Windows programs ($missing)?" && windows=yes
+  fi
+  if [[ $app == yes || $windows == yes ]]; then
+    sudo -v || fail "installing needs your password"
+  fi
+  [[ $app == yes ]] && install_app
+  if [[ $windows == yes ]]; then
+    "$COMPAT" compat install || say "What runs Windows programs didn't install; Settings > Compatibility can try again."
+  fi
+
   reload_shell
   say "Done. Drag a window by its title bar to an edge, a corner, or the top of the screen."
   command -v windows-like-settings >/dev/null ||
     say "To change settings in an app, install Settings: omarchy-windows-like install-app"
+}
+
+cmd_install_app() {
+  install_app
+  say "Installed. Settings is in the app launcher, Task Manager on Ctrl + Shift + Esc."
+}
+
+# A terminal that runs one of our commands and stays until Enter, so what it
+# said can be read.
+in_terminal() {
+  command -v xdg-terminal-exec >/dev/null || return 1
+  setsid -f xdg-terminal-exec --title="Windows-like" -- bash -c \
+    '"$0" "$@"; status=$?; printf "\n[Press Enter to close]"; read -r _; exit $status' "$REPO/bin/omarchy-windows-like" "$@" \
+    >/dev/null 2>&1 </dev/null
+}
+
+# A notification with buttons; prints the one clicked (nothing when it is
+# dismissed). Waits for the answer.
+ask_notification() {
+  local title=$1 body=$2
+  shift 2
+  command -v notify-send >/dev/null || return 1
+  notify-send -a "Windows-like" -i preferences-desktop -u critical "$@" -- "$title" "$body" 2>/dev/null
+}
+
+# Run by the shell plugin (WindowsLike.qml) each time the shell starts. Not set
+# up yet (the plugin was just added): a notification whose button runs setup
+# in a terminal, at most once a day. Set up: refresh.
+cmd_first_run() {
+  # Set up before setup kept a record (or set up by hand): noted, nothing asked.
+  if [[ ! -f $SETUP_STATE ]] && [[ -f $LIB || -x $HOOK_FILE ]]; then
+    record_setup
+  fi
+  if [[ -f $SETUP_STATE ]]; then
+    cmd_refresh
+    return 0
+  fi
+  if [[ -f $FIRST_RUN_ASKED ]] && (( $(date +%s) - $(stat -c %Y "$FIRST_RUN_ASKED") < 86400 )); then
+    return 0
+  fi
+  mkdir -p "$STATE_DIR"
+  touch "$FIRST_RUN_ASKED"
+  local answer
+  answer=$(ask_notification "Windows-like is almost ready" \
+    "One step is left: hooking snapping, tabs and the taskbar into Hyprland. It runs in a terminal and asks before it installs anything." \
+    -A setup="Finish setup" -A later="Not now") || return 0
+  [[ $answer == setup ]] && in_terminal setup
+  return 0
+}
+
+# Quietly brings what was set up in line with this version (after omarchy
+# plugin update) and with Hyprland (after omarchy update): the runner and the
+# plugin downloaded when there is a build for them; the Settings app, which
+# needs the password, offered with a notification.
+cmd_refresh() {
+  if [[ -f $LIB ]]; then
+    local had_hyprland had_sources
+    had_hyprland=$(cat "$STAMP" 2>/dev/null)
+    had_sources=$(cat "$LIB_DIR/built-from" 2>/dev/null)
+    if [[ $had_hyprland != "$(hyprland_build)" ]] || { [[ -n $had_sources ]] && [[ $had_sources != "$(prebuilt_key native/drag-events 2>/dev/null)" ]]; }; then
+      if prebuilt_fetch plugin "$LIB.new"; then
+        mv -f "$LIB.new" "$LIB"
+        hyprland_build >"$STAMP"
+        prebuilt_key native/drag-events >"$LIB_DIR/built-from" 2>/dev/null || true
+        ( reload_plugin ) >/dev/null 2>&1 || true
+      else
+        rm -f "$LIB.new"
+      fi
+    fi
+  fi
+  if compat_stale; then
+    prebuilt_fetch runner "$COMPAT_BIN" || true
+  fi
+  if ! app_current && pacman -Q windows-like-settings >/dev/null 2>&1; then
+    local now offered
+    now=$(prebuilt_name app 2>/dev/null) || return 0
+    offered=$(jq -r '.appOffered // empty' "$SETUP_STATE" 2>/dev/null)
+    [[ $offered != "$now" ]] && prebuilt_published "$now" || return 0
+    record_setup appOffered "$now"
+    local answer
+    answer=$(ask_notification "Settings has an update" \
+      "This version of Windows-like comes with a newer Settings, This PC and Task Manager." \
+      -A install="Install" -A later="Not now") || return 0
+    [[ $answer == install ]] && in_terminal install-app
+  fi
+  return 0
 }
 
 cmd_build() {
@@ -654,15 +892,18 @@ cmd_uninstall() {
     hyprctl reload >/dev/null
   fi
   rm -rf "$LIB_DIR"
+  rm -f "$SETUP_STATE" "$FIRST_RUN_ASKED"
   say "Removed. The shell plugin itself stays until: omarchy plugin remove io.github.neilgraham.windows-like"
 }
 
 case ${1:-} in
-  setup) cmd_setup ;;
+  setup) shift; cmd_setup "$@" ;;
   apply) cmd_apply ;;
   # Asking for the command is the confirmation, so pacman isn't asked again
   # (it can't be, when run without a terminal to answer in).
-  install-app) shift; exec "$REPO/app/bin/install" --noconfirm "$@" ;;
+  install-app) cmd_install_app ;;
+  first-run) cmd_first_run ;;
+  refresh) cmd_refresh ;;
   build) cmd_build ;;
   run | compat) exec "$COMPAT" "$@" ;;
   status) cmd_status ;;
