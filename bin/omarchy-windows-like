@@ -472,7 +472,10 @@ apply_taskbar() {
   height=$(setting '.taskbar.height')
   workspaces=$(setting '.taskbar.showWorkspaces')
   desktops=$(setting '.taskbar.showDesktops')
-  left_widgets=$(setting '.taskbar.leftWidgets // [] | tojson')
+  # Omarchy's indicators open wider on hover, so anything after them moves away
+  # from the pointer as it comes near (Pending updates, which could never be
+  # clicked): they go last, whatever the list says.
+  left_widgets=$(setting '.taskbar.leftWidgets // [] | (map(select(. != "omarchy.indicators")) + map(select(. == "omarchy.indicators"))) | tojson')
   rich_weather=$(setting '.taskbar.richWeather != false')
   tray_flyout=$(setting '.taskbar.trayFlyout != false')
 
