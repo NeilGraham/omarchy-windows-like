@@ -1590,6 +1590,10 @@ BarWidget {
     if (!previewSettle.running)
       previewSettle.start()
   }
+  // No window captures across a change of outputs (sleep and wake): Hyprland
+  // 0.56 crashes capturing a window whose monitor has just gone.
+  readonly property var outputState: [Quickshell.screens.length, Hyprland.monitors.values.length]
+  onOutputStateChanged: if (root.previewOpen) root.closePreview()
   onPreviewOpenChanged: root.syncShownWindows()
   Timer {
     id: previewSettle

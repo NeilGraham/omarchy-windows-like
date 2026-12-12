@@ -256,6 +256,19 @@ Item {
   // time, not with the shell.
   property bool warm: false
   property int cardsRevision: 0
+
+  // Hyprland 0.56 crashes (Screenshare::CScreenshareSession::init) when it is
+  // asked to capture a window whose monitor has just gone, which is what
+  // happens when the screen sleeps behind the lock and wakes again: the
+  // monitors drop out, the windows are reported again, and every new preview
+  // would start a capture. So any change of outputs puts the previews back to
+  // cold until the pointer rests on the button again.
+  readonly property var outputState: [Quickshell.screens.length, Hyprland.monitors.values.length]
+  onOutputStateChanged: {
+    root.warm = false
+    root.open = false
+  }
+  readonly property bool canCapture: root.warm && root.hyprMonitor !== null && Quickshell.screens.length > 0
   property int captureRound: 0
   property double preparedAt: 0
 
@@ -594,7 +607,7 @@ Item {
               anchors.fill: parent
               anchors.margins: 1
               readonly property var toplevel: { Hyprland.toplevels.values; return root.toplevelFor(mini.address) }
-              captureSource: root.warm && toplevel && toplevel.wayland ? toplevel.wayland : null
+              captureSource: root.canCapture && toplevel && toplevel.wayland ? toplevel.wayland : null
               live: false
               paintCursor: false
               Connections {
