@@ -90,6 +90,32 @@ ApplicationWindow {
         }
     }
 
+    // Renaming from the name at the top: the name without its extension is
+    // selected, as in File Explorer; Enter or a click away keeps it, Esc not.
+    function startRename() {
+        renameError = ""
+        nameEdit.text = facts.name || ""
+        nameEdit.visible = true
+        nameEdit.forceActiveFocus()
+        const dot = facts.isDir ? -1 : nameEdit.text.lastIndexOf(".")
+        nameEdit.select(0, dot > 0 ? dot : nameEdit.text.length)
+    }
+
+    function finishRename(keep) {
+        if (!nameEdit.visible)
+            return
+        nameEdit.visible = false
+        const wanted = nameEdit.text.trim()
+        if (!keep || wanted === "" || wanted === facts.name)
+            return
+        const error = explorer.rename(path, wanted)
+        renameError = error
+        if (error === "") {
+            path = explorer.parentOf(path) + "/" + wanted
+            load()
+        }
+    }
+
     function kindName(d) {
         return ({ system: qsTr("System drive"), drive: qsTr("Local Disk"), usb: qsTr("USB Drive"), sdcard: qsTr("SD Card"),
                   optical: qsTr("CD/DVD Drive"), phone: qsTr("Portable device"), network: qsTr("Network location"),
@@ -242,7 +268,9 @@ ApplicationWindow {
         anchors.fill: parent
         contentHeight: page.implicitHeight + 24
 
-        Shortcut { sequences: ["Esc", "Ctrl+W", "Ctrl+I"]; onActivated: info.close() }        clip: true
+        Shortcut { sequences: ["Esc", "Ctrl+W", "Ctrl+I"]; enabled: !nameEdit.visible; onActivated: info.close() }
+        // F2 renames, as in File Explorer.
+        Shortcut { sequence: "F2"; enabled: info.single && info.facts.exists === true; onActivated: info.startRename() }        clip: true
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
 
@@ -273,12 +301,68 @@ ApplicationWindow {
                     spacing: 1
                     RowLayout {
                         Layout.fillWidth: true
-                        Label {
+                        // The name; a click on it renames it there, extension and all.
+                        Item {
                             Layout.fillWidth: true
-                            text: info.drive ? info.drive.title : info.several ? qsTr("%n item(s)", "", info.paths.length) : (info.facts.name || "")
-                            font.pixelSize: 15
-                            font.weight: Font.DemiBold
-                            elide: Text.ElideMiddle
+                            implicitHeight: 28
+                            readonly property bool renamable: info.single && info.facts.exists === true
+                            Label {
+                                id: nameLabel
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: !nameEdit.visible
+                                text: info.drive ? info.drive.title : info.several ? qsTr("%n item(s)", "", info.paths.length) : (info.facts.name || "")
+                                font.pixelSize: 15
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideMiddle
+                                Accessible.name: qsTr("Name")
+                                Rectangle {
+                                    // A hint that it can be clicked.
+                                    anchors.fill: parent
+                                    anchors.margins: -3
+                                    radius: 4
+                                    color: "transparent"
+                                    border.width: nameHover.hovered && parent.parent.renamable ? 1 : 0
+                                    border.color: Qt.rgba(info.tint.r, info.tint.g, info.tint.b, 0.25)
+                                }
+                                HoverHandler {
+                                    id: nameHover
+                                    cursorShape: parent.parent.renamable ? Qt.IBeamCursor : Qt.ArrowCursor
+                                }
+                                TapHandler {
+                                    enabled: parent.parent.renamable
+                                    onTapped: info.startRename()
+                                }
+                                ToolTip.visible: nameHover.hovered && parent.renamable && !nameEdit.visible
+                                ToolTip.delay: 700
+                                ToolTip.text: qsTr("Click to rename")
+                            }
+                            TextField {
+                                id: nameEdit
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: false
+                                implicitHeight: 30
+                                topPadding: 2
+                                bottomPadding: 2
+                                leftPadding: 4
+                                font.pixelSize: 15
+                                font.weight: Font.DemiBold
+                                selectByMouse: true
+                                Accessible.name: qsTr("Name")
+                                background: Rectangle {
+                                    radius: 4
+                                    color: theme.card
+                                    border.width: 1
+                                    border.color: theme.accent
+                                }
+                                onAccepted: info.finishRename(true)
+                                Keys.onEscapePressed: info.finishRename(false)
+                                // Clicking elsewhere keeps what was typed, as on a Mac.
+                                onActiveFocusChanged: if (!activeFocus && visible) info.finishRename(true)
+                            }
                         }
                         Label {
                             text: info.drive ? (info.drive.sizeText || "")
@@ -287,6 +371,14 @@ ApplicationWindow {
                             font.pixelSize: 13
                             opacity: 0.8
                         }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: info.renameError !== ""
+                        text: info.renameError
+                        color: theme.danger
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
                     }
                     Label {
                         Layout.fillWidth: true
@@ -439,38 +531,6 @@ ApplicationWindow {
                 title: qsTr("More Info")
                 visible: info.moreRows.length > 0
                 Facts { list: info.moreRows }
-            }
-
-            Section {
-                sectionId: "name"
-                title: qsTr("Name & Extension")
-                startsOpen: false
-                visible: info.single && info.facts.exists === true
-                TextField {
-                    id: nameField
-                    Layout.fillWidth: true
-                    text: info.facts.name || ""
-                    selectByMouse: true
-                    font.pixelSize: 13
-                    Accessible.name: qsTr("Name")
-                    onAccepted: {
-                        const error = explorer.rename(info.path, text)
-                        info.renameError = error
-                        if (error === "") {
-                            info.path = explorer.parentOf(info.path) + "/" + text.trim()
-                            info.load()
-                        }
-                    }
-                }
-                Label {
-                    Layout.fillWidth: true
-                    text: info.renameError !== "" ? info.renameError
-                        : info.facts.suffix ? qsTr("Extension: .%1 · Enter renames").arg(info.facts.suffix) : qsTr("Enter renames")
-                    color: info.renameError !== "" ? theme.danger : info.Material.foreground
-                    opacity: info.renameError !== "" ? 1 : 0.6
-                    font.pixelSize: 12
-                    wrapMode: Text.WordWrap
-                }
             }
 
             Section {

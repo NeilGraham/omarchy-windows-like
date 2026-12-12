@@ -1426,6 +1426,8 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
         QDir(dir.path()).mkpath(".config");
         QDir(dir.path()).mkpath("Downloads");
         QDir(dir.path()).mkpath("Bilder");
+        // Desktop set to home itself (as Omarchy has it): ~/Desktop, which is there.
+        QDir(dir.path()).mkpath("Desktop");
         write(dir.path() + "/.config/user-dirs.dirs", "XDG_DESKTOP_DIR=\"$HOME/\"\nXDG_DOWNLOAD_DIR=\"$HOME/Downloads\"\n"
                                                       "XDG_PICTURES_DIR=\"$HOME/Bilder\"\nXDG_MUSIC_DIR=\"$HOME/Missing\"\n");
         const QVariantList folders = Drives::userFolders();
@@ -1434,7 +1436,7 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
         QStringList names;
         for (const auto &f : folders)
             names << f.toMap().value("folder").toString() + "=" + f.toMap().value("name").toString();
-        QCOMPARE(names, QStringList({"downloads=Downloads", "pictures=Bilder"}));
+        QCOMPARE(names, QStringList({"desktop=Desktop", "downloads=Downloads", "pictures=Bilder"}));
     }
 
     void udisksSaysWhereItMounted()

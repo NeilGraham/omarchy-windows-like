@@ -82,7 +82,8 @@ Item {
     }
     Icon {
         visible: root.isDir && root.drive === null && root.special !== "" && root.special !== "folder"
-        x: root.size * 0.3
+        // Centered on the folder's body (x 2.5 to 21.5, y 7.7 to 20 of 24).
+        x: root.size * 0.26
         y: root.size * 0.34
         size: root.size * 0.48
         path: root.special === "home" ? FeIcons.home : Icons.forItem({ kind: "folder", folder: root.special })

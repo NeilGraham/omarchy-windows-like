@@ -78,8 +78,60 @@ BarWidget {
         return monitors[i]
     return null
   }
-  readonly property int workspaceId: hyprMonitor && hyprMonitor.activeWorkspace ? hyprMonitor.activeWorkspace.id : -1
-  readonly property bool onFocusedMonitor: !!hyprMonitor && !!Hyprland.focusedMonitor && Hyprland.focusedMonitor.name === hyprMonitor.name
+  readonly property int workspaceId: hyprMonitor && hyprMonitor.activeWorkspace ? hyprMonitor.activeWorkspace.id
+                                    : reported.workspace
+  readonly property bool onFocusedMonitor: !!hyprMonitor && (Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name === hyprMonitor.name
+                                                                                       : reported.focused)
+
+  // Which workspace this display shows, and whether it is focused, as
+  // Hyprland itself says (hyprctl monitors). Quickshell can know a display yet
+  // not what it shows: a virtual one a remote session made (RETRO-1, with no
+  // make or model) came with no active workspace and no focus, and with
+  // nothing to show, the taskbar showed no windows at all. Asked when
+  // Quickshell has no answer, and again whenever workspaces, displays or
+  // focus change.
+  QtObject {
+    id: reported
+    property int workspace: -1
+    property bool focused: false
+  }
+  readonly property bool needsReport: !!hyprMonitor && (!hyprMonitor.activeWorkspace || !Hyprland.focusedMonitor)
+  onNeedsReportChanged: if (needsReport) monitorReport.restart()
+  Timer {
+    id: monitorReport
+    interval: 50
+    onTriggered: if (root.needsReport && !monitorReader.running) monitorReader.running = true
+  }
+  // In every part of the taskbar (Start, the desktops, the apps).
+  Connections {
+    target: root.needsReport ? Hyprland : null
+    function onRawEvent(event) {
+      var name = event ? event.name : ""
+      if (name === "workspacev2" || name === "focusedmonv2" || name === "createworkspacev2" || name === "destroyworkspacev2"
+          || name === "moveworkspacev2" || name === "monitoraddedv2" || name === "monitorremovedv2")
+        monitorReport.restart()
+    }
+  }
+  Process {
+    id: monitorReader
+    command: ["hyprctl", "monitors", "-j"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var list = []
+        try {
+          list = JSON.parse(String(text))
+        } catch (e) {
+          return
+        }
+        for (var i = 0; i < list.length; i++) {
+          if (!root.hyprMonitor || list[i].name !== root.hyprMonitor.name)
+            continue
+          reported.workspace = list[i].activeWorkspace && list[i].activeWorkspace.id !== undefined ? Number(list[i].activeWorkspace.id) : -1
+          reported.focused = list[i].focused === true
+        }
+      }
+    }
+  }
 
   // ---------- Apps and windows ----------
 
@@ -214,9 +266,15 @@ BarWidget {
       // matched to its app by the process behind it; failing that it still
       // gets a button, as every window does on Windows: its own, with its
       // title and a generic icon.
-      var ws = toplevels[i].workspace
+      // Where it is: from what Hyprland said last (asked again after every
+      // move, below), else Quickshell's own idea. That can go stale: a window
+      // moved to a workspace made at that moment (a display gone, its windows
+      // gathered onto another) can be left with no workspace, or the old
+      // one, and would drop off every taskbar.
       var ipc = toplevels[i].lastIpcObject || {}
-      var screen = ws ? ws.monitor : null
+      var ws = toplevels[i].workspace
+      var placed = root.placeOf(ipc, ws)
+      var screen = placed.monitor
       var entry = root.entryForWindow(t.appId, ipc.pid, t.title)
       windows.push({
         // Its tabs (a Hyprland group), and which was focused last, for
@@ -228,8 +286,8 @@ BarWidget {
         key: entry ? entry.id : (t.appId || "window:" + toplevels[i].address),
         appId: t.appId,
         address: toplevels[i].address,
-        workspaceId: ws ? ws.id : -1,
-        minimized: !!ws && Model.isMinimizedWorkspace(ws.name),
+        workspaceId: placed.id,
+        minimized: placed.name !== "" && Model.isMinimizedWorkspace(placed.name),
         activated: t.activated,
         title: t.title,
         toplevel: t,
@@ -238,6 +296,22 @@ BarWidget {
       })
     }
     return Model.collapseTabs(windows)
+  }
+
+  // A window's workspace (id and name) and monitor, from Hyprland's own
+  // report when there is one, else from Quickshell's workspace object.
+  function placeOf(ipc, ws) {
+    var reported = ipc && ipc.workspace && ipc.workspace.id !== undefined ? ipc.workspace : null
+    if (!reported)
+      return { id: ws ? ws.id : -1, name: ws ? String(ws.name || "") : "", monitor: ws ? ws.monitor : null }
+    var monitor = null
+    var monitors = Hyprland.monitors.values
+    for (var i = 0; i < monitors.length; i++)
+      if (monitors[i].id === ipc.monitor)
+        monitor = monitors[i]
+    if (!monitor && ws && ws.id === reported.id)
+      monitor = ws.monitor
+    return { id: Number(reported.id), name: String(reported.name || ""), monitor: monitor }
   }
 
   // ---------- Apps that want attention (taskbar.badges) ----------
@@ -348,7 +422,9 @@ BarWidget {
     function onRawEvent(event) {
       var name = event ? event.name : ""
       if (name === "openwindow" || name === "closewindow" || name === "activewindowv2" || name === "moveintogroup"
-          || name === "moveoutofgroup" || name === "togglegroup" || name === "movewindowv2")
+          || name === "moveoutofgroup" || name === "togglegroup" || name === "movewindowv2"
+          // Workspaces made, gone or moved to another display take windows with them.
+          || name === "createworkspacev2" || name === "destroyworkspacev2" || name === "moveworkspacev2")
         toplevelRefresh.restart()
       // A display came or went: read the screens again (their make and model
       // tell a virtual display), and the windows that were on it.
@@ -455,6 +531,8 @@ BarWidget {
     root.shownItems = root.arranged
     if (root.part === "apps")
       Hyprland.refreshMonitors()
+    if (root.needsReport)
+      monitorReport.restart()
   }
   Component.onDestruction: if (root.lastRaised) root.lastRaised.z = 0
 
@@ -749,8 +827,7 @@ BarWidget {
     var windows = []
     var toplevels = Hyprland.toplevels.values
     for (var i = 0; i < toplevels.length; i++) {
-      var ws = toplevels[i].workspace
-      if (ws && ws.id === root.workspaceId)
+      if (root.placeOf(toplevels[i].lastIpcObject, toplevels[i].workspace).id === root.workspaceId)
         windows.push(toplevels[i].lastIpcObject)
     }
     return Model.inFrontOfFullscreen(windows)

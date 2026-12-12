@@ -299,10 +299,16 @@ QVariantList Drives::userFolders() {
         {"downloads", QStandardPaths::DownloadLocation},  {"music", QStandardPaths::MusicLocation},
         {"pictures", QStandardPaths::PicturesLocation},   {"videos", QStandardPaths::MoviesLocation}};
     const QString home = QDir::cleanPath(QDir::homePath());
+    // The folder each has by default, for when user-dirs.dirs points it at
+    // home itself (Omarchy does so for Desktop) or at nothing.
+    const QHash<QString, QString> usual{{"desktop", "Desktop"}, {"documents", "Documents"}, {"downloads", "Downloads"},
+                                        {"music", "Music"}, {"pictures", "Pictures"}, {"videos", "Videos"}};
     QVariantList out;
     for (const auto &[kind, location] : kinds) {
-        const QString path = QDir::cleanPath(QStandardPaths::writableLocation(location));
+        QString path = QDir::cleanPath(QStandardPaths::writableLocation(location));
         if (path.isEmpty() || path == home || !QFileInfo(path).isDir())
+            path = home + "/" + usual.value(kind);
+        if (!QFileInfo(path).isDir())
             continue;
         out << QVariantMap{{"id", path}, {"kind", "folder"}, {"folder", kind}, {"name", QFileInfo(path).fileName()},
                            {"title", QFileInfo(path).fileName()}, {"path", path}, {"mounted", true}};

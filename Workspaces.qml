@@ -39,7 +39,9 @@ Item {
 
   readonly property var hyprMonitor: host ? host.hyprMonitor : null
   readonly property string monitorName: hyprMonitor ? hyprMonitor.name : ""
-  readonly property int activeId: hyprMonitor && hyprMonitor.activeWorkspace ? hyprMonitor.activeWorkspace.id : -1
+  // The taskbar's own idea, which asks Hyprland when Quickshell doesn't know.
+  readonly property int activeId: host && host.workspaceId !== undefined ? host.workspaceId
+                                : hyprMonitor && hyprMonitor.activeWorkspace ? hyprMonitor.activeWorkspace.id : -1
 
   // Connector -> block, from the file Omarchy's Hyprland config keeps them in.
   property var blocks: ({})
@@ -167,10 +169,13 @@ Item {
     for (var i = 0; i < values.length; i++) {
       var top = values[i]
       var w = top.wayland
-      var ws = top.workspace ? top.workspace.id : -1
+      var ipc = top.lastIpcObject || {}
+      // Hyprland's own report first: Quickshell's workspace object can go
+      // stale for a window moved to a workspace made at that moment.
+      var ws = ipc.workspace && ipc.workspace.id !== undefined ? Number(ipc.workspace.id)
+             : top.workspace ? top.workspace.id : -1
       if (ws <= root.blockBase || ws > root.blockBase + root.slots || !w)
         continue
-      var ipc = top.lastIpcObject || {}
       // A tab behind another (a Hyprland group) isn't on screen.
       if (ipc.hidden === true || !ipc.at || !ipc.size)
         continue

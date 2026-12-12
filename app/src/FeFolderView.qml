@@ -331,7 +331,9 @@ FocusScope {
         const label = item.nameItem
         const at = label.mapToItem(renameField.parent, 0, 0)
         const iconLayout = mode === "large" || mode === "medium"
-        renameField.width = iconLayout ? Math.max(cellWidth - 4, 120) : Math.min(Math.max(label.width + 48, 220), fv.width - at.x - 8)
+        // Within the name's own room (Details' Name column, a tile, a line),
+        // as in Windows: never over the next column.
+        renameField.width = iconLayout ? Math.max(cellWidth - 4, 120) : Math.max(label.width + 12, 80)
         renameField.x = iconLayout ? Math.max(4, Math.min(at.x + label.width / 2 - renameField.width / 2, fv.width - renameField.width - 4)) : at.x - 6
         renameField.y = at.y + label.height / 2 - renameField.height / 2
         const entry = folder.get(i)

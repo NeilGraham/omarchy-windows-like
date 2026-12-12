@@ -549,6 +549,18 @@ private slots:
         QCOMPARE(window->property("title").toString(), QString("song.txt Info"));
         QVERIFY(eval("generalRows.some(r => r[0] === 'Kind' && r[1].includes('text/plain'))").toBool());
         QTRY_VERIFY(eval("generalRows.some(r => r[0] === 'Opens with')").toBool());
+        // The name at the top renames it: its name is selected without the extension.
+        eval("startRename()");
+        QCOMPARE(eval("nameEdit.selectedText").toString(), QString("song"));
+        eval("nameEdit.text = 'tune.txt'; nameEdit.accepted()");
+        QVERIFY(QFile::exists(dir.filePath("tune.txt")));
+        QCOMPARE(window->property("title").toString(), QString("tune.txt Info"));
+        eval("startRename()");
+        eval("nameEdit.text = 'nope.txt'; finishRename(false)");
+        QVERIFY(QFile::exists(dir.filePath("tune.txt")));
+        write(dir.filePath("taken.txt"));
+        eval("startRename(); nameEdit.text = 'taken.txt'; nameEdit.accepted()");
+        QVERIFY(eval("renameError").toString().contains("already"));
         // Sections remember whether they're open.
         QCOMPARE(explorer.setting("info/permissions", false).toBool(), false);
         explorer.setSetting("info/permissions", true);
@@ -740,6 +752,9 @@ private slots:
                                  + "'); const p = v.itemAtIndex(i).nameItem.mapToItem(null, 6, 8); return Qt.point(p.x, p.y) })()").toPoint();
         QTest::mouseClick(window, Qt::LeftButton, {}, name);
         QTRY_COMPARE_WITH_TIMEOUT(eval("folderView.renaming").toString(), dir.filePath("Docs/report.txt"), 3000);
+        // The field keeps to the Name column.
+        QTRY_VERIFY(eval("(function() { const f = activeFocusItem; return f && f.cursorPosition !== undefined"
+                         " && f.mapToItem(folderView, f.width, 0).x <= 12 - folderView.activeView.contentX + folderView.nameWidth + 1 })()").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_COMPARE(eval("folderView.renaming").toString(), QString());
         // A double click opens rather than renames.

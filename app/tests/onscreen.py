@@ -316,6 +316,11 @@ def file_explorer(screen):
   screen.key('alt', 'Return', wait=2.5)
   screen.address = info_window()
   screen.capture('explorer-info-text')
+  # Renaming from the name at the top (F2 does what a click on it does).
+  screen.key('F2', wait=.8)
+  screen.type('Letter to the mayor', wait=.8)
+  screen.capture('explorer-info-rename')
+  screen.key('Escape', wait=.5)
   screen.key('Escape', wait=1)
   screen.address = explorer
   # A PDF: its first page, on paper.

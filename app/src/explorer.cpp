@@ -383,15 +383,12 @@ QStringList Explorer::pinned() const {
     QStringList out;
     for (const QVariant &folder : Drives::userFolders())
         out << folder.toMap().value("path").toString();
-    // Windows' order: Desktop, Downloads, then the rest.
-    std::stable_sort(out.begin(), out.end(), [](const QString &a, const QString &b) {
-        auto rank = [](const QString &p) {
-            const QString desktop = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
-            const QString downloads = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
-            return p == desktop ? 0 : p == downloads ? 1 : 2;
-        };
-        return rank(a) < rank(b);
-    });
+    // Windows' order: Desktop, Downloads, Documents, Pictures, Music, Videos.
+    static const QStringList order{"desktop", "downloads", "documents", "pictures", "music", "videos", "programs"};
+    QHash<QString, int> rank;
+    for (const QVariant &folder : Drives::userFolders())
+        rank.insert(folder.toMap().value("path").toString(), int(order.indexOf(folder.toMap().value("folder").toString())));
+    std::stable_sort(out.begin(), out.end(), [&](const QString &a, const QString &b) { return rank.value(a) < rank.value(b); });
     return out;
 }
 

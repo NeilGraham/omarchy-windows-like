@@ -269,7 +269,8 @@ Omarchy's.
 - **Get Info** (Properties: Alt + Enter, Ctrl + I, or the right-click menu)
   is a window of its own for each thing, as on a Mac: narrow and tall, the
   same size whatever is open in it (the page scrolls), and read top to
-  bottom: the item, its size and when it changed; a small **preview** (a
+  bottom: the item (click its name, or F2, to rename it there, extension and
+  all), its size and when it changed; a small **preview** (a
   picture, a frame of a video and a song's cover with `ffmpeg`, a PDF's first
   page on white paper as its viewer shows it, the first lines of a text or
   code file); then sections that open and close, each remembered:
@@ -280,7 +281,6 @@ Omarchy's.
   - **More Info**: a picture's dimensions and megapixels; for music and video
     (with `ffprobe`) the length, title, artists, album, year, genre, track,
     frame size and rate, the codecs and the bit rate.
-  - **Name & Extension**: rename it there.
   - **Sharing & Permissions**: read, write and run (or enter, for a folder)
     for the owner, the group and everyone, as boxes the owner can tick, with
     `rw-r--r--` and `644` under them.
