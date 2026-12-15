@@ -653,6 +653,7 @@ python -I tests/test_tab_drag.py native/drag-events/drag-events.so
 python -I tests/test_taskbar_space.py native/drag-events/drag-events.so
 python -I tests/test_fullscreen_start.py native/drag-events/drag-events.so
 python -I tests/test_popups_on_top.py native/drag-events/drag-events.so
+python -I tests/test_unlock_focus.py native/drag-events/drag-events.so
 python -I tests/test_workspace_layouts.py
 python -I tests/test_display_loss.py
 python -I tests/test_display_return_look.py

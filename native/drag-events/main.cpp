@@ -28,6 +28,9 @@
 //
 // Neither cancels any input: presses still go where they went before, only
 // the side being resized and the cursor shape change.
+//
+// And it gives the keyboard back to the active window after the lock screen,
+// or at the latest when that window is clicked (giveKeyboardBack).
 
 #define WLR_USE_UNSTABLE
 
@@ -42,7 +45,10 @@
 #include <hyprland/src/layout/target/Target.hpp>
 #include <hyprland/src/ipc/s1/S1.hpp>
 #include <hyprland/src/ipc/s2/S2.hpp>
+#include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
+#include <hyprland/src/managers/SeatManager.hpp>
+#include <hyprland/src/managers/SessionLockManager.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
 #include <hyprland/src/managers/input/InputManager.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
@@ -511,7 +517,35 @@ void updateCursorSoon() {
   });
 }
 
+// The view a surface belongs to, if any.
+SP<Desktop::View::IView> viewOf(SP<CWLSurfaceResource> surface) {
+  const auto hl = surface ? Desktop::View::CWLSurface::fromResource(surface) : nullptr;
+  return hl ? hl->view() : nullptr;
+}
+
+// Locking the screen takes the keyboard from the active window, which Hyprland
+// goes on counting as the active one. Unlocked with the pointer over the
+// wallpaper or the taskbar, it gives the keyboard to nobody; and where windows
+// are focused by a click (follow_mouse = 2) a click in that window changes
+// nothing, as it is "active" already. Only its title bar or a tab did.
+void giveKeyboardBack() {
+  const auto w = Desktop::focusState()->window();
+  // Focusing a window of a workspace that isn't shown would switch to it.
+  if (!w || !validMapped(w) || !w->m_workspace || !w->m_workspace->visible() || g_pSessionLockManager->isSessionLocked())
+    return;
+  // A window (or its popup) or a panel has it: leave it there. What is left is
+  // nobody, or the lock screen's surface on its way out.
+  if (const auto view = viewOf(g_pSeatManager->m_state.keyboardFocus.lock()); view && view->type() != Desktop::View::VIEW_TYPE_LOCK_SCREEN)
+    return;
+  Desktop::focusState()->rawWindowFocus(w, Desktop::FOCUS_REASON_CLICK);
+}
+
 void onButton(const IPointer::SButtonEvent &e) {
+  // A press inside the active window while nobody has the keyboard.
+  if (e.state == WL_POINTER_BUTTON_STATE_PRESSED && !g_pSeatManager->m_state.keyboardFocus)
+    if (const auto view = viewOf(g_pSeatManager->m_state.pointerFocus.lock()); view && view == Desktop::focusState()->window())
+      giveKeyboardBack();
+
   if (e.state == WL_POINTER_BUTTON_STATE_PRESSED)
     g_buttonsHeld++;
   else
@@ -649,6 +683,12 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     checkSoon();
     if (e.state != WL_POINTER_BUTTON_STATE_PRESSED && g_pEventLoopManager)
       g_pEventLoopManager->doLater([] { jointTick(); });
+  });
+
+  // Once Hyprland has looked for a window under the pointer itself.
+  static auto unlockListener = g_pSessionLockManager->m_events.unlock.listen([] {
+    if (g_pEventLoopManager)
+      g_pEventLoopManager->doLater([] { giveKeyboardBack(); });
   });
 
   Tabs::init(handle);
