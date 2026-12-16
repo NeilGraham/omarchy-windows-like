@@ -7,13 +7,15 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "TaskbarModel.js" as Model
+import "BarWidgets.js" as Widgets
 
 // Windows' notification area, first on the right of the taskbar: ^ opens a
 // flyout with the background apps' icons (the system tray) that aren't on the
 // taskbar; those that are sit beside it (taskbar.trayPinned). Drag an icon
 // from the flyout onto the taskbar to put it there, where it is dropped; drag
 // one along the taskbar to move it, or up off the taskbar to put it back in
-// the flyout. With nothing left in the flyout, there is no ^.
+// the flyout, or onto ^, which does the same. ^ is there with nothing in the
+// flyout too, so there is always somewhere to put an icon back.
 //
 // Rest on an icon for its name. Click, middle-click, right-click and scroll
 // do what the app asks, as in Omarchy's tray, whose menus are used here: it
@@ -123,7 +125,11 @@ Item {
   property int dragFromIndex: -1   // its place on the taskbar, dragged from there
   property int dropIndex: -1       // where on the taskbar it would go; -1: off it
   property point dragOffset: Qt.point(0, 0)
-  property bool flyoutOpenedByDrag: false
+  // Where the others make room for it: the last place it was over on the
+  // taskbar, so they hold still while it is taken off it.
+  property int roomIndex: -1
+  // Let go of now, it would go back to the flyout: ^ lights up.
+  readonly property bool dropHides: root.dragFrom === "bar" && root.dropIndex < 0
 
   // Where on the taskbar a drop at `x` (the bar's own x, which is the
   // screen's for a bar along the top or bottom) goes: before the first pinned
@@ -148,6 +154,12 @@ Item {
     return x >= left - root.cell && x <= left + row.width + root.cell
   }
 
+  // Whether `x` (as dropIndexAt) is over ^.
+  function overChevron(x) {
+    var left = chevron.mapToItem(chevron.QsWindow.contentItem, 0, 0).x
+    return x >= left && x < left + chevron.width
+  }
+
   // How far pinned icon `i` steps aside while another along the taskbar is
   // dragged. One from the flyout gets a line where it would go instead, so
   // the taskbar keeps its size, and the flyout its place, under the pointer.
@@ -155,16 +167,28 @@ Item {
     if (root.dragId === "" || root.dragFrom !== "bar")
       return 0
     var from = root.dragFromIndex
-    var to = root.dropIndex
+    var to = root.roomIndex
     if (i === from)
       return 0
-    if (to < 0)
-      return i > from ? -root.cell : 0
     if (from < to && i > from && i <= to)
       return -root.cell
     if (to < from && i >= to && i < from)
       return root.cell
     return 0
+  }
+
+  // Where the pointer let go of the last icon, until it moves (NaN: it has).
+  // The icons close up after a drop, so one can pass under the pointer and
+  // take itself for pointed at: none does before the pointer moves.
+  property real pointerX: 0
+  property real restX: NaN
+  function pointedAt(area) {
+    if (!area.containsMouse)
+      return false
+    if (Math.abs(area.mapToItem(area.QsWindow.contentItem, area.mouseX, 0).x - root.restX) < 1)
+      return false
+    root.restX = NaN
+    return true
   }
 
   function beginDrag(button) {
@@ -175,25 +199,28 @@ Item {
     root.dragFrom = button.inBar ? "bar" : "flyout"
     root.dragFromIndex = button.inBar ? button.index : -1
     root.dropIndex = button.inBar ? button.index : -1
+    root.roomIndex = root.dropIndex
   }
 
   // `p`: the pointer in the window the drag started in.
   function moveDrag(button, p, dx, dy) {
     root.dragOffset = Qt.point(dx, dy)
+    root.pointerX = p.x
     var position = root.bar ? root.bar.position : "bottom"
     if (button.inBar) {
       // Off the taskbar, up into the screen (or down, for a bar at the top):
-      // back to the flyout, which opens to show where it goes.
+      // back to the flyout, once it is let go of.
       var windowHeight = button.QsWindow.window ? button.QsWindow.window.height : root.barSize
       var off = position === "top" ? p.y > windowHeight + root.barSize * 0.4 : p.y < -root.barSize * 0.4
       if (off) {
         root.dropIndex = -1
-        if (!root.flyoutOpen) {
-          root.flyoutOpenedByDrag = true
-          root.flyoutOpen = true
-        }
+      } else if (root.overChevron(p.x)) {
+        // Onto ^ does the same.
+        root.dropIndex = -1
+        root.roomIndex = 0
       } else {
         root.dropIndex = root.dropIndexAt(p.x)
+        root.roomIndex = root.dropIndex
       }
       return
     }
@@ -213,9 +240,9 @@ Item {
     root.dragFrom = ""
     root.dragFromIndex = -1
     root.dropIndex = -1
+    root.roomIndex = -1
     root.dragOffset = Qt.point(0, 0)
-    var openedByDrag = root.flyoutOpenedByDrag
-    root.flyoutOpenedByDrag = false
+    root.restX = root.pointerX
     Qt.callLater(root.showCurrent)
     if (!commit || id === "")
       return
@@ -225,7 +252,7 @@ Item {
     }
     // Dropped on the taskbar from the flyout: the flyout closes, so the
     // icon can be used where it now is.
-    if (openedByDrag || (from === "flyout" && to >= 0))
+    if (from === "flyout" && to >= 0)
       root.flyoutOpen = false
     if (to >= 0 && (from === "flyout" || to !== fromIndex))
       root.savePins(Model.pinTrayAt(root.savedPins, root.split.pinned, id, to))
@@ -255,7 +282,7 @@ Item {
     var at = mouse
     if (!button.inBar) {
       root.flyoutOpen = false
-      anchor = chevron.visible ? chevron : row
+      anchor = chevron
       at = { x: anchor.width / 2, y: 0 }
     }
     tray.openTrayMenu(button.modelData, anchor, at)
@@ -268,13 +295,12 @@ Item {
     anchors.verticalCenter: parent.verticalCenter
     spacing: 0
 
-    // ^: the icons not on the taskbar.
+    // ^: the icons not on the taskbar. Always there (see the top).
     Item {
       id: chevron
       // Omarchy's bar shows a label only for an item that says it is hovered.
-      readonly property bool tooltipHovered: chevronMouse.containsMouse && !root.flyoutOpen
-      visible: root.hasHidden
-      width: visible ? root.cell : 0
+      readonly property bool tooltipHovered: chevronMouse.hot && !root.flyoutOpen
+      width: root.cell
       height: root.barSize
 
       Rectangle {
@@ -282,7 +308,7 @@ Item {
         width: root.cell
         height: root.cell
         radius: Math.max(Style.cornerRadius, 4)
-        color: chevronMouse.pressed ? Style.pressedFill : (chevronMouse.containsMouse || root.flyoutOpen ? Style.hoverFill : "transparent")
+        color: root.dropHides ? Style.selectedAccentFill : chevronMouse.pressed ? Style.pressedFill : (chevronMouse.hot || root.flyoutOpen ? Style.hoverFill : "transparent")
       }
 
       // ^, drawn: a font's chevron is thin at this size.
@@ -313,6 +339,8 @@ Item {
 
       MouseArea {
         id: chevronMouse
+        property bool hot: false
+        onPositionChanged: hot = root.pointedAt(chevronMouse)
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
@@ -321,10 +349,11 @@ Item {
             root.bar.hideTooltip(chevron)
           root.flyoutOpen = !root.flyoutOpen
         }
-        onContainsMouseChanged: {
+        onContainsMouseChanged: hot = root.pointedAt(chevronMouse)
+        onHotChanged: {
           if (!root.bar)
             return
-          if (containsMouse && !root.flyoutOpen)
+          if (hot && !root.flyoutOpen)
             Qt.callLater(root.bar.showTooltip, chevron, "Show hidden icons")
           else
             root.bar.hideTooltip(chevron)
@@ -376,15 +405,22 @@ Item {
     active: root.flyoutOpen || item !== null
     sourceComponent: KeyboardPanel {
       id: flyout
-      anchorItem: chevron.visible ? chevron : row
+      anchorItem: chevron
       bar: root.bar
       owner: flyoutOwner
       open: root.flyoutOpen
+      focusTarget: flyoutKeys
       // Just the icons, edge to edge (or the note, while empty), with a
       // narrow margin, as Windows' flyout holds its icons.
       padding: Style.space(4)
       contentWidth: flyout.fittedContentWidth(root.shownHidden.length > 0 ? flyoutGrid.implicitWidth : emptyNote.implicitWidth + Style.space(16))
       contentHeight: flyout.fittedContentHeight(flyoutColumn.implicitHeight)
+
+      PanelKeyCatcher {
+        id: flyoutKeys
+        anchors.fill: parent
+        onCloseRequested: root.flyoutOpen = false
+      }
 
       Column {
         id: flyoutColumn
@@ -404,7 +440,7 @@ Item {
           }
         }
 
-        // Empty while a taskbar icon is dragged up into it.
+        // Empty: every icon is on the taskbar.
         Text {
           id: emptyNote
           visible: root.shownHidden.length === 0
@@ -413,7 +449,7 @@ Item {
           horizontalAlignment: Text.AlignHCenter
           verticalAlignment: Text.AlignVCenter
           textFormat: Text.PlainText
-          text: "Drop here to hide"
+          text: root.shownPinned.length > 0 ? "Drag a taskbar icon onto ^ to hide it here" : "No background apps"
           color: Commons.Color.popups.text
           opacity: 0.7
           font.family: Style.font.menuFamily
@@ -461,7 +497,7 @@ Item {
     readonly property string itemId: root.idOf(modelData)
     readonly property bool held: root.dragId !== "" && root.dragId === itemId && (root.dragFrom === "bar") === inBar
     // Omarchy's bar shows a label only for an item that says it is hovered.
-    readonly property bool tooltipHovered: inBar && mouse.containsMouse && root.dragId === ""
+    readonly property bool tooltipHovered: inBar && mouse.hot && root.dragId === ""
 
     width: inBar ? root.cell : root.flyoutCell
     height: inBar ? root.barSize : root.flyoutCell
@@ -471,7 +507,8 @@ Item {
     // (the flyout's window covers the screen, above the bar).
     transform: Translate {
       x: button.held ? root.dragOffset.x : (button.inBar ? root.shiftFor(button.index) : 0)
-      y: button.held ? root.dragOffset.y : 0
+      // On the taskbar it stays in sight: the bar's window ends at its edge.
+      y: !button.held ? 0 : (button.inBar ? Math.max(-root.barSize * 0.25, Math.min(root.barSize * 0.25, root.dragOffset.y)) : root.dragOffset.y)
       Behavior on x {
         enabled: !button.held && root.dragId !== ""
         NumberAnimation {
@@ -486,7 +523,7 @@ Item {
       width: button.inBar ? root.cell : root.flyoutCell
       height: width
       radius: Math.max(Style.cornerRadius, 4)
-      color: button.held ? Style.hoverFill : (mouse.pressed ? Style.pressedFill : (mouse.containsMouse && root.dragId === "" ? Style.hoverFill : "transparent"))
+      color: button.held ? Style.hoverFill : (mouse.pressed ? Style.pressedFill : (mouse.hot && root.dragId === "" ? Style.hoverFill : "transparent"))
     }
 
     TrayGlyph {
@@ -500,6 +537,7 @@ Item {
       id: mouse
       property point pressAt: Qt.point(0, 0)
       property bool suppressClick: false
+      property bool hot: false
       anchors.fill: parent
       hoverEnabled: true
       acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
@@ -520,8 +558,10 @@ Item {
         }
       }
       onPositionChanged: function(m) {
-        if (!(m.buttons & Qt.LeftButton))
+        if (!(m.buttons & Qt.LeftButton)) {
+          hot = root.pointedAt(mouse)
           return
+        }
         var p = inWindow(m)
         var dx = p.x - pressAt.x
         var dy = p.y - pressAt.y
@@ -558,11 +598,12 @@ Item {
       onWheel: function(wheel) {
         button.modelData.scroll(wheel.angleDelta.y, false)
       }
-      onContainsMouseChanged: {
+      onContainsMouseChanged: hot = root.pointedAt(mouse)
+      onHotChanged: {
         if (root.dragId !== "")
           return
         if (!button.inBar) {
-          if (containsMouse) {
+          if (hot) {
             root.hoverButton = button
             root.hoverLabel = root.label(button.modelData)
           } else if (root.hoverButton === button) {
@@ -573,7 +614,7 @@ Item {
         }
         if (!root.bar)
           return
-        if (containsMouse)
+        if (hot)
           Qt.callLater(root.bar.showTooltip, button, root.label(button.modelData))
         else
           root.bar.hideTooltip(button)
@@ -615,114 +656,28 @@ Item {
 
   // ---------- Labels for Omarchy's bar widgets ----------
 
-  // The widgets whose bar button shows nothing on hover, and what to show.
-  readonly property var labelers: ({
-    "omarchy.audio": function(w) {
-      if (!w.hasOutput)
-        return "No audio output"
-      return w.outputMuted ? "Volume: muted" : "Volume: " + Math.round((Number(w.outputVolume) || 0) * 100) + "%"
-    },
-    "omarchy.network": function(w) {
-      if (w.hasCaptivePortal)
-        return Commons.I18n.t("network.signInToNetwork")
-      if (w.restricted)
-        return Commons.I18n.t("network.limitedAccess")
-      if (w.kind === "wifi") {
-        var ssid = (w.info && w.info.ssid) || (w.connectedWifiNetwork && w.connectedWifiNetwork.ssid) || ""
-        return ssid !== "" ? "Wi-Fi: " + ssid : "Wi-Fi: connected"
-      }
-      if (w.kind === "ethernet")
-        return "Ethernet: connected"
-      return "Network: not connected"
-    },
-    "omarchy.bluetooth": function(w) {
-      if (!w.adapter)
-        return "Bluetooth: no adapter"
-      if (!w.adapter.enabled)
-        return "Bluetooth: off"
-      var names = (w.connectedDevices || []).map(function(d) {
-        return d ? String(d.name || d.deviceName || d.alias || "") : ""
-      }).filter(function(n) {
-        return n !== ""
-      })
-      return names.length ? "Bluetooth: " + names.join(", ") : "Bluetooth: on"
-    },
-    "omarchy.power": function(w) {
-      if (!w.batteryPresent)
-        return "Power"
-      var percent = Math.round((Number(w.batteryFraction) || 0) * 100)
-      return "Battery: " + percent + "%" + (w.charging ? ", charging" : (w.batteryFull ? ", fully charged" : ""))
-    },
-    "omarchy.monitor": function(w) {
-      return Number(w.currentBrightness) >= 0 ? "Brightness: " + w.currentBrightness + "%" : "Display"
-    },
-    "omarchy.agents": function(w) {
-      return "Agents"
-    }
-  })
-
+  // The widgets whose bar button shows nothing on hover get one
+  // (BarWidgets.js). Only the text their button already shows on hover is set.
   property var labelled: []
-
-  // A widget's bar button: the first item down from it with a tooltipText
-  // (Omarchy's WidgetButton shows that on hover).
-  function findButton(item, depth) {
-    if (!item || depth > 4)
-      return null
-    if ("tooltipText" in item && "bar" in item && typeof item.tooltipText === "string")
-      return item
-    var kids = item.children || []
-    for (var i = 0; i < kids.length; i++) {
-      var found = root.findButton(kids[i], depth + 1)
-      if (found)
-        return found
-    }
-    return null
-  }
-
-  // Omarchy's bar hands a plugin only its own widgets (moduleWidgets), so
-  // the others are found in the bar's window by their moduleName, the way
-  // the taskbar finds its own slot (Taskbar.findWidgetHost). Only the text
-  // their button already shows on hover is set.
-  function widgetsToLabel() {
-    var found = []
-    var start = root.QsWindow.contentItem
-    var queue = start ? [start] : []
-    var visited = 0
-    while (queue.length > 0 && visited < 5000) {
-      var item = queue.shift()
-      visited++
-      if (!item)
-        continue
-      var name = "moduleName" in item ? String(item.moduleName || "") : ""
-      if (name !== "" && root.labelers[name] && "bar" in item) {
-        found.push({ name: name, widget: item })
-        continue
-      }
-      var kids = item.children || []
-      for (var i = 0; i < kids.length; i++)
-        queue.push(kids[i])
-    }
-    return found
-  }
 
   function labelWidgets() {
     var live = root.labelled.filter(function(target) {
       return !!target
     })
-    var widgets = root.widgetsToLabel()
+    var widgets = Widgets.find(root.QsWindow.contentItem, Widgets.hasLabel)
     for (var i = 0; i < widgets.length; i++) {
-      var target = root.findButton(widgets[i].widget, 0)
+      var target = Widgets.findButton(widgets[i].widget)
       if (!target || live.indexOf(target) !== -1)
         continue
       live.push(target)
-      root.bindLabel(target, root.labelers[widgets[i].name], widgets[i].widget)
+      root.bindLabel(target, widgets[i].name, widgets[i].widget)
     }
     root.labelled = live
   }
 
-  function bindLabel(target, labeler, widget) {
+  function bindLabel(target, name, widget) {
     target.tooltipText = Qt.binding(function() {
-      return labeler(widget)
+      return Widgets.label(name, widget, Commons.I18n.t)
     })
   }
 

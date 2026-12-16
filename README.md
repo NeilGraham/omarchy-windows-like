@@ -92,10 +92,22 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
 - **Notification area**, first on the right, as on Windows: **^** opens a
   flyout with the background apps' icons (the system tray). Drag one onto the
   taskbar to keep it beside ^, where you drop it; drag it along to move it,
-  or up off the taskbar to put it back. With every icon on the taskbar there
-  is no ^. Click, right-click and scroll do what each app asks, with
-  Omarchy's tray menus. Widgets that were in Omarchy's tray drawer sit on the
+  or onto ^ (or up off the taskbar) to put it back once you let go. ^ is there
+  even with every icon on the taskbar. Click, right-click and scroll do what
+  each app asks, with Omarchy's tray menus. Widgets that were in Omarchy's tray drawer sit on the
   bar beside it. `taskbar.trayFlyout = false` keeps Omarchy's tray.
+- **Quick settings**, left of the clock, as on Windows 11: the network, the
+  volume and (on a laptop) the battery as one button. It opens a flyout with a
+  tile for each of Omarchy's icons that used to sit there (network, Bluetooth,
+  Display, Agents, Superwhisper and any other widget with a panel), the
+  brightness where it can be set, the volume, and Settings. A tile opens that
+  widget's own panel; Bluetooth and Wi-Fi have a switch on their left half.
+  Scroll on the button for the volume, right-click it to mute; in the flyout
+  the arrow keys, Tab and Enter work too. Omarchy's shortcuts for the panels
+  (Super + Ctrl + A for Audio…) open them above the button. A red dot means one
+  of them wants attention, such as Agents with its usage nearly out.
+  `taskbar.quickSettings`, *Quick settings button* in Settings, puts each
+  icon back on the taskbar.
 - **Badges:** when something new arrives for an app that isn't focused, its
   button gets Windows 11's reddish tile and the number of new messages, white
   on red. Clicking the button or focusing the app clears both, read or not;

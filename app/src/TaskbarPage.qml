@@ -49,6 +49,12 @@ SettingsPage {
         title: qsTr("Show window titles on taskbar buttons")
     }
     SettingSwitch {
+        path: "taskbar.quickSettings"
+        title: qsTr("Quick settings button")
+        description: qsTr("The network, volume and battery as one button beside the clock, as on Windows 11. It opens Bluetooth, Display, Agents and the rest of Omarchy's icons. Off puts each icon on the taskbar.")
+        keywords: "wifi wi-fi internet network sound volume audio bluetooth display agents tray icons"
+    }
+    SettingSwitch {
         path: "taskbar.badges"
         title: qsTr("Show badges on taskbar apps")
         description: qsTr("A red highlight and the number of new messages on an app that got a notification or unread messages since you last used it. Clicking the app clears them. An app on another workspace shows on the taskbar too: click it to go there.")

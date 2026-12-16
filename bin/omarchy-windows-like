@@ -470,7 +470,7 @@ dock_enabled() {
 # left. Everything else the bar had goes on the right, with the clock last.
 # Omarchy's workspace numbers (taskbar.showWorkspaces) go first on the left.
 apply_taskbar() {
-  local enabled style position height workspaces desktops left_widgets rich_weather tray_flyout
+  local enabled style position height workspaces desktops left_widgets rich_weather tray_flyout quick
   enabled=$(setting '.taskbar.enabled')
   style=$(setting '.taskbar.style')
   position=$(setting '.taskbar.position')
@@ -483,6 +483,7 @@ apply_taskbar() {
   left_widgets=$(setting '.taskbar.leftWidgets // [] | (map(select(. != "omarchy.indicators")) + map(select(. == "omarchy.indicators"))) | tojson')
   rich_weather=$(setting '.taskbar.richWeather != false')
   tray_flyout=$(setting '.taskbar.trayFlyout != false')
+  quick=$(setting '.taskbar.quickSettings != false')
 
   if [[ $enabled != true ]]; then
     show_omarchy_bar
@@ -502,7 +503,7 @@ apply_taskbar() {
 
   local bar
   bar=$(jq --slurpfile backup "$BAR_BACKUP" --arg id "$PLUGIN_ID" --arg style "$style" \
-    --arg position "$position" --argjson workspaces "$workspaces" --argjson desktops "$desktops" --argjson leftIds "$left_widgets" --argjson richWeather "$rich_weather" --argjson trayFlyout "$tray_flyout" '
+    --arg position "$position" --argjson workspaces "$workspaces" --argjson desktops "$desktops" --argjson leftIds "$left_widgets" --argjson richWeather "$rich_weather" --argjson trayFlyout "$tray_flyout" --argjson quick "$quick" '
     ($backup[0].layout // {}) as $old
     | ([($old.left // []), ($old.centerBegin // []), ($old.center // []), ($old.centerEnd // []), ($old.right // [])] | add) as $all
     | ([$all[] | select(.id == "omarchy.clock")][0] // {id: "omarchy.clock"}) as $clock
@@ -527,6 +528,9 @@ apply_taskbar() {
     | ([$all[] | select(.id == "omarchy.tray")][0] // {}) as $omarchyTray
     | ({id: $id, part: "tray"} + (if ($omarchyTray.pinned | type) == "array" then {pinned: $omarchyTray.pinned} else {} end)) as $trayPart
     | (if $trayFlyout then [$trayPart] + ($old.tray // []) + [$rightRest[] | select(.id != "omarchy.tray")] else $rightRest end) as $rightWidgets
+    # Quick settings, beside the clock: the network, volume and battery as one
+    # button, the widgets before it in its flyout; taskbar.quickSettings.
+    | (if $quick then [{id: $id, part: "quick"}] else [] end) as $quickPart
     # Two lines, time over date, as on Windows. Also the alternate format, so
     # right-clicking the clock (which walks the formats Omarchy offers and
     # keeps the one it lands on) always comes back around to it.
@@ -538,7 +542,7 @@ apply_taskbar() {
           centerBegin: [],
           center: (if $style == "classic" then [] else [$start] + $desk + [$apps] end),
           centerEnd: [],
-          right: ($rightWidgets + [$taskbarClock]),
+          right: ($rightWidgets + $quickPart + [$taskbarClock]),
           tray: (if $trayFlyout then [] else ($old.tray // []) end)
         }
       })

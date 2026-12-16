@@ -24,6 +24,9 @@ import "Glyphs.js" as Glyphs
 //   tray  - Windows' notification area, first on the right: ^ for the
 //           background apps' icons not on the taskbar, and those that are
 //           beside it; drag icons between the two (SystemTray.qml).
+//   quick - left of the clock: the network, volume and battery as one button,
+//           with the rest of Omarchy's widgets in its flyout
+//           (QuickSettings.qml).
 //   weather - Windows 11's weather at the left: the sky's icon, the
 //           temperature and the conditions in words (Weather.qml); click
 //           for Omarchy's forecast.
@@ -50,7 +53,7 @@ BarWidget {
     id: cfg
   }
 
-  implicitWidth: part === "start" || part === "desktops" ? slot : (part === "weather" ? (weatherLoader.item ? weatherLoader.item.implicitWidth : 0) : (part === "tray" ? (trayLoader.item ? trayLoader.item.implicitWidth : 0) : appsRow.implicitWidth))
+  implicitWidth: part === "start" || part === "desktops" ? slot : (part === "weather" ? (weatherLoader.item ? weatherLoader.item.implicitWidth : 0) : (part === "tray" ? (trayLoader.item ? trayLoader.item.implicitWidth : 0) : (part === "quick" ? (quickLoader.item ? quickLoader.item.implicitWidth : 0) : appsRow.implicitWidth)))
   implicitHeight: barSize
 
   // The bar window's content, for what covers the whole bar. Taken up only
@@ -1242,6 +1245,19 @@ BarWidget {
       bar: root.bar
       settings: cfg
       entry: root.settings
+      barSize: root.barSize
+    }
+  }
+
+  // ---------- Quick settings ----------
+
+  Loader {
+    id: quickLoader
+    active: root.part === "quick"
+    anchors.verticalCenter: parent.verticalCenter
+    sourceComponent: QuickSettings {
+      host: root
+      bar: root.bar
       barSize: root.barSize
     }
   }
