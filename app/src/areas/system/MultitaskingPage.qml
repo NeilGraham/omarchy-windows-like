@@ -5,10 +5,9 @@ import QtQuick.Layouts
 import "Icons.js" as Icons
 import "SystemIcons.js" as SysIcons
 
-// Multitasking, as Windows 11 groups it: snapping, desktops and switching
-// between windows. Their settings are the plugin's own pages (Snapping,
-// Windows & tabs, Taskbar), so this page leads to them rather than repeat
-// them, and says what Omarchy's workspaces (the desktops) and keys do.
+// Multitasking, as Windows 11 groups it: snapping (the plugin's snapping
+// settings, here as Windows has them), desktops and switching between
+// windows, with what Omarchy's workspaces (the desktops) and keys do.
 SettingsPage {
     id: page
     pageId: "system/multitasking"
@@ -29,12 +28,72 @@ SettingsPage {
     }
     onShownChanged: if (shown) refresh()
 
-    LinkCard {
+    component SnapSwitch: SettingSwitch {
+        Layout.fillWidth: true
+        Layout.leftMargin: 22
+    }
+
+    // The plugin's snapping (snapping.* and general.superZ), each kind its
+    // own switch, as Windows lists them under Snap windows.
+    ExpanderCard {
+        id: snap
+        expanded: true
+        // Search finds each switch inside, too.
+        property bool searchChildren: true
         iconPath: Icons.snapping
         title: qsTr("Snap windows")
         description: qsTr("Drag a window to an edge or corner, snap layouts, snap assist")
         keywords: "snap layouts assist edges corners maximize drag"
-        onClicked: page.navigate("package/snapping")
+
+        SnapSwitch {
+            path: "snapping.edges"
+            title: qsTr("Snap to the left or right half")
+            description: qsTr("Drag a window to the left or right edge of the screen.")
+        }
+        SnapSwitch {
+            path: "snapping.corners"
+            title: qsTr("Snap to a quarter")
+            description: qsTr("Drag a window into a corner.")
+        }
+        SnapSwitch {
+            path: "snapping.topMaximizes"
+            title: qsTr("Maximize at the top")
+            description: qsTr("Drag a window to the top edge of the screen.")
+        }
+        SnapSwitch {
+            path: "snapping.fillSpace"
+            title: qsTr("Fill the space beside other windows")
+            description: qsTr("Snapped next to a window that stands the full height (snapped, or stretched top to bottom), a window fills the room beside it instead of exactly half.")
+        }
+        SnapSwitch {
+            path: "snapping.stretch"
+            title: qsTr("Stretch to full height")
+            description: qsTr("Drag a window's top or bottom border to the edge of the screen.")
+        }
+        SnapSwitch {
+            path: "snapping.gaps"
+            title: qsTr("Leave gaps between snapped windows")
+            description: qsTr("Off, snapped windows meet each other and the edges of the screen, as on Windows. On, they keep the gaps set in Hyprland.")
+        }
+        SnapSwitch {
+            path: "snapping.restoreSize"
+            title: qsTr("Restore the size when dragged away")
+            description: qsTr("A snapped window dragged off its spot gets its old size back.")
+        }
+        SnapSwitch {
+            path: "snapping.picker"
+            title: qsTr("Snap layouts")
+            description: qsTr("Drag a window to the top to pick a layout: halves, thirds, quarters and more.")
+        }
+        SnapSwitch {
+            path: "general.superZ"
+            title: qsTr("Super + Z opens snap layouts")
+        }
+        SnapSwitch {
+            path: "snapping.assist"
+            title: qsTr("Snap assist")
+            description: qsTr("After a window snaps, pick windows for the rest of the layout.")
+        }
     }
 
     SectionHeader { text: qsTr("Desktops") }
@@ -55,15 +114,7 @@ SettingsPage {
         title: qsTr("Desktops on the taskbar")
         description: qsTr("The desktop button beside Start, to see, add and switch desktops")
         keywords: "task view button taskbar workspaces desktops"
-        onClicked: page.navigate("package/taskbar")
-    }
-
-    LinkCard {
-        iconPath: SysIcons.layout
-        title: qsTr("How windows are arranged on a desktop")
-        description: qsTr("Windows, tiling, floating or scrolling, for desktops without their own (Super + L changes one)")
-        keywords: "layout tiling floating scrolling dwindle default workspace layout"
-        onClicked: page.navigate("package/windows")
+        onClicked: page.navigate("personalization/taskbar")
     }
 
     SectionHeader { text: qsTr("Switching") }

@@ -118,8 +118,9 @@ SettingsPage {
             "devices/mouse": [ConnectIcons.mouse, ConnectIcons.mouseDuo],
             "devices/keyboard": [ConnectIcons.keyboard, ConnectIcons.keyboardDuo],
             "personalization/background": [Icons.pictures, ""],
-            "package/taskbar": [Icons.taskbar, ""],
-            "package/snapping": [Icons.snapping, ""],
+            "personalization/taskbar": [Icons.taskbar, ""],
+            "personalization/start": [Icons.taskbar, ""],
+            "system/multitasking": [Icons.snapping, ""],
             "compatibility": [Icons.compatibility, ""]
         }[row.page]
         if (own && own[0])
@@ -277,8 +278,8 @@ SettingsPage {
                 }
                 HomeRow {
                     iconPath: Icons.taskbar
-                    title: qsTr("Taskbar & Start")
-                    onClicked: page.navigate("package/taskbar")
+                    title: qsTr("Taskbar")
+                    onClicked: page.navigate("personalization/taskbar")
                 }
             }
         }

@@ -59,6 +59,12 @@ ApplicationWindow {
     // Every page there is: id -> file.
     readonly property var sources: Object.assign({}, CorePages.sources, SystemPages.sources, ConnectPages.sources,
                                                  PersonalPages.sources, AppsPages.sources)
+    // Pages that moved, by the id they had: what opens them (open(), --page,
+    // the Start menu's and the taskbar's links) still finds them.
+    readonly property var movedPages: ({
+        "package/taskbar": "personalization/taskbar",
+        "package/snapping": "system/multitasking"
+    })
     // The pages made so far: id -> page. `made` changes with it, for bindings.
     property var made: ({})
     property int madeCount: 0
@@ -127,6 +133,10 @@ ApplicationWindow {
     // A page by its id, or a page and what it's to show after it:
     // "compatibility/files/7-zip" is the Files page, for 7-zip.
     function open(target) {
+        for (const old in movedPages) {
+            if (target === old || target.startsWith(old + "/"))
+                target = movedPages[old] + target.slice(old.length)
+        }
         let id = target, argument = ""
         while (!sources[id]) {
             const cut = id.lastIndexOf("/")
@@ -257,7 +267,9 @@ ApplicationWindow {
                     out.push({ page: page.pageId, setting: child.searchTitle, title: child.searchTitle,
                                description: child.searchDescription || "", keywords: child.keywords || "",
                                path: crumbOf(page), category: categoryOf(page) })
-                else
+                // A card holding settings of its own (Multitasking's Snap
+                // windows) says so with searchChildren, and they're found too.
+                if (!(child.searchable === true && child.searchTitle) || child.searchChildren === true)
                     walk(page, child)
             }
         }

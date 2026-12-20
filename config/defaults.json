@@ -20,10 +20,19 @@
     "badges": true
   },
   "start": {
+    "layout": "new",
+    "pinnedLayout": "default",
+    "allView": "category",
     "superOpens": true,
     "pinned": [],
     "showRecent": true,
-    "showRecentlyInstalled": true
+    "showRecentlyInstalled": true,
+    "showRecentFiles": true,
+    "folders": [
+      "documents",
+      "downloads",
+      "settings"
+    ]
   },
   "snapping": {
     "edges": true,

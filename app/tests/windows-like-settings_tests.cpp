@@ -18,6 +18,7 @@
 #include "backend.h"
 #include "compat.h"
 #include "drives.h"
+#include "filemanager.h"
 #include "monitors.h"
 #include "setup.h"
 #include "systools.h"
@@ -629,26 +630,34 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
         QCOMPARE(window->property("title").toString(), QString("Settings"));
         QCOMPARE(window->property("categoryId").toString(), QString("home"));
         // Each category, and each page under Package, opens.
-        for (const QString page : {"package", "package/taskbar", "package/snapping", "package/windows", "display"}) {
+        for (const QString page : {"package", "package/windows", "personalization/taskbar", "personalization/start", "system/multitasking", "display"}) {
             eval("go('" + page + "')");
             QCOMPARE(window->property("pageId").toString(), page);
         }
         QVERIFY(eval("canGoBack").toBool());
         eval("back()");
-        QCOMPARE(window->property("pageId").toString(), QString("package/windows"));
+        QCOMPARE(window->property("pageId").toString(), QString("system/multitasking"));
+        QCOMPARE(window->property("categoryId").toString(), QString("system"));
+        eval("go('package/windows')");
         QCOMPARE(window->property("categoryId").toString(), QString("plugin"));
         QVERIFY(eval("under('package')").toBool());
+        // The pages that moved still open by their old ids.
+        QVERIFY(eval("open('package/taskbar')").toBool());
+        QCOMPARE(window->property("pageId").toString(), QString("personalization/taskbar"));
+        QVERIFY(eval("open('package/snapping')").toBool());
+        QCOMPARE(window->property("pageId").toString(), QString("system/multitasking"));
 
         // Search finds cards on pages that aren't showing, display settings too.
-        QCOMPARE(eval("search('corner', 200).filter(r => r.page.startsWith('package')).map(r => r.page).join()").toString(), QString("package/snapping"));
-        QCOMPARE(eval("(function() { const r = search('animation', 200).find(r => r.page.startsWith('package')); return r ? (r.setting === '' ? null : findCard(findPage(r.page), r.setting)) : undefined })().path").toString(), QString("animations.enabled"));
-        QCOMPARE(eval("search('motion', 200).filter(r => r.page.startsWith('package')).map(r => r.page).join()").toString(), QString("package/windows"));
+        QCOMPARE(eval("search('snap to a quarter', 200).map(r => r.page).filter((p, i, all) => all.indexOf(p) === i).join()").toString(), QString("system/multitasking"));
+        const QString animationCard = "(function() { const r = search('animation', 200).find(r => r.page === 'accessibility/visual' && r.setting === 'Animation effects'); return r ? findCard(findPage(r.page), r.setting) : undefined })()";
+        QCOMPARE(eval(animationCard + ".path").toString(), QString("animations.enabled"));
+        QCOMPARE(eval("search('Default workspace layout', 200)[0].page").toString(), QString("package/windows"));
         // Like every switch, it comes from the defaults and is saved by path.
         QCOMPARE(backend.value("animations.enabled"), QVariant(true));
-        eval("(function() { const r = search('animation', 200).find(r => r.page.startsWith('package')); return r ? (r.setting === '' ? null : findCard(findPage(r.page), r.setting)) : undefined })().clicked()");
+        eval(animationCard + ".clicked()");
         QCOMPARE(backend.value("animations.enabled"), QVariant(false));
         QCOMPARE(read(dir.path() + "/settings.json"), QJsonObject({{"animations", QJsonObject({{"enabled", false}})}}));
-        QCOMPARE(eval("search('Snapping')[0].page + '|' + search('Snapping')[0].setting").toString(), QString("package/snapping|"));
+        QCOMPARE(eval("search('Taskbar')[0].page").toString(), QString("personalization/taskbar"));
         QTRY_COMPARE(eval("findPage('display').list.length").toInt(), 1);
         QCOMPARE(eval("search('display resolution')[0].page").toString(), QString("display"));
         QCOMPARE(eval("(function() { const r = search('refresh rate', 200).find(r => r.page.startsWith('display')); return r ? (r.setting === '' ? null : findCard(findPage(r.page), r.setting)) : undefined })().title").toString(), QString("Choose a refresh rate"));
@@ -1681,6 +1690,75 @@ private:
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write(contents);
+    }
+
+    // ---------- Folders and files: File Explorer, not Files ----------
+
+    void folderOpenerFollowsTheSetting() {
+        QTemporaryDir dir;
+        const QString settings = dir.path() + "/settings.json";
+        // Nothing said: File Explorer, as the plugin's default.
+        QCOMPARE(FileManagerService::fileManager(settings), QString("explorer"));
+        QFile file(settings);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(R"({"files": {"fileManager": "files"}})");
+        file.close();
+        QCOMPARE(FileManagerService::fileManager(settings), QString("files"));
+        QCOMPARE(FileManagerService::folderOpener("explorer", "/usr/bin/windows-like-settings", true),
+                 (QStringList{"uwsm-app", "--", "/usr/bin/windows-like-settings", "--file-explorer"}));
+        QCOMPARE(FileManagerService::folderOpener("explorer", "/usr/bin/windows-like-settings", false),
+                 (QStringList{"/usr/bin/windows-like-settings", "--file-explorer"}));
+        QCOMPARE(FileManagerService::folderOpener("files", "/usr/bin/windows-like-settings", true), (QStringList{"uwsm-app", "--", "xdg-open"}));
+        QCOMPARE(FileManagerService::folderOpener("files", "/usr/bin/windows-like-settings", false), QStringList{"xdg-open"});
+    }
+
+    void chooseFileOptions() {
+        const QVariantMap options = SystemTools::chooserOptions(
+            {{"title", "Choose a picture"}, {"folder", "~/Pictures"}, {"multiple", true},
+             {"filters", QVariantList{QVariantMap{{"name", "Pictures"}, {"patterns", QStringList{"*.png", "*.jpg"}}}}}});
+        QCOMPARE(options["mode"].toString(), QString("open"));
+        QCOMPARE(options["currentFolder"].toString(), QDir::homePath() + "/Pictures");
+        QVERIFY(options["multiple"].toBool());
+        QCOMPARE(options["currentFilter"].toInt(), 0);
+        QCOMPARE(options["filters"].toList()[0].toMap()["patterns"].toStringList(), (QStringList{"*.png", "*.jpg"}));
+        const QVariantMap save = SystemTools::chooserOptions({{"save", true}, {"multiple", true}, {"currentName", "a.txt"}, {"folder", "file:///tmp"}});
+        QCOMPARE(save["mode"].toString(), QString("save"));
+        QVERIFY(!save["multiple"].toBool());
+        QCOMPARE(save["currentName"].toString(), QString("a.txt"));
+        QCOMPARE(save["currentFolder"].toString(), QString("/tmp"));
+        QCOMPARE(SystemTools::chooserOptions({{"directory", true}})["directory"].toBool(), true);
+        QCOMPARE(SystemTools::chooserOptions({})["currentFilter"].toInt(), -1);
+    }
+
+    void chooseFileCallsBack() {
+        QJSEngine engine;
+        // A dry run (the index, screenshots): nothing opens, nothing is called.
+        SystemTools dry(true);
+        bool asked = false;
+        dry.setChooser([&](const QVariantMap &, std::function<void(const QStringList &, bool)>) { asked = true; });
+        dry.setEngine(&engine);
+        QJSValue never = engine.evaluate("(function (paths) { globalThis.called = true })");
+        dry.chooseFile({}, never);
+        QVERIFY(!asked);
+        QVERIFY(!engine.globalObject().property("called").toBool());
+        QVERIFY(!dry.openFolder(QDir::tempPath()));
+
+        // Chosen: the paths, as an array; cancelled: null.
+        SystemTools tools(false);
+        tools.setEngine(&engine);
+        QVariantMap seen;
+        bool choose = true;
+        tools.setChooser([&](const QVariantMap &options, std::function<void(const QStringList &, bool)> done) {
+            seen = options;
+            done(choose ? QStringList{"/tmp/a.png", "/tmp/b.png"} : QStringList{}, choose);
+        });
+        QJSValue record = engine.evaluate("(function (paths) { globalThis.got = paths === null ? 'null' : (Array.isArray(paths) ? paths.join('|') : 'not an array') })");
+        tools.chooseFile({{"title", "Pick"}, {"multiple", true}}, record);
+        QCOMPARE(seen["title"].toString(), QString("Pick"));
+        QCOMPARE(engine.globalObject().property("got").toString(), QString("/tmp/a.png|/tmp/b.png"));
+        choose = false;
+        tools.chooseFile({}, record);
+        QCOMPARE(engine.globalObject().property("got").toString(), QString("null"));
     }
 };
 

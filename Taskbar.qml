@@ -756,6 +756,21 @@ BarWidget {
     onFileChanged: reload()
   }
 
+  property var appUsage: ({})
+  FileView {
+    id: usageFile
+    path: Quickshell.env("HOME") + "/.local/state/omarchy-windows-like/app-usage.json"
+    printErrors: false
+    atomicWrites: true
+    onLoaded: {
+      try {
+        root.appUsage = JSON.parse(text()) || {}
+      } catch (e) {
+        root.appUsage = {}
+      }
+    }
+  }
+
   Connections {
     target: Hyprland
     function onRawEvent(event) {
@@ -767,6 +782,9 @@ BarWidget {
         if (entry && !entry.noDisplay) {
           root.recents = Model.pushRecent(root.recents, entry.id, 12)
           recentFile.setText(JSON.stringify(root.recents) + "\n")
+          // And how often, for Start's Most used.
+          root.appUsage = Model.countUse(root.appUsage, entry.id)
+          usageFile.setText(JSON.stringify(root.appUsage) + "\n")
         }
       } else if (event.name === "custom" && root.part === "start" && root.onFocusedMonitor) {
         if (event.data === "windows-like-start")
@@ -2233,7 +2251,8 @@ BarWidget {
             }
             var entry = DesktopEntries.byId(item.key)
             // Its jump list: the files it opened lately.
-            var recent = entry ? Model.recentFiles(root.recentText, { id: item.key, name: entry.name, command: entry.command || [] }, 6) : []
+            // Off with Start's "Show recommended files", as on Windows.
+            var recent = entry && cfg.get("start.showRecentFiles", true) ? Model.recentFiles(root.recentText, { id: item.key, name: entry.name, command: entry.command || [] }, 6) : []
             if (recent.length) {
               rows.push({ id: "heading", text: "Recent" })
               for (var r = 0; r < recent.length; r++)

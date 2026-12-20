@@ -333,6 +333,52 @@ void FolderModel::setKinds(const QStringList &kinds) {
     applyRows(filtered(m_all), true);
 }
 
+void FolderModel::setNameFilters(const QStringList &patterns) {
+    if (patterns == m_nameFilters)
+        return;
+    m_nameFilters = patterns;
+    emit filtersChanged();
+    applyRows(filtered(m_all), false);
+}
+
+void FolderModel::setMimeFilters(const QStringList &mimes) {
+    if (mimes == m_mimeFilters)
+        return;
+    m_mimeFilters = mimes;
+    emit filtersChanged();
+    applyRows(filtered(m_all), false);
+}
+
+void FolderModel::setDirsOnly(bool only) {
+    if (only == m_dirsOnly)
+        return;
+    m_dirsOnly = only;
+    emit filtersChanged();
+    applyRows(filtered(m_all), false);
+}
+
+bool FolderModel::passesTypeFilter(const QString &name, const QString &mime, const QStringList &patterns,
+                                   const QStringList &mimes, const QMimeDatabase &db) {
+    if (patterns.isEmpty() && mimes.isEmpty())
+        return true;
+    for (const QString &pattern : patterns) {
+        const QRegularExpression glob(QRegularExpression::wildcardToRegularExpression(pattern),
+                                      QRegularExpression::CaseInsensitiveOption);
+        if (glob.match(name).hasMatch())
+            return true;
+    }
+    const QMimeType type = db.mimeTypeForName(mime);
+    for (const QString &wanted : mimes) {
+        if (wanted == mime || wanted == "*/*" || wanted == "*")
+            return true;
+        if (wanted.endsWith("/*") && mime.startsWith(wanted.chopped(1)))
+            return true;
+        if (type.isValid() && type.inherits(wanted))
+            return true;
+    }
+    return false;
+}
+
 void FolderModel::setSearch(const QString &search) {
     if (search == m_search)
         return;
@@ -361,6 +407,8 @@ void FolderModel::reload() {
 
 bool FolderModel::accepts(const Entry &entry) const {
     if (entry.hidden && !m_showHidden)
+        return false;
+    if (!entry.dir && (m_dirsOnly || !passesTypeFilter(entry.name, entry.mime, m_nameFilters, m_mimeFilters, m_mimes)))
         return false;
     return m_kinds.isEmpty() || m_kinds.contains(entry.kind);
 }

@@ -148,9 +148,22 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
   pinned keeps its place until the shell restarts, as on Windows.
 - When the buttons no longer fit beside the tray, the last ones go behind a
   **•••** button, which opens them in a flyout, as on Windows 11.
-- **Start** (tap **Super** on its own, or click the mark): search, pinned
-  apps, All apps A–Z, and Recommended — apps you used and installed recently,
-  leaving out the ones pinned to Start — with your name and power options.
+- **Start** (tap **Super** on its own, or click the mark), in either of
+  Windows 11's (*Start style* in Settings > Personalization > Start):
+  **New**, Windows 11's since 2025, one page that scrolls from your pinned
+  apps (*Show all* for the rest) to Recommended to All, by category (a tile
+  of four icons for each group: a click on an icon opens that app, anywhere
+  else the whole group), as a grid or as a list with the most used first;
+  or **Original**, the first Windows 11 Start: pages of pinned apps (the wheel
+  or the dots turn them) over Recommended, with *All apps* and *More* a click
+  away. Recommended mixes recently added apps, the files you opened lately
+  ("14m ago", from `recently-used.xbel`) and the apps you use, leaving out
+  the ones pinned to Start; *More pins*, *Default* or *More
+  recommendations* shares the room between them. Search finds apps,
+  settings and those files. Along the bottom: your name (your account's
+  settings, Lock, Sign out), the folders you choose (Settings, File
+  Explorer, Documents, Downloads, Music, Pictures, Videos, your personal
+  folder) and power (Sleep, Shut down, Restart).
   **Super + Alt + Space** opens All apps. Right-click an app, as on Windows
   11: *Open*, pin to or unpin from Start and the taskbar, *Open file
   location* (the folder its program is in; a Windows program's shortcut; for
@@ -171,8 +184,9 @@ Accounts (with your AI subscription accounts), Time & language, Gaming,
 Accessibility, Privacy & security (the firewall and open ports), Updates,
 and Plugin, each with its pages, every setting doing what Omarchy's own
 commands and files do ([more](app/README.md)). Search finds any setting, in
-Settings and from the Start menu. The plugin's own parts are under
-**Plugin > Configuration**; **Display** sets up your monitors the way Windows
+Settings and from the Start menu. The plugin's own settings are where Windows keeps them
+(**Personalization > Taskbar** and **Start**, snapping in **System >
+Multitasking**), the rest under **Plugin > Configuration**; **Display** sets up your monitors the way Windows
 does, all on one page: arrange them by dragging, extend, duplicate or turn
 them off, and change scale, resolution, orientation, refresh rate, variable
 refresh rate, HDR and color, brightness and night light, with *Keep these

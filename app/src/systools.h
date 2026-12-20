@@ -9,6 +9,7 @@ class QJSEngine;
 #include <QProcess>
 #include <QStringList>
 #include <QVariant>
+#include <functional>
 
 // What the Settings pages ask of the system, for QML (`sys`): commands run
 // without a shell, their output handed to a callback; small files read and
@@ -60,6 +61,22 @@ public:
     // callback(exitCode) when the terminal closes.
     Q_INVOKABLE bool terminal(const QStringList &command, const QJSValue &callback = QJSValue());
     Q_INVOKABLE bool openUrl(const QString &url);
+    // A folder, or a file shown in its folder: in File Explorer while it is
+    // picked to open folders (files.fileManager), else with the desktop's
+    // own (Files). create: make the folder first when it isn't there.
+    Q_INVOKABLE bool openFolder(const QString &pathOrFile, bool create = false);
+    // Choosing a file or a folder: File Explorer's Open / Save As dialog,
+    // in this app, whatever the portal is set to. options: { title,
+    // acceptLabel, folder, filters: [{ name, patterns }], multiple,
+    // directory, save, currentName }. callback(paths), or callback(null)
+    // when cancelled. In a dry run nothing opens and it never calls back.
+    Q_INVOKABLE void chooseFile(const QVariantMap &options, const QJSValue &callback);
+    // The dialog's options (FileChooserService's form) for chooseFile's.
+    static QVariantMap chooserOptions(const QVariantMap &options);
+    // How the dialog is shown: set by main (filechooser.h), so this stays
+    // free of the window's parts. done(paths, chosen).
+    using Chooser = std::function<void(const QVariantMap &options, std::function<void(const QStringList &, bool)> done)>;
+    void setChooser(Chooser chooser) { m_chooser = std::move(chooser); }
 
     Q_INVOKABLE QString readFile(const QString &path) const;
     // Written whole and atomically, its folder made first; ~ is the home.
@@ -89,6 +106,7 @@ private:
 
     bool m_dryRun;
     QJSEngine *m_engine = nullptr;
+    Chooser m_chooser;
     QString m_fullName;
     QString m_avatar;
     QString m_hostName;

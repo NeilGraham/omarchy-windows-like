@@ -141,7 +141,7 @@ SettingsPage {
         Button {
             text: qsTr("Open folder")
             flat: true
-            onClicked: sys.openUrl("file://" + sys.home + "/.ssh")
+            onClicked: sys.openFolder(sys.home + "/.ssh")
         }
     }
     LinkCard {

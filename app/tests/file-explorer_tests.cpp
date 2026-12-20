@@ -16,6 +16,7 @@
 
 #include "drives.h"
 #include "explorer.h"
+#include "filechooser.h"
 #include "filemanager.h"
 #include "foldermodel.h"
 #include "theme.h"
@@ -777,6 +778,137 @@ private slots:
 
         qInstallMessageHandler(previous);
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+
+    // ---------- The file dialog (the portal's FileChooser) ----------
+
+    void chooserOptionsParsed() {
+        FileChooserService::registerTypes();
+        QVariantMap options;
+        options["accept_label"] = "_Export";
+        options["multiple"] = true;
+        options["filters"] = QVariant::fromValue(PortalFilters{{"Images", {{0, "*.png"}, {1, "image/jpeg"}}}, {"All", {{0, "*"}}}});
+        // A current filter that isn't among the filters is added and picked.
+        options["current_filter"] = QVariant::fromValue(PortalFilter{"Text", {{1, "text/plain"}}});
+        options["choices"] = QVariant::fromValue(PortalChoices{{"enc", "Encoding", {{"utf8", "UTF-8"}}, "utf8"}, {"ro", "Read-only", {}, "true"}});
+        options["current_folder"] = QByteArray("/tmp/a b\0", 9);
+        options["files"] = QVariant::fromValue(QByteArrayList{QByteArray("/x/one.txt\0", 11), QByteArray("two.txt\0", 8)});
+
+        const QVariantMap open = FileChooserService::parseOptions("OpenFile", "Pick", options);
+        QCOMPARE(open["mode"].toString(), QString("open"));
+        QCOMPARE(open["title"].toString(), QString("Pick"));
+        QCOMPARE(open["acceptLabel"].toString(), QString("_Export"));
+        QVERIFY(open["multiple"].toBool());
+        const QVariantList filters = open["filters"].toList();
+        QCOMPARE(filters.size(), 3);
+        QCOMPARE(filters[0].toMap()["patterns"].toStringList(), QStringList{"*.png"});
+        QCOMPARE(filters[0].toMap()["mimes"].toStringList(), QStringList{"image/jpeg"});
+        QCOMPARE(filters[2].toMap()["name"].toString(), QString("Text"));
+        QCOMPARE(open["currentFilter"].toInt(), 2);
+        const QVariantList choices = open["choices"].toList();
+        QCOMPARE(choices.size(), 2);
+        QCOMPARE(choices[0].toMap()["options"].toList()[0].toMap()["label"].toString(), QString("UTF-8"));
+        QCOMPARE(choices[1].toMap()["options"].toList().size(), 0);
+        QCOMPARE(open["currentFolder"].toString(), QString("/tmp/a b"));
+
+        // Save: never several, never a folder; the files of SaveFiles by name.
+        const QVariantMap save = FileChooserService::parseOptions("SaveFile", "", options);
+        QCOMPARE(save["mode"].toString(), QString("save"));
+        QVERIFY(!save["multiple"].toBool());
+        const QVariantMap saveFiles = FileChooserService::parseOptions("SaveFiles", "", options);
+        QCOMPARE(saveFiles["mode"].toString(), QString("saveFiles"));
+        QCOMPARE(saveFiles["files"].toStringList(), (QStringList{"one.txt", "two.txt"}));
+
+        // A current file names the file and its folder.
+        const QVariantMap named = FileChooserService::parseOptions("SaveFile", "", {{"current_file", QByteArray("/tmp/r.pdf\0", 11)}});
+        QCOMPARE(named["currentName"].toString(), QString("r.pdf"));
+        QCOMPARE(named["currentFile"].toString(), QString("/tmp/r.pdf"));
+        QCOMPARE(named["currentFilter"].toInt(), -1);
+    }
+
+    void chooserResults() {
+        FileChooserService::registerTypes();
+        QVariantMap options;
+        options["filters"] = QVariant::fromValue(PortalFilters{{"Images", {{0, "*.png"}, {1, "image/jpeg"}}}});
+        options["choices"] = QVariant::fromValue(PortalChoices{{"enc", "Encoding", {{"utf8", "UTF-8"}, {"l1", "Western"}}, "utf8"}, {"ro", "Read-only", {}, "false"}});
+        const QVariantMap parsed = FileChooserService::parseOptions("OpenFile", "", options);
+        const QVariantMap results = FileChooserService::results({"/tmp/a b.png", "/tmp/c.png"}, parsed, 0, {{"ro", "true"}});
+        QCOMPARE(results["uris"].toStringList(), (QStringList{"file:///tmp/a%20b.png", "file:///tmp/c.png"}));
+        const PortalFilter filter = results["current_filter"].value<PortalFilter>();
+        QCOMPARE(filter.name, QString("Images"));
+        QCOMPARE(filter.rules.size(), 2);
+        QCOMPARE(filter.rules[1].type, 1u);
+        const PortalPairs picked = results["choices"].value<PortalPairs>();
+        QCOMPARE(picked.size(), 2);
+        QCOMPARE(picked[0].value, QString("utf8")); // as it was
+        QCOMPARE(picked[1].value, QString("true")); // as ticked
+        // No filter picked: none goes back.
+        QVERIFY(!FileChooserService::results({"/tmp/x"}, parsed, -1, {}).contains("current_filter"));
+    }
+
+    void chooserStartFolder() {
+        QTemporaryDir home;
+        qputenv("XDG_CONFIG_HOME", (home.path() + "/config").toUtf8());
+        QDir(home.path()).mkpath("docs");
+        const QString docs = home.path() + "/docs";
+        QCOMPARE(ChooserRequest::startFolderFor("app", {{"mode", "open"}, {"currentFolder", docs}}), docs);
+        QCOMPARE(ChooserRequest::startFolderFor("app", {{"mode", "save"}, {"currentFile", docs + "/x.txt"}}), docs);
+        ChooserRequest::rememberFolder("org.example.App", docs);
+        QCOMPARE(ChooserRequest::startFolderFor("org.example.App", {{"mode", "open"}}), docs);
+        QCOMPARE(ChooserRequest::startFolderFor("other", {{"mode", "open"}}), QDir::homePath());
+
+        // Accepting answers 0 with the uris and remembers the folder; cancelling answers 1.
+        ChooserRequest request("org.example.Second", {{"mode", "open"}});
+        QSignalSpy finished(&request, &ChooserRequest::finished);
+        request.accept({docs + "/a.txt"}, -1, {});
+        request.cancel(); // once only
+        QCOMPARE(finished.size(), 1);
+        QCOMPARE(finished[0][0].toUInt(), 0u);
+        QCOMPARE(ChooserRequest::rememberedFolder("org.example.Second"), docs);
+        ChooserRequest other("x", {{"mode", "save"}});
+        QSignalSpy cancelled(&other, &ChooserRequest::finished);
+        other.cancel();
+        QCOMPARE(cancelled[0][0].toUInt(), 1u);
+        qunsetenv("XDG_CONFIG_HOME");
+    }
+
+    void typeFilter() {
+        QMimeDatabase db;
+        QVERIFY(FolderModel::passesTypeFilter("a.PNG", "image/png", {"*.png"}, {}, db));
+        QVERIFY(!FolderModel::passesTypeFilter("a.txt", "text/plain", {"*.png"}, {}, db));
+        QVERIFY(FolderModel::passesTypeFilter("a.jpg", "image/jpeg", {}, {"image/*"}, db));
+        QVERIFY(FolderModel::passesTypeFilter("a.c", "text/x-csrc", {}, {"text/plain"}, db)); // a kind of text
+        QVERIFY(FolderModel::passesTypeFilter("anything", "", {}, {}, db));
+    }
+
+    // sys.chooseFile's window in Settings: File Explorer's QML with an
+    // Explorer and Drives of its own, answered as a person would.
+    void dialogWindowOfItsOwn() {
+        QTemporaryDir dir;
+        qputenv("XDG_CONFIG_HOME", dir.filePath("config").toUtf8());
+        write(dir.filePath("Docs/report.txt"), "report");
+        warnings.clear();
+        const auto previous = qInstallMessageHandler(collectWarnings);
+        Translator translator(dir.filePath("language"), ":/i18n");
+        Theme theme(dir.path());
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        auto *request = new ChooserRequest("windows-like-settings",
+                                           FileChooserService::parseOptions("OpenFile", "Choose", {{"current_folder", dir.filePath("Docs").toUtf8()}}), &engine);
+        QSignalSpy finished(request, &ChooserRequest::finished);
+        QObject *window = request->openWindow(&engine, true);
+        QVERIFY(window);
+        QTRY_VERIFY(window->property("location").toString() == dir.filePath("Docs"));
+        QMetaObject::invokeMethod(window, "testChoose", Q_ARG(QVariant, QString("report.txt")));
+        QCOMPARE(finished.size(), 1);
+        QCOMPARE(finished[0][0].toUInt(), 0u);
+        QCOMPARE(request->chosenPaths(), QStringList{dir.filePath("Docs/report.txt")});
+        QCoreApplication::processEvents();
+        qInstallMessageHandler(previous);
+        qunsetenv("XDG_CONFIG_HOME");
+        const QStringList qml = warnings.filter("qrc:/");
+        QVERIFY2(qml.isEmpty(), qPrintable(qml.join("\n")));
     }
 };
 

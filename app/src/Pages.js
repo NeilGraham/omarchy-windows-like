@@ -8,8 +8,6 @@ var sources = {
     "display": "DisplayPage.qml",
     "plugin": "PluginPage.qml",
     "package": "PackagePage.qml",
-    "package/taskbar": "TaskbarPage.qml",
-    "package/snapping": "SnappingPage.qml",
     "package/windows": "WindowsPage.qml",
     "compatibility": "CompatibilityPage.qml",
     "compatibility/versions": "CompatVersionsPage.qml",

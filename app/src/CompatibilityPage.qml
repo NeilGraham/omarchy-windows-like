@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import "Icons.js" as Icons
 
@@ -146,35 +145,26 @@ SettingsPage {
 
     ConfirmDialog { id: confirm }
 
-    FileDialog {
-        id: programDialog
-        title: qsTr("Run a Windows program")
-        nameFilters: [qsTr("Windows programs (*.exe *.msi *.bat *.cmd *.lnk)"), qsTr("All files (*)")]
-        onAccepted: compat.run(selectedFile)
+    // Files and folders are chosen in File Explorer's Open dialog (sys.chooseFile).
+    readonly property var programFilters: [{ name: qsTr("Windows programs"), patterns: ["*.exe", "*.msi", "*.bat", "*.cmd", "*.lnk"] },
+                                           { name: qsTr("All files"), patterns: ["*"] }]
+    function chooseProgram() {
+        sys.chooseFile({ title: qsTr("Run a Windows program"), filters: programFilters },
+                       paths => { if (paths && paths.length > 0) compat.run(paths[0]) })
     }
-    FileDialog {
-        id: separateDialog
-        title: qsTr("Install into its own separate Windows")
-        nameFilters: [qsTr("Installers (*.exe *.msi)"), qsTr("All files (*)")]
-        onAccepted: compat.runSeparate(selectedFile, "")
+    function chooseInstaller() {
+        sys.chooseFile({ title: qsTr("Install into its own separate Windows"),
+                         filters: [{ name: qsTr("Installers"), patterns: ["*.exe", "*.msi"] }, { name: qsTr("All files"), patterns: ["*"] }] },
+                       paths => { if (paths && paths.length > 0) compat.runSeparate(paths[0], "") })
     }
-    FileDialog {
-        id: customFileDialog
-        title: qsTr("Choose a wine program")
-        onAccepted: backend.setValue("compatibility.customPath", compat.pathOf(selectedFile))
+    function chooseCustom(folderToo) {
+        sys.chooseFile(folderToo ? { title: qsTr("Choose a Proton folder"), directory: true }
+                                 : { title: qsTr("Choose a wine program") },
+                       paths => { if (paths && paths.length > 0) backend.setValue("compatibility.customPath", compat.pathOf(paths[0])) })
     }
-    FolderDialog {
-        id: customFolderDialog
-        title: qsTr("Choose a Proton folder")
-        onAccepted: backend.setValue("compatibility.customPath", compat.pathOf(selectedFolder))
-    }
-    FolderDialog {
-        id: moveDialog
-        property var folder: ({})
-        title: qsTr("Choose a folder")
-        onAccepted: {
-            const target = compat.pathOf(selectedFolder)
-            const moving = folder
+    function chooseMoveTarget(moving) {
+        sys.chooseFile({ title: qsTr("Choose a folder"), directory: true, folder: explorerParent(moving.path) }, paths => {
+            const target = paths && paths.length > 0 ? compat.pathOf(paths[0]) : ""
             if (target === "" || target === moving.path)
                 return
             confirm.ask({
@@ -184,7 +174,11 @@ SettingsPage {
                 confirmText: qsTr("Move"),
                 accepted: () => page.closingFirst(() => compat.moveFolder(moving.key, target))
             })
-        }
+        })
+    }
+    function explorerParent(path) {
+        const cut = String(path).replace(/\/+$/, "").lastIndexOf("/")
+        return cut > 0 ? String(path).slice(0, cut) : ""
     }
 
     // ---------- Status ----------
@@ -256,8 +250,8 @@ SettingsPage {
                 Accessible.name: qsTr("Custom build")
                 onEditingFinished: if (text !== page.setting("customPath", "")) backend.setValue("compatibility.customPath", text)
             }
-            ActionButton { text: qsTr("Folder…"); onClicked: customFolderDialog.open() }
-            ActionButton { text: qsTr("File…"); onClicked: customFileDialog.open() }
+            ActionButton { text: qsTr("Folder…"); onClicked: page.chooseCustom(true) }
+            ActionButton { text: qsTr("File…"); onClicked: page.chooseCustom(false) }
         }
     }
     LinkCard {
@@ -300,7 +294,7 @@ SettingsPage {
 
     ChoiceCard {
         title: qsTr("Open folders with")
-        description: qsTr("What “Open folder” and “Show in folder” in a Windows program open: the real folder in Files, or the file explorer that comes with Proton and Wine. A program that is open already changes when it next starts.")
+        description: qsTr("What “Open folder” and “Show in folder” in a Windows program open: the real folder, in File Explorer (or Files, as picked in Windows & tabs), or the file explorer that comes with Proton and Wine. A program that is open already changes when it next starts.")
         options: [{ value: true, label: qsTr("Files") }, { value: false, label: qsTr("Windows file explorer") }]
         current: page.setting("openFolders", true)
         onChosen: value => backend.setValue("compatibility.openFolders", value)
@@ -363,10 +357,7 @@ SettingsPage {
                 visible: folderCard.modelData.movable
                 enabled: compat.available && !compat.busy
                 Accessible.name: qsTr("Change where %1 is").arg(folderCard.modelData.label)
-                onClicked: {
-                    moveDialog.folder = folderCard.modelData
-                    moveDialog.open()
-                }
+                onClicked: page.chooseMoveTarget(folderCard.modelData)
             }
         }
     }
@@ -525,11 +516,11 @@ SettingsPage {
         below: Flow {
             Layout.fillWidth: true
             spacing: 8
-            ActionButton { text: qsTr("Run a program…"); enabled: compat.available; onClicked: programDialog.open() }
+            ActionButton { text: qsTr("Run a program…"); enabled: compat.available; onClicked: page.chooseProgram() }
             ActionButton {
                 text: qsTr("Install into its own separate Windows…")
                 enabled: compat.available
-                onClicked: separateDialog.open()
+                onClicked: page.chooseInstaller()
             }
             Repeater {
                 model: [

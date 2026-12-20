@@ -1,7 +1,9 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
+import Quickshell.Widgets
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -28,8 +30,8 @@ KeyboardPanel {
   readonly property bool classic: settings && settings.get("taskbar.style", "windows11") === "classic"
   readonly property var appLibrary: host ? host.appLibrary : null
 
-  contentWidth: Style.space(classic ? 600 : 640)
-  contentHeight: Math.min(Style.space(classic ? 560 : 660), roomOnScreen)
+  contentWidth: Style.space(classic ? 600 : newStart ? 720 : 640)
+  contentHeight: Math.min(Style.space(classic ? 560 : newStart ? 740 : 660), roomOnScreen)
   centerOnBar: !classic
   focusTarget: search
 
@@ -58,10 +60,15 @@ KeyboardPanel {
     query = ""
     search.text = ""
     pageMotion = false
-    page = view === "all" || classic ? "all" : "home"
+    page = (view === "all" || classic) && !newStart ? "all" : "home"
     pageMotion = true
     selected = 0
     powerOpen = false
+    accountOpen = false
+    viewMenuOpen = false
+    openGroup = null
+    showAllPins = false
+    pinPage = 0
     pinTarget = null
     pinDragFrom = -1
     pinDragTo = -1
@@ -198,7 +205,14 @@ KeyboardPanel {
   }
   readonly property var settingResults: query === "" || !settingsAppThere ? [] : Model.settingsMatches(settingsIndex, query, 5)
   // Apps first, then settings: what the arrows step through.
-  readonly property int resultCount: results.length + settingResults.length
+  // The files opened lately whose names have what was typed.
+  readonly property var docResults: {
+    var q = query.trim().toLowerCase()
+    if (q === "")
+      return []
+    return root.recentDocs.filter(function(d) { return d.name.toLowerCase().indexOf(q) >= 0 }).slice(0, 4)
+  }
+  readonly property int resultCount: results.length + settingResults.length + docResults.length
 
   function openSetting(row) {
     if (!row)
@@ -210,8 +224,10 @@ KeyboardPanel {
   function activateResult(i) {
     if (i < results.length)
       root.launch(results[i])
-    else
+    else if (i < results.length + settingResults.length)
       root.openSetting(settingResults[i - results.length])
+    else
+      root.openFile(docResults[i - results.length - settingResults.length].path)
   }
 
   // DesktopEntries.byId() is no binding dependency, and a rescan (any
@@ -255,10 +271,170 @@ KeyboardPanel {
     var rows = Model.recommendations(fresh ? root.installed : [], recent ? (root.recents || []) : [], pinned, function(id) {
       var entry = DesktopEntries.byId(id)
       return entry && !entry.noDisplay ? String(entry.id) : ""
-    }, 8)
+    }, 20)
     return rows.map(function(r) {
       return { entry: DesktopEntries.byId(r.id), why: r.why === "installed" ? "Recently installed" : "Recently used" }
     })
+  }
+
+  // ---------- Windows 11's two Starts ----------
+  //
+  // start.layout: "new" (2025: one scrolling page, Pinned, Recommended and
+  // All) or "original" (pinned pages, Recommended, All apps behind a
+  // button); start.pinnedLayout gives pins or recommendations more rows.
+
+  readonly property bool newStart: !classic && (!settings || settings.get("start.layout", "new") !== "original")
+  readonly property var rows: Model.startRows(newStart ? "new" : "original", settings ? settings.get("start.pinnedLayout", "default") : "default")
+  readonly property string allView: { var v = settings ? settings.get("start.allView", "category") : "category"; return ["category", "grid", "list"].indexOf(v) >= 0 ? v : "category" }
+  property bool showAllPins: false
+  property bool accountOpen: false
+  property bool viewMenuOpen: false
+  property var openGroup: null
+  // The original Start's pages of pins.
+  property int pinPage: 0
+  readonly property int pinsPerPage: rows.pins * rows.pinColumns
+  readonly property int pinPages: Math.max(1, Math.ceil(pinnedApps.length / pinsPerPage))
+  readonly property int pinOffset: newStart || classic ? 0 : pinPage * pinsPerPage
+  onPinPagesChanged: if (pinPage >= pinPages) pinPage = pinPages - 1
+
+  function closeMenus() {
+    root.pinTarget = null
+    root.powerOpen = false
+    root.accountOpen = false
+    root.viewMenuOpen = false
+    root.openGroup = null
+  }
+
+  // The files opened lately (recently-used.xbel), for Recommended.
+  readonly property bool showFiles: !settings || settings.get("start.showRecentFiles", true)
+  property string recentXbel: ""
+  property FileView recentXbelFile: FileView {
+    path: root.showFiles ? (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/recently-used.xbel" : ""
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.recentXbel = text()
+    onFileChanged: reload()
+  }
+  readonly property var recentDocs: showFiles ? Model.recentDocuments(recentXbel, 18) : []
+
+  // Recommended, as Windows mixes it: recently added apps first, then the
+  // files opened lately taking turns with the apps used lately.
+  readonly property var recommendedAll: {
+    var now = new Date()
+    var apps = root.recommended.map(function(r) { return { kind: "app", entry: r.entry, subtitle: r.why } })
+    var added = apps.filter(function(a) { return a.subtitle === "Recently installed" })
+    var used = apps.filter(function(a) { return a.subtitle !== "Recently installed" })
+    var files = root.recentDocs.map(function(d) {
+      return { kind: "file", path: d.path, name: d.name, mime: d.mime, subtitle: Model.timeAgo(d.modified, now) }
+    })
+    added.forEach(function(a) { a.subtitle = "Recently added" })
+    var out = added.slice(0, 2)
+    var rest = added.slice(2)
+    for (var i = 0; i < Math.max(files.length, used.length, rest.length); i++) {
+      if (i < files.length) out.push(files[i])
+      if (i < used.length) out.push(used[i])
+      if (i < rest.length) out.push(rest[i])
+    }
+    // Then the apps opened most that aren't pinned or listed yet.
+    var listed = {}
+    out.forEach(function(r) { if (r.kind === "app" && r.entry) listed[r.entry.id] = true })
+    var pinned = (settings ? settings.get("start.pinned", []) : []) || []
+    root.frequentApps.forEach(function(e) {
+      if (!listed[e.id] && pinned.indexOf(e.id) < 0)
+        out.push({ kind: "app", entry: e, subtitle: "Frequently used" })
+    })
+    return out.slice(0, 30)
+  }
+
+  // How often each app is opened (the taskbar counts, app-usage.json), for
+  // Most used at the top of All as a list.
+  property var usage: ({})
+  property FileView usageFile: FileView {
+    path: Quickshell.env("HOME") + "/.local/state/omarchy-windows-like/app-usage.json"
+    watchChanges: true
+    printErrors: false
+    onLoaded: {
+      try { root.usage = JSON.parse(text()) || {} } catch (e) { root.usage = {} }
+    }
+    onFileChanged: reload()
+  }
+  readonly property var frequentApps: {
+    var revision = DesktopEntries.applications.values
+    if (settings && !settings.get("start.showRecent", true))
+      return []
+    return Model.mostUsed(root.usage, function(id) {
+      var e = DesktopEntries.byId(id)
+      return e && !e.noDisplay ? String(e.id) : ""
+    }, 12).map(function(id) { return DesktopEntries.byId(id) }).filter(function(e) { return !!e })
+  }
+  readonly property var mostUsedApps: {
+    var revision = DesktopEntries.applications.values
+    if (settings && !settings.get("start.showRecent", true))
+      return []
+    return Model.mostUsed(root.usage, function(id) {
+      var e = DesktopEntries.byId(id)
+      return e && !e.noDisplay ? String(e.id) : ""
+    }, 5).map(function(id) { return DesktopEntries.byId(id) }).filter(function(e) { return !!e })
+  }
+
+  // Your picture (~/.face), when there is one.
+  property string faceUrl: ""
+  property FileView faceFile: FileView {
+    path: Quickshell.env("HOME") + "/.face"
+    printErrors: false
+    blockLoading: false
+    onLoaded: root.faceUrl = "file://" + path
+    onLoadFailed: root.faceUrl = ""
+  }
+
+  readonly property var appGroups: Model.groupByCategory(allApps(), function(e) { return e && e.categories ? e.categories : [] })
+
+  // The folders beside Power (start.folders), in Windows' order: the
+  // folders, then File Explorer and Settings.
+  readonly property var folderChoices: [
+    { id: "documents", tip: "Documents", dir: "DOCUMENTS", path: "M6 3h8l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M14 3v4h4 M8.5 12h7 M8.5 15h7 M8.5 18h4" },
+    { id: "downloads", tip: "Downloads", dir: "DOWNLOAD", path: "M12 3v12 M7 10l5 5 5-5 M4 17v3h16v-3" },
+    { id: "music", tip: "Music", dir: "MUSIC", path: "M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0z M20 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0z" },
+    { id: "pictures", tip: "Pictures", dir: "PICTURES", path: "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M3 16l5-5 5 5 3-3 5 5 M15.5 8.5h.01" },
+    { id: "videos", tip: "Videos", dir: "VIDEOS", path: "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M10 9v6l5-3z" },
+    { id: "home", tip: "Personal folder", path: "M12 3.5a4 4 0 1 1 0 8a4 4 0 1 1 0-8z M4.5 20.5a7.5 7.5 0 0 1 15 0z" },
+    { id: "explorer", tip: "File Explorer" },
+    { id: "settings", tip: "Settings" }
+  ]
+  readonly property var footerFolders: {
+    var fallback = ["documents", "downloads", "settings"]
+    var chosen = (settings ? settings.get("start.folders", fallback) : fallback) || []
+    return folderChoices.filter(function(f) { return chosen.indexOf(f.id) >= 0 })
+  }
+
+  function folderAppIcon(id) {
+    if (id === "explorer")
+      return root.host ? root.host.iconFor({ icon: "windows-like-file-explorer" }, "windows-like-file-explorer") : Quickshell.iconPath("windows-like-file-explorer", "system-file-manager")
+    return root.footerIcon({ act: "settings" })
+  }
+
+  function openFolder(id) {
+    if (id === "settings")
+      return root.openSettings()
+    root.close()
+    if (id === "explorer") {
+      Quickshell.execDetached(["sh", "-c", "command -v windows-like-settings >/dev/null && exec uwsm-app -- windows-like-settings --file-explorer || exec xdg-open \"$HOME\""])
+      return
+    }
+    var f = root.folderChoices.filter(function(c) { return c.id === id })[0]
+    // xdg-user-dir says where each one is (Downloads in another language…).
+    Quickshell.execDetached(["sh", "-c", "d=$HOME; [ -n \"$1\" ] && d=$(xdg-user-dir \"$1\" 2>/dev/null || echo \"$HOME\"); exec xdg-open \"$d\"", "sh", f && f.dir ? f.dir : ""])
+  }
+
+  function openFile(path) {
+    root.close()
+    Quickshell.execDetached(["xdg-open", path])
+  }
+
+  // A file's icon from the icon theme, by its type.
+  function fileIcon(mime) {
+    var name = String(mime || "").replace("/", "-")
+    return Quickshell.iconPath(name !== "" ? name : "text-x-generic", "text-x-generic")
   }
 
   // ---------- Actions ----------
@@ -371,7 +547,8 @@ KeyboardPanel {
   // Where a tile at `index` sits in a grid of `columns`, cells `pitchX` by
   // `pitchY` apart.
   function pinCellAt(index, columns, pitchX, pitchY) {
-    return Qt.point((index % columns) * pitchX, Math.floor(index / columns) * pitchY)
+    var i = index - root.pinOffset
+    return Qt.point((i % columns) * pitchX, Math.floor(i / columns) * pitchY)
   }
 
   function movePinDrag(from, dx, dy, columns, pitchX, pitchY) {
@@ -381,7 +558,7 @@ KeyboardPanel {
     var row = Math.max(0, Math.floor((start.y + dy + pitchY / 2) / pitchY))
     root.pinDragFrom = from
     root.pinDragDelta = Qt.point(dx, dy)
-    root.pinDragTo = Math.max(0, Math.min(n - 1, row * columns + col))
+    root.pinDragTo = Math.max(root.pinOffset, Math.min(n - 1, root.pinOffset + row * columns + col))
   }
 
   function endPinDrag(commit) {
@@ -644,6 +821,236 @@ KeyboardPanel {
     }
   }
 
+  // A recommended app or file: its icon, its name, and why (Recently
+  // added, 14m ago).
+  component RecTile: Rectangle {
+    id: rec
+    required property var item
+    radius: Math.max(Style.cornerRadius, 6)
+    color: recMouse.pressed ? Style.pressedFill : (recMouse.containsMouse ? Style.hoverFill : "transparent")
+    Image {
+      id: recIcon
+      x: Style.space(10)
+      anchors.verticalCenter: parent.verticalCenter
+      width: Style.space(28)
+      height: width
+      sourceSize.width: width * 2
+      sourceSize.height: height * 2
+      source: rec.item.kind === "file" ? root.fileIcon(rec.item.mime) : root.iconOf(rec.item.entry)
+      asynchronous: String(source).indexOf("file:") === 0
+    }
+    Column {
+      anchors.left: recIcon.right
+      anchors.leftMargin: Style.space(10)
+      anchors.right: parent.right
+      anchors.rightMargin: Style.space(8)
+      anchors.verticalCenter: parent.verticalCenter
+      Label {
+        width: parent.width
+        text: rec.item.kind === "file" ? rec.item.name : root.nameOf(rec.item.entry)
+      }
+      Label {
+        width: parent.width
+        visible: text !== ""
+        text: rec.item.subtitle || ""
+        opacity: 0.6
+        font.pixelSize: Style.font.caption
+      }
+    }
+    MouseArea {
+      id: recMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
+      cursorShape: Qt.PointingHandCursor
+      onClicked: function(mouse) {
+        if (rec.item.kind === "file")
+          root.openFile(rec.item.path)
+        else if (mouse.button === Qt.RightButton)
+          root.openPinMenu(rec.item.entry, rec, mouse)
+        else
+          root.launch(rec.item.entry)
+      }
+    }
+  }
+
+  // A category of All: four of its apps in a square, its name under it.
+  // The first three open with a click; the fourth corner shows how many
+  // more there are, and anywhere else opens the whole group.
+  component CategoryTile: Column {
+    id: cat
+    required property var group
+    spacing: Style.space(6)
+    Rectangle {
+      id: catFace
+      width: parent.width
+      height: width
+      radius: Math.max(Style.cornerRadius, 8)
+      color: catMouse.containsMouse ? Style.hoverFill : Style.normalFill
+      border.color: Style.normalBorderColor
+      MouseArea {
+        id: catMouse
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.openGroup = cat.group
+      }
+      Grid {
+        anchors.centerIn: parent
+        columns: 2
+        spacing: catFace.width * 0.12
+        Repeater {
+          model: cat.group.apps.slice(0, cat.group.apps.length > 4 ? 3 : 4)
+          Image {
+            required property var modelData
+            width: catFace.width * 0.26
+            height: width
+            sourceSize.width: width * 2
+            sourceSize.height: height * 2
+            source: root.iconOf(modelData)
+            asynchronous: String(source).indexOf("file:") === 0
+            MouseArea {
+              anchors.fill: parent
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.launch(parent.modelData)
+            }
+          }
+        }
+        // The rest, as four small icons, like Windows' folder corner.
+        Grid {
+          visible: cat.group.apps.length > 4
+          columns: 2
+          spacing: 2
+          width: catFace.width * 0.26
+          Repeater {
+            model: cat.group.apps.length > 4 ? cat.group.apps.slice(3, 7) : []
+            Image {
+              required property var modelData
+              width: (catFace.width * 0.26 - 2) / 2
+              height: width
+              sourceSize.width: width * 2
+              sourceSize.height: height * 2
+              source: root.iconOf(modelData)
+              asynchronous: String(source).indexOf("file:") === 0
+            }
+          }
+        }
+      }
+    }
+    Label {
+      width: parent.width
+      horizontalAlignment: Text.AlignHCenter
+      text: cat.group.title
+      font.pixelSize: Style.font.caption
+    }
+  }
+
+  // A small arrow to turn the pinned page.
+  component PageArrow: Rectangle {
+    id: arrow
+    property bool up: true
+    signal clicked()
+    anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
+    width: Style.space(18)
+    height: Style.space(18)
+    radius: Math.max(Style.cornerRadius, 4)
+    color: arrowMouse.containsMouse ? Style.hoverFill : "transparent"
+    Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
+    LineIcon {
+      anchors.centerIn: parent
+      size: Style.space(14)
+      path: arrow.up ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"
+    }
+    MouseArea {
+      id: arrowMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: arrow.clicked()
+    }
+  }
+
+  // A line icon from SVG path data on a 24 grid, in the menu's text color.
+  component LineIcon: Shape {
+    id: line
+    property string path
+    property real size: 20
+    width: size
+    height: size
+    preferredRendererType: Shape.CurveRenderer
+    ShapePath {
+      strokeColor: Commons.Color.popups.text
+      strokeWidth: 1.6 * 24 / line.size
+      fillColor: "transparent"
+      capStyle: ShapePath.RoundCap
+      joinStyle: ShapePath.RoundJoin
+      scale: Qt.size(line.size / 24, line.size / 24)
+      PathSvg { path: line.path }
+    }
+  }
+
+  // A small menu of rows (power, your account, the view of All); a row
+  // `checked` gets a tick.
+  component PopupList: Rectangle {
+    id: popup
+    property var rows: []
+    property string checked: ""
+    signal chosen(var row)
+    z: 10
+    width: Style.space(220)
+    height: popupColumn.implicitHeight + Style.space(12)
+    radius: Math.max(Style.cornerRadius, 6)
+    color: Commons.Color.popups.background
+    border.color: Commons.Color.popups.border
+    border.width: 1
+    Column {
+      id: popupColumn
+      anchors.centerIn: parent
+      width: parent.width - Style.space(12)
+      Repeater {
+        model: popup.rows
+        Rectangle {
+          required property var modelData
+          readonly property bool separator: modelData.separator === true
+          width: popupColumn.width
+          height: separator ? Style.space(9) : Style.space(34)
+          radius: Math.max(Style.cornerRadius, 4)
+          color: !separator && rowMouse.containsMouse ? Style.hoverFill : "transparent"
+          Rectangle {
+            visible: parent.separator
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width
+            height: 1
+            color: Commons.Color.popups.text
+            opacity: 0.15
+          }
+          Label {
+            visible: !parent.separator
+            anchors.verticalCenter: parent.verticalCenter
+            x: Style.space(10)
+            text: parent.modelData.text || ""
+          }
+          Label {
+            visible: !parent.separator && popup.checked !== "" && parent.modelData.id === popup.checked
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.right: parent.right
+            anchors.rightMargin: Style.space(10)
+            text: "✓"
+            color: Commons.Color.accent
+          }
+          MouseArea {
+            id: rowMouse
+            anchors.fill: parent
+            enabled: !parent.separator
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: popup.chosen(parent.modelData)
+          }
+        }
+      }
+    }
+  }
+
   component SectionTitle: Item {
     property alias text: title.text
     property string action: ""
@@ -721,10 +1128,9 @@ KeyboardPanel {
 
     Keys.onPressed: function(event) {
       if (event.key === Qt.Key_Escape) {
-        if (root.pinTarget || root.powerOpen) {
-          root.pinTarget = null
-          root.powerOpen = false
-        } else if (root.query === "" && root.page === "all" && !root.classic && root.view !== "all")
+        if (root.pinTarget || root.powerOpen || root.accountOpen || root.viewMenuOpen || root.openGroup) {
+          root.closeMenus()
+        } else if (root.query === "" && root.page !== "home" && !root.classic && (root.view !== "all" || root.page === "recommended"))
           root.page = "home"
         else
           root.close()
@@ -756,7 +1162,7 @@ KeyboardPanel {
         anchors.verticalCenter: parent.verticalCenter
         x: Style.space(14)
         visible: search.text === ""
-        text: root.settingsAppThere ? "Search for apps and settings" : "Search for apps"
+        text: root.settingsAppThere ? (root.showFiles ? "Search for apps, settings, and documents" : "Search for apps and settings") : "Search for apps"
         opacity: 0.55
       }
       FilterInput {
@@ -785,8 +1191,8 @@ KeyboardPanel {
       spacing: Style.space(2)
       SectionTitle {
         width: parent.width
-        visible: root.results.length > 0 || root.settingResults.length === 0
-        text: root.results.length ? "Best matches" : root.settingsAppThere ? "No apps or settings match" : "No apps match"
+        visible: root.results.length > 0 || (root.settingResults.length === 0 && root.docResults.length === 0)
+        text: root.results.length ? "Best matches" : root.settingsAppThere ? "Nothing matches" : "No apps match"
       }
       Repeater {
         model: root.results
@@ -818,12 +1224,60 @@ KeyboardPanel {
           onActivated: root.openSetting(modelData)
         }
       }
+      SectionTitle {
+        width: parent.width
+        visible: root.docResults.length > 0
+        text: "Documents"
+      }
+      Repeater {
+        model: root.docResults
+        Rectangle {
+          required property var modelData
+          required property int index
+          readonly property bool current: root.results.length + root.settingResults.length + index === root.selected
+          width: parent.width
+          height: Style.space(42)
+          radius: Math.max(Style.cornerRadius, 6)
+          color: docMouse.containsMouse || current ? Style.hoverFill : "transparent"
+          Image {
+            id: docIcon
+            x: Style.space(10)
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(28)
+            height: width
+            sourceSize.width: width * 2
+            sourceSize.height: height * 2
+            source: root.fileIcon(parent.modelData.mime)
+          }
+          Column {
+            anchors.left: docIcon.right
+            anchors.leftMargin: Style.space(10)
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            Label { width: parent.width; text: parent.parent.modelData.name }
+            Label {
+              width: parent.width
+              text: parent.parent.modelData.path.replace(Quickshell.env("HOME"), "~")
+              opacity: 0.6
+              font.pixelSize: Style.font.caption
+              elide: Text.ElideMiddle
+            }
+          }
+          MouseArea {
+            id: docMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.openFile(parent.modelData.path)
+          }
+        }
+      }
     }
 
-    // ----- Windows 11 -----
+    // ----- Windows 11: the original Start (pinned pages, then Recommended) -----
     Item {
       id: home
-      visible: !root.classic && root.query === ""
+      visible: !root.classic && !root.newStart && root.query === ""
       anchors.top: searchBox.bottom
       anchors.topMargin: Style.space(14)
       anchors.bottom: footer.top
@@ -855,24 +1309,84 @@ KeyboardPanel {
           action: "All apps  ›"
           onActionClicked: root.page = "all"
         }
-        Grid {
-          id: pinnedGrid
-          columns: 6
+        // A page of pins at a time, the dots beside it saying which; the
+        // wheel turns the page, as on Windows.
+        Item {
           width: parent.width
-          readonly property real cell: width / columns
-          Repeater {
-            model: root.pinnedApps
-            AppTile {
-              required property var modelData
-              required property int index
-              width: pinnedGrid.cell
-              height: Style.space(84)
-              entry: modelData
-              pinIndex: index
-              gridColumns: pinnedGrid.columns
-              pitchX: pinnedGrid.cell
-              pitchY: Style.space(84)
-              onActivated: root.launch(modelData)
+          height: pinnedGrid.rowsShown * pinnedGrid.pitch
+          Grid {
+            id: pinnedGrid
+            columns: root.rows.pinColumns
+            width: parent.width - Style.space(20)
+            readonly property real cell: width / columns
+            readonly property real pitch: Style.space(84)
+            readonly property int rowsShown: Math.max(1, Math.min(root.rows.pins, Math.ceil(root.pinnedApps.length / columns)))
+            Repeater {
+              model: root.pinnedApps.slice(root.pinPage * root.pinsPerPage, (root.pinPage + 1) * root.pinsPerPage)
+              AppTile {
+                required property var modelData
+                required property int index
+                width: pinnedGrid.cell
+                height: pinnedGrid.pitch
+                entry: modelData
+                pinIndex: root.pinPage * root.pinsPerPage + index
+                gridColumns: pinnedGrid.columns
+                pitchX: pinnedGrid.cell
+                pitchY: pinnedGrid.pitch
+                onActivated: root.launch(modelData)
+              }
+            }
+          }
+          HoverHandler { id: pinsHover }
+          // Up and down beside the dots while the pointer is over the pins,
+          // as Windows shows them, to turn the page.
+          Column {
+            visible: root.pinPages > 1
+            anchors.right: parent.right
+            anchors.rightMargin: -Style.space(4)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(4)
+            PageArrow {
+              up: true
+              opacity: pinsHover.hovered && root.pinPage > 0 ? 1 : 0
+              enabled: root.pinPage > 0
+              onClicked: root.pinPage--
+            }
+            Item { width: 1; height: Style.space(2) }
+            Column {
+              anchors.horizontalCenter: parent.horizontalCenter
+              spacing: Style.space(6)
+              Repeater {
+              model: root.pinPages
+              Rectangle {
+                required property int index
+                width: Style.space(5)
+                height: width
+                radius: width / 2
+                color: Commons.Color.popups.text
+                opacity: index === root.pinPage ? 0.9 : 0.3
+                MouseArea {
+                  anchors.fill: parent
+                  anchors.margins: -Style.space(4)
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.pinPage = parent.index
+                }
+              }
+            }
+            }
+            Item { width: 1; height: Style.space(2) }
+            PageArrow {
+              up: false
+              opacity: pinsHover.hovered && root.pinPage < root.pinPages - 1 ? 1 : 0
+              enabled: root.pinPage < root.pinPages - 1
+              onClicked: root.pinPage++
+            }
+          }
+          WheelHandler {
+            enabled: root.pinPages > 1
+            onWheel: function(event) {
+              var step = event.angleDelta.y < 0 ? 1 : event.angleDelta.y > 0 ? -1 : 0
+              root.pinPage = Math.max(0, Math.min(root.pinPages - 1, root.pinPage + step))
             }
           }
         }
@@ -890,27 +1404,28 @@ KeyboardPanel {
         }
 
         SectionTitle {
-          visible: root.recommended.length > 0
+          visible: root.recommendedAll.length > 0
           width: parent.width
           text: "Recommended"
+          action: root.recommendedAll.length > recGrid.shown ? "More  ›" : ""
+          onActionClicked: root.page = "recommended"
         }
         Grid {
           id: recGrid
-          columns: 2
+          columns: root.rows.recColumns
           width: parent.width
-          // Whole rows only, in the room left above the footer.
+          // As many rows as the layout gives Recommended, whole rows only,
+          // in the room left above the footer.
           readonly property int rowHeight: Style.space(52)
-          readonly property int room: Math.max(0, Math.floor((home.height - y) / rowHeight)) * columns
+          readonly property int room: Math.max(0, Math.floor((home.height - y) / rowHeight))
+          readonly property int shown: Math.min(room, root.rows.recs) * columns
           Repeater {
-            model: root.recommended.slice(0, recGrid.room)
-            AppTile {
+            model: root.recommendedAll.slice(0, recGrid.shown)
+            RecTile {
               required property var modelData
-              width: recGrid.width / 2
+              width: recGrid.width / recGrid.columns
               height: recGrid.rowHeight
-              wide: true
-              entry: modelData.entry
-              subtitle: modelData.why
-              onActivated: root.launch(modelData.entry)
+              item: modelData
             }
           }
         }
@@ -943,6 +1458,226 @@ KeyboardPanel {
           anchors.top: allTitle.bottom
           anchors.bottom: parent.bottom
           width: parent.width
+        }
+      }
+    }
+
+    // ----- Windows 11, the 2025 Start: one scrolling page -----
+    //
+    // Pinned (its first rows, or all with Show all), Recommended (Show all
+    // for the rest), then All apps by category, in a grid, or as a list.
+    Flickable {
+      id: newHome
+      visible: root.newStart && root.query === "" && root.page !== "recommended"
+      anchors.top: searchBox.bottom
+      anchors.topMargin: Style.space(10)
+      anchors.bottom: footer.top
+      anchors.bottomMargin: Style.space(6)
+      width: parent.width
+      clip: true
+      contentHeight: newColumn.implicitHeight + Style.space(10)
+      boundsBehavior: Flickable.StopAtBounds
+      Connections {
+        target: root
+        function onOpenChanged() {
+          if (root.open)
+            newHome.contentY = 0
+        }
+      }
+
+      Column {
+        id: newColumn
+        width: parent.width
+        spacing: Style.space(4)
+
+        SectionTitle {
+          width: parent.width
+          text: "Pinned"
+          action: root.pinnedApps.length > root.rows.pins * root.rows.pinColumns ? (root.showAllPins ? "Show less  ⌃" : "Show all  ⌄") : ""
+          onActionClicked: root.showAllPins = !root.showAllPins
+        }
+        Grid {
+          id: newPins
+          columns: root.rows.pinColumns
+          width: parent.width
+          readonly property real cell: width / columns
+          readonly property real pitch: Style.space(80)
+          Repeater {
+            model: root.showAllPins ? root.pinnedApps : root.pinnedApps.slice(0, root.rows.pins * root.rows.pinColumns)
+            AppTile {
+              required property var modelData
+              required property int index
+              width: newPins.cell
+              height: newPins.pitch
+              entry: modelData
+              pinIndex: index
+              gridColumns: newPins.columns
+              pitchX: newPins.cell
+              pitchY: newPins.pitch
+              onActivated: root.launch(modelData)
+            }
+          }
+        }
+        Label {
+          visible: root.pinnedApps.length === 0
+          width: parent.width
+          wrapMode: Text.WordWrap
+          opacity: 0.6
+          text: "Right-click an app below to pin it here."
+        }
+
+        Item { width: 1; height: Style.space(8) }
+        SectionTitle {
+          visible: root.recommendedAll.length > 0
+          width: parent.width
+          text: "Recommended"
+          action: root.recommendedAll.length > root.rows.recs * root.rows.recColumns ? "Show all  ›" : ""
+          onActionClicked: root.page = "recommended"
+        }
+        Grid {
+          id: newRecs
+          visible: root.recommendedAll.length > 0
+          columns: root.rows.recColumns
+          width: parent.width
+          Repeater {
+            model: root.recommendedAll.slice(0, root.rows.recs * root.rows.recColumns)
+            RecTile {
+              required property var modelData
+              width: newRecs.width / newRecs.columns
+              height: Style.space(52)
+              item: modelData
+            }
+          }
+        }
+
+        Item { width: 1; height: Style.space(8) }
+        SectionTitle {
+          id: allHeading
+          width: parent.width
+          text: "All"
+          action: "View: " + ({ category: "Category", grid: "Grid", list: "List" })[root.allView] + "  ⌄"
+          onActionClicked: root.viewMenuOpen = !root.viewMenuOpen
+        }
+
+        // Category: a tile of four icons for each group; a click on one of
+        // the first three opens that app, anywhere else the whole group.
+        Grid {
+          id: catGrid
+          visible: root.allView === "category"
+          columns: 4
+          width: parent.width
+          spacing: Style.space(12)
+          readonly property real cell: (width - spacing * (columns - 1)) / columns
+          Repeater {
+            model: root.allView === "category" ? root.appGroups : []
+            CategoryTile {
+              required property var modelData
+              width: catGrid.cell
+              group: modelData
+            }
+          }
+        }
+
+        // Grid: every app, A to Z.
+        Flow {
+          id: letterGrid
+          visible: root.allView === "grid"
+          width: parent.width
+          readonly property real cell: width / 6
+          Repeater {
+            model: root.allView === "grid" ? root.allRows.filter(function(r) { return r.app !== undefined }) : []
+            AppTile {
+              required property var modelData
+              width: letterGrid.cell
+              height: Style.space(80)
+              entry: modelData.app
+              onActivated: root.launch(modelData.app)
+            }
+          }
+        }
+
+        // List: the most used first (with it on), then A to Z.
+        Column {
+          visible: root.allView === "list"
+          width: parent.width
+          SectionTitle {
+            visible: root.mostUsedApps.length > 0
+            width: parent.width
+            text: "Most used"
+          }
+          Repeater {
+            model: root.allView === "list" ? root.mostUsedApps : []
+            AppTile {
+              required property var modelData
+              width: parent.width
+              height: Style.space(40)
+              wide: true
+              entry: modelData
+              onActivated: root.launch(modelData)
+            }
+          }
+          Repeater {
+            model: root.allView === "list" ? root.allRows : []
+            Item {
+              required property var modelData
+              width: parent.width
+              height: modelData.header !== undefined ? Style.space(30) : Style.space(40)
+              Label {
+                visible: parent.modelData.header !== undefined
+                anchors.verticalCenter: parent.verticalCenter
+                x: Style.space(10)
+                text: parent.modelData.header || ""
+                color: Commons.Color.accent
+                font.bold: true
+              }
+              AppTile {
+                visible: parent.modelData.app !== undefined
+                anchors.fill: parent
+                entry: parent.modelData.app || null
+                wide: true
+                onActivated: root.launch(parent.modelData.app)
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Recommended in full (More, or Show all), for either Windows 11 Start.
+    Item {
+      visible: !root.classic && root.query === "" && root.page === "recommended"
+      anchors.top: searchBox.bottom
+      anchors.topMargin: Style.space(14)
+      anchors.bottom: footer.top
+      anchors.bottomMargin: Style.space(10)
+      width: parent.width
+      SectionTitle {
+        id: recTitle
+        width: parent.width
+        text: "Recommended"
+        action: "‹  Back"
+        onActionClicked: root.page = "home"
+      }
+      Flickable {
+        anchors.top: recTitle.bottom
+        anchors.bottom: parent.bottom
+        width: parent.width
+        clip: true
+        contentHeight: allRecs.height
+        boundsBehavior: Flickable.StopAtBounds
+        Grid {
+          id: allRecs
+          columns: root.newStart ? 3 : 2
+          width: parent.width
+          Repeater {
+            model: root.recommendedAll
+            RecTile {
+              required property var modelData
+              width: allRecs.width / allRecs.columns
+              height: Style.space(52)
+              item: modelData
+            }
+          }
         }
       }
     }
@@ -1046,13 +1781,14 @@ KeyboardPanel {
       }
     }
 
-    // Windows 11 footer: you on the left, settings and power on the right.
+    // Windows 11 footer: you on the left (Lock, Sign out, your account),
+    // the folders chosen in Settings and power on the right.
     Rectangle {
       id: footer
       visible: !root.classic
       anchors.bottom: parent.bottom
       width: parent.width
-      height: Style.space(48)
+      height: Style.space(52)
       color: "transparent"
       Rectangle {
         anchors.top: parent.top
@@ -1061,23 +1797,55 @@ KeyboardPanel {
         color: Commons.Color.popups.border
         opacity: 0.4
       }
-      Row {
+      Rectangle {
+        id: userButton
         anchors.verticalCenter: parent.verticalCenter
-        spacing: Style.space(10)
-        Rectangle {
-          width: Style.space(30)
-          height: width
-          radius: width / 2
-          color: Commons.Util.alpha(Commons.Color.accent, 0.25)
+        x: -Style.space(6)
+        width: userRow.implicitWidth + Style.space(16)
+        height: Style.space(40)
+        radius: Math.max(Style.cornerRadius, 4)
+        color: userMouse.containsMouse || root.accountOpen ? Style.hoverFill : "transparent"
+        Row {
+          id: userRow
+          anchors.verticalCenter: parent.verticalCenter
+          x: Style.space(8)
+          spacing: Style.space(10)
+          ClippingRectangle {
+            width: Style.space(30)
+            height: width
+            radius: width / 2
+            color: Commons.Util.alpha(Commons.Color.accent, 0.25)
+            Label {
+              anchors.centerIn: parent
+              visible: face.status !== Image.Ready
+              text: String(Quickshell.env("USER") || "?").charAt(0).toUpperCase()
+              font.bold: true
+            }
+            Image {
+              id: face
+              anchors.fill: parent
+              source: root.faceUrl
+              sourceSize.width: width * 2
+              sourceSize.height: height * 2
+              fillMode: Image.PreserveAspectCrop
+              asynchronous: true
+              visible: status === Image.Ready
+            }
+          }
           Label {
-            anchors.centerIn: parent
-            text: String(Quickshell.env("USER") || "?").charAt(0).toUpperCase()
-            font.bold: true
+            anchors.verticalCenter: parent.verticalCenter
+            text: Quickshell.env("USER") || ""
           }
         }
-        Label {
-          anchors.verticalCenter: parent.verticalCenter
-          text: Quickshell.env("USER") || ""
+        MouseArea {
+          id: userMouse
+          anchors.fill: parent
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: {
+            root.powerOpen = false
+            root.accountOpen = !root.accountOpen
+          }
         }
       }
       Row {
@@ -1085,100 +1853,196 @@ KeyboardPanel {
         anchors.verticalCenter: parent.verticalCenter
         spacing: Style.space(4)
         Repeater {
-          model: [{ icon: "preferences-system", act: "settings" }, { icon: "system-shutdown", act: "power" }]
+          model: root.footerFolders.concat([{ id: "power", tip: "Power" }])
           Rectangle {
             required property var modelData
             width: Style.space(36)
             height: width
             radius: Math.max(Style.cornerRadius, 4)
-            color: footMouse.containsMouse ? Style.hoverFill : "transparent"
+            color: footMouse.containsMouse || (modelData.id === "power" && root.powerOpen) ? Style.hoverFill : "transparent"
             Image {
-              visible: parent.modelData.act !== "power"
+              visible: parent.modelData.id === "settings" || parent.modelData.id === "explorer"
               anchors.centerIn: parent
               width: Style.space(20)
               height: width
               sourceSize.width: width * 2
               sourceSize.height: height * 2
-              source: root.footerIcon(parent.modelData)
+              source: visible ? root.folderAppIcon(parent.modelData.id) : ""
+            }
+            LineIcon {
+              visible: !!parent.modelData.path
+              anchors.centerIn: parent
+              size: Style.space(19)
+              path: parent.modelData.path || ""
             }
             PowerGlyph {
-              visible: parent.modelData.act === "power"
+              visible: parent.modelData.id === "power"
               anchors.centerIn: parent
               width: Style.space(19)
               height: width
+            }
+            // The folder's name over it, as Windows' tooltip says it.
+            Rectangle {
+              visible: footMouse.containsMouse && !root.powerOpen
+              anchors.bottom: parent.top
+              anchors.bottomMargin: Style.space(6)
+              anchors.horizontalCenter: parent.horizontalCenter
+              width: tipLabel.implicitWidth + Style.space(14)
+              height: Style.space(26)
+              radius: Math.max(Style.cornerRadius, 4)
+              color: Commons.Color.popups.background
+              border.color: Commons.Color.popups.border
+              Label {
+                id: tipLabel
+                anchors.centerIn: parent
+                text: parent.parent.modelData.tip
+                font.pixelSize: Style.font.caption
+              }
             }
             MouseArea {
               id: footMouse
               anchors.fill: parent
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
-              onClicked: parent.modelData.act === "settings" ? root.openSettings() : (root.powerOpen = !root.powerOpen)
+              onClicked: {
+                if (parent.modelData.id === "power") {
+                  root.accountOpen = false
+                  root.powerOpen = !root.powerOpen
+                } else {
+                  root.openFolder(parent.modelData.id)
+                }
+              }
             }
           }
         }
       }
     }
 
-    // A click anywhere else in the menu closes an open menu (right-click or
-    // power), as menus do on Windows; it does nothing else.
+    // A click anywhere else in the menu closes an open menu (right-click,
+    // power, your account, the view of All, a category), as menus do on
+    // Windows; it does nothing else.
     MouseArea {
       anchors.fill: parent
-      visible: root.pinTarget !== null || root.powerOpen
+      visible: root.pinTarget !== null || root.powerOpen || root.accountOpen || root.viewMenuOpen
       z: 9
       acceptedButtons: Qt.AllButtons
       onPressed: function(mouse) {
-        root.pinTarget = null
-        root.powerOpen = false
+        root.closeMenus()
         mouse.accepted = true
       }
       onWheel: function(wheel) {
-        root.pinTarget = null
-        root.powerOpen = false
+        root.closeMenus()
       }
     }
 
-    // Power choices, over the bottom of the menu.
-    Rectangle {
-      z: 10
+    // Power choices, over the bottom right of the menu (classic: beside
+    // its power button, with Lock and Sign out, which Windows 11 keeps
+    // under your name).
+    PopupList {
       visible: root.powerOpen
       anchors.bottom: parent.bottom
       anchors.bottomMargin: root.classic ? 0 : footer.height
       x: root.classic ? Style.space(52) : parent.width - width
-      width: Style.space(190)
-      height: powerColumn.implicitHeight + Style.space(12)
-      radius: Math.max(Style.cornerRadius, 6)
-      color: Commons.Color.popups.background
-      border.color: Commons.Color.popups.border
-      border.width: 1
-      Column {
-        id: powerColumn
+      rows: (root.classic ? [{ id: "lock", text: "Lock" }, { id: "logout", text: "Sign out" }, { separator: true }] : [])
+        .concat([{ id: "suspend", text: "Sleep" }, { id: "shutdown", text: "Shut down" }, { id: "reboot", text: "Restart" }])
+      onChosen: function(row) { root.power(row.id) }
+    }
+
+    // Your account: its settings, Lock and Sign out.
+    PopupList {
+      visible: root.accountOpen
+      anchors.bottom: parent.bottom
+      anchors.bottomMargin: footer.height
+      x: 0
+      rows: [{ id: "account", text: "Change account settings" }, { separator: true },
+             { id: "lock", text: "Lock" }, { id: "logout", text: "Sign out" }]
+      onChosen: function(row) {
+        if (row.id === "account") {
+          root.close()
+          Quickshell.execDetached(["sh", "-c", "command -v windows-like-settings >/dev/null && exec uwsm-app -- windows-like-settings --page accounts"])
+        } else {
+          root.power(row.id)
+        }
+      }
+    }
+
+    // How All shows the apps.
+    PopupList {
+      visible: root.viewMenuOpen
+      x: parent.width - width
+      y: Math.max(0, Math.min(newHome.y + allHeading.y - newHome.contentY + allHeading.height, card.height - height))
+      rows: [{ id: "category", text: "Category" }, { id: "grid", text: "Grid" }, { id: "list", text: "List" }]
+      checked: root.allView
+      onChosen: function(row) {
+        root.viewMenuOpen = false
+        if (root.settings)
+          root.settings.set("start.allView", row.id)
+      }
+    }
+
+    // A category's apps, over a dimmed Start, as Windows opens a group: its
+    // name and every app in it, four across, scrolling when there are many.
+    // A click outside closes it, as does Esc.
+    Rectangle {
+      z: 10
+      visible: root.openGroup !== null
+      anchors.fill: parent
+      radius: Math.max(Style.cornerRadius, 8)
+      color: Qt.rgba(0, 0, 0, 0.35)
+      MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+        onClicked: root.openGroup = null
+        onWheel: function(wheel) { wheel.accepted = true }
+      }
+      Rectangle {
+        id: groupPanel
         anchors.centerIn: parent
-        width: parent.width - Style.space(12)
-        Repeater {
-          model: [
-            { id: "lock", text: "Lock" },
-            { id: "suspend", text: "Sleep" },
-            { id: "logout", text: "Sign out" },
-            { id: "reboot", text: "Restart" },
-            { id: "shutdown", text: "Shut down" }
-          ]
-          Rectangle {
-            required property var modelData
-            width: powerColumn.width
-            height: Style.space(34)
-            radius: Math.max(Style.cornerRadius, 4)
-            color: powerMouse.containsMouse ? Style.hoverFill : "transparent"
-            Label {
-              anchors.verticalCenter: parent.verticalCenter
-              x: Style.space(10)
-              text: parent.modelData.text
-            }
-            MouseArea {
-              id: powerMouse
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: root.power(parent.modelData.id)
+        width: Math.min(parent.width - Style.space(40), Style.space(520))
+        readonly property int columns: 4
+        readonly property real cell: Style.space(88)
+        readonly property int count: root.openGroup ? root.openGroup.apps.length : 0
+        readonly property real gridHeight: Math.ceil(count / columns) * cell
+        height: Math.min(parent.height - Style.space(40), Style.space(60) + gridHeight + Style.space(14))
+        radius: Math.max(Style.cornerRadius, 8)
+        color: Commons.Color.popups.background
+        border.color: Commons.Color.popups.border
+        border.width: 1
+        // Clicks on the panel stay in it.
+        MouseArea {
+          anchors.fill: parent
+          acceptedButtons: Qt.AllButtons
+        }
+        Label {
+          id: groupTitle
+          x: Style.space(18)
+          y: Style.space(16)
+          width: parent.width - Style.space(36)
+          text: root.openGroup ? root.openGroup.title : ""
+          font.bold: true
+          font.pixelSize: Style.font.body + 2
+        }
+        Flickable {
+          x: Style.space(10)
+          y: groupTitle.y + groupTitle.height + Style.space(12)
+          width: parent.width - Style.space(20)
+          height: parent.height - y - Style.space(10)
+          contentHeight: groupGrid.height
+          clip: true
+          boundsBehavior: Flickable.StopAtBounds
+          Grid {
+            id: groupGrid
+            columns: groupPanel.columns
+            width: parent.width
+            Repeater {
+              model: root.openGroup ? root.openGroup.apps : []
+              AppTile {
+                required property var modelData
+                width: groupGrid.width / groupGrid.columns
+                height: groupPanel.cell
+                entry: modelData
+                onActivated: root.launch(modelData)
+              }
             }
           }
         }

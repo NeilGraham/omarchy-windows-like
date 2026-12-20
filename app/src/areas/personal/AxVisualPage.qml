@@ -5,9 +5,10 @@ import QtQuick.Layouts
 import "Icons.js" as Icons
 import "PersonalIcons.js" as PIcons
 
-// Accessibility > Visual effects: animations (`omarchy toggle animations`,
-// which also turns blur and shadows off, as Omarchy does for a computer
-// without a graphics card), and transparency, which lives with the colors.
+// Accessibility > Visual effects: Omarchy's animations (`omarchy toggle
+// animations`, which also turns blur and shadows off, as Omarchy does for a
+// computer without a graphics card), the plugin's own (animations.enabled:
+// snapping, Start, snap layouts), and transparency, which lives with the colors.
 SettingsPage {
     id: page
     pageId: "accessibility/visual"
@@ -34,9 +35,9 @@ SettingsPage {
     SwitchCard {
         iconPath: PIcons.animation
         iconDuo: PIcons.animationDuo
-        title: qsTr("Animation effects")
-        description: qsTr("Windows, workspaces and menus move into place. Off also turns off blur and shadows, which helps a computer without a graphics card.")
-        keywords: "animation motion reduce movement blur shadows"
+        title: qsTr("Window and workspace animations")
+        description: qsTr("Omarchy's: windows open, close and move, and workspaces slide. Off also turns off blur and shadows, which helps a computer without a graphics card.")
+        keywords: "animation motion reduce movement blur shadows hyprland"
         isOn: page.animations
         enabled: page.known
         busy: page.busy
@@ -47,6 +48,14 @@ SettingsPage {
                 page.refresh()
             })
         }
+    }
+    SettingSwitch {
+        path: "animations.enabled"
+        iconPath: PIcons.visualEffects
+        iconDuo: PIcons.visualEffectsDuo
+        title: qsTr("Animation effects")
+        description: qsTr("The Windows-like parts: snapped windows glide into place, the snap preview and layouts fade in and out, and Start slides up from the taskbar. Off, they appear at once.")
+        keywords: "animations motion movement fade slide reduce snapping start visual effects"
     }
     LinkCard {
         iconPath: PIcons.transparency

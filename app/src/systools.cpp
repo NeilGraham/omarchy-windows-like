@@ -1,4 +1,5 @@
 #include "systools.h"
+#include "filemanager.h"
 
 #include <QDateTime>
 #include <QDesktopServices>
@@ -185,6 +186,56 @@ bool SystemTools::openUrl(const QString &url) {
     if (m_dryRun)
         return false;
     return QDesktopServices::openUrl(QUrl::fromUserInput(url));
+}
+
+bool SystemTools::openFolder(const QString &pathOrFile, bool create) {
+    if (m_dryRun || pathOrFile.isEmpty())
+        return false;
+    QString path = pathOrFile.startsWith("file:") ? QUrl(pathOrFile).toLocalFile() : expand(pathOrFile);
+    if (create)
+        QDir().mkpath(path);
+    return FileManagerService::openFolder(QDir::cleanPath(path));
+}
+
+QVariantMap SystemTools::chooserOptions(const QVariantMap &options) {
+    QVariantList filters;
+    for (const QVariant &v : options.value("filters").toList()) {
+        const QVariantMap f = v.toMap();
+        filters << QVariantMap{{"name", f.value("name").toString()}, {"patterns", f.value("patterns").toStringList()},
+                               {"mimes", f.value("mimes").toStringList()}};
+    }
+    QString folder = options.value("folder").toString();
+    if (folder.startsWith("file:"))
+        folder = QUrl(folder).toLocalFile();
+    else if (folder == "~" || folder.startsWith("~/"))
+        folder = QDir::homePath() + folder.mid(1);
+    const bool save = options.value("save").toBool();
+    return {{"mode", save ? "save" : "open"},
+            {"title", options.value("title").toString()},
+            {"acceptLabel", options.value("acceptLabel").toString()},
+            {"modal", true},
+            {"multiple", !save && options.value("multiple").toBool()},
+            {"directory", !save && options.value("directory").toBool()},
+            {"filters", filters},
+            {"currentFilter", filters.isEmpty() ? -1 : 0},
+            {"choices", QVariantList()},
+            {"currentName", options.value("currentName").toString()},
+            {"currentFolder", folder},
+            {"currentFile", QString()},
+            {"files", QStringList()}};
+}
+
+void SystemTools::chooseFile(const QVariantMap &options, const QJSValue &callback) {
+    if (m_dryRun || !m_chooser)
+        return;
+    QPointer<SystemTools> self(this);
+    QJSValue call = callback;
+    m_chooser(chooserOptions(options), [self, call](const QStringList &paths, bool chosen) mutable {
+        if (!self || !call.isCallable())
+            return;
+        QJSEngine *engine = self->m_engine ? self->m_engine : qjsEngine(self);
+        call.call({chosen && engine ? engine->toScriptValue(paths) : QJSValue(QJSValue::NullValue)});
+    });
 }
 
 QString SystemTools::expand(const QString &path) const {

@@ -60,13 +60,4 @@ SettingsPage {
         title: qsTr("Name terminal tabs after what runs in them")
         description: qsTr("The folder, or the program running, instead of the window title.")
     }
-
-    // Where Windows has it: Accessibility > Visual effects.
-    SectionHeader { text: qsTr("Visual effects") }
-    SettingSwitch {
-        path: "animations.enabled"
-        title: qsTr("Animation effects")
-        description: qsTr("Snapped windows glide into place, the snap preview and layouts fade in and out, and Start slides up from the taskbar. Off, they appear at once.")
-        keywords: "animations motion movement fade slide reduce visual effects"
-    }
 }

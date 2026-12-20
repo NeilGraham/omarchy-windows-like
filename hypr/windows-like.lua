@@ -724,6 +724,9 @@ end)
 -- so floating workspaces leave their floating to it.
 o.window({ class = "^windows-like-file-explorer$", title = "^.* Info$" },
   { float = true, center = true, size = { 400, "(monitor_h*7/10)" } })
+-- Every app's Open and Save As dialog (File Explorer as the portal's file
+-- chooser) floats in the middle, dialog-sized, as Windows' do.
+o.window({ class = "^windows-like-file-chooser$" }, { float = true, center = true, size = { 900, 600 } })
 hl.window_rule({ name = "windows-like-fullscreen-focus", match = { fullscreen = true, xwayland = true }, focus_on_activate = false })
 
 -- The taskbar going back under a fullscreen window (Taskbar.qml), once its move
@@ -946,6 +949,22 @@ if setting("keys.superE", true) then
       hl.exec_cmd("uwsm-app -- folio")
     end
   end)
+end
+
+-- Omarchy's own keys for the file manager (Super + Shift + F, and with Alt
+-- in the focused terminal's folder, as omarchy-launch-files-cwd finds it)
+-- open File Explorer too while it is the one picked to open folders.
+if setting("files.fileManager", "explorer") == "explorer" then
+  local entry = io.open("/usr/share/applications/windows-like-file-explorer.desktop", "r")
+  if entry then
+    entry:close()
+    o.rebind("SUPER + SHIFT + F", "File manager", function()
+      hl.exec_cmd("uwsm-app -- windows-like-settings --file-explorer")
+    end)
+    o.rebind("SUPER + ALT + SHIFT + F", "File manager (cwd)", function()
+      hl.exec_cmd('uwsm-app -- windows-like-settings --file-explorer "$(omarchy-cmd-terminal-cwd)"')
+    end)
+  end
 end
 
 -- Alt + Enter: the focused window full screen, without borders or bars, and

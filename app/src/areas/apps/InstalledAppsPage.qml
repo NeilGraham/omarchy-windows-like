@@ -196,7 +196,7 @@ SettingsPage {
                     }
                     MenuItem {
                         text: qsTr("Open file location")
-                        onTriggered: sys.openUrl("file://" + row.modelData.folder)
+                        onTriggered: sys.openFolder(row.modelData.file)
                     }
                     MenuSeparator {}
                     MenuItem {

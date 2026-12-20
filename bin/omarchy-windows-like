@@ -75,6 +75,16 @@ FE_ENTRY=windows-like-file-explorer.desktop
 FE_DESKTOP=${OWL_FILE_EXPLORER_ENTRY:-/usr/share/applications/$FE_ENTRY}
 FILE_MANAGER_SERVICE="${XDG_DATA_HOME:-$HOME/.local/share}/dbus-1/services/org.freedesktop.FileManager1.service"
 FOLDERS_BEFORE="$STATE_DIR/folders-opened-with"
+# File Explorer as every app's Open and Save As dialog: the portal's file
+# chooser backend from the Settings app's package, the portal's preference
+# for it, what was preferred before, and the variables that make GTK apps
+# (and Firefox, Electron) ask the portal for their file dialogs.
+# Its name is the one portals.conf gives (xdg-desktop-portal matches the
+# file's name, less .portal), so the two must stay the same.
+CHOOSER_PORTAL=${OWL_CHOOSER_PORTAL:-/usr/share/xdg-desktop-portal/portals/windowslike.portal}
+PORTALS_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal/hyprland-portals.conf"
+CHOOSER_BEFORE="$STATE_DIR/file-chooser-before"
+PORTAL_ENV_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env.d/50-windows-like-file-chooser"
 COMPAT_CRATE="$REPO/compat"
 
 # Prebuilt parts, downloaded by name (bin/prebuilt).
@@ -659,6 +669,137 @@ apply_file_manager() {
     printf '%s\n' "$text" >"$FILE_MANAGER_SERVICE"
     reload_session_bus
   fi
+  apply_file_chooser
+}
+
+# The FileChooser line of hyprland-portals.conf's [preferred], or nothing.
+portal_chooser() {
+  [[ -f $PORTALS_CONF ]] || return 0
+  awk '/^[[:space:]]*\[/ { section = $0; gsub(/[[:space:]]/, "", section); next }
+       section == "[preferred]" && /^[[:space:]]*org\.freedesktop\.impl\.portal\.FileChooser[[:space:]]*=/ {
+         sub(/^[^=]*=[[:space:]]*/, ""); sub(/[[:space:]]*$/, ""); print; exit }' "$PORTALS_CONF"
+}
+
+# Sets the FileChooser line (or takes it out, with nothing), every other
+# line of the file as it was; a file without [preferred] gets one.
+set_portal_chooser() {
+  local value=$1 tmp
+  mkdir -p "$(dirname "$PORTALS_CONF")"
+  if [[ ! -f $PORTALS_CONF ]]; then
+    [[ -z $value ]] && return 0
+    printf '[preferred]\ndefault=hyprland;gtk\norg.freedesktop.impl.portal.FileChooser=%s\n' "$value" >"$PORTALS_CONF"
+    return 0
+  fi
+  tmp=$(mktemp "$PORTALS_CONF.XXXXXX")
+  VALUE=$value awk '
+    function put() { if (ENVIRON["VALUE"] != "" && !done) print "org.freedesktop.impl.portal.FileChooser=" ENVIRON["VALUE"]; done = 1 }
+    /^[[:space:]]*\[/ {
+      if (section == "[preferred]") put()
+      section = $0; gsub(/[[:space:]]/, "", section); print
+      if (section == "[preferred]") seen = 1
+      next
+    }
+    section == "[preferred]" && /^[[:space:]]*org\.freedesktop\.impl\.portal\.FileChooser[[:space:]]*=/ { put(); next }
+    { print }
+    END {
+      if (section == "[preferred]") put()
+      else if (!seen && ENVIRON["VALUE"] != "") { print "[preferred]"; put() }
+    }' "$PORTALS_CONF" >"$tmp" && cat "$tmp" >"$PORTALS_CONF"
+  rm -f "$tmp"
+}
+
+# The portal reads its preferences when it starts.
+restart_portal() {
+  command -v systemctl >/dev/null || return 0
+  systemctl --user try-restart xdg-desktop-portal.service >/dev/null 2>&1 || true
+}
+
+# GTK 3 apps (GTK_USE_PORTAL), GTK 4 apps (GDK_DEBUG=portals), Firefox and
+# Electron apps use their own dialog unless told to ask the portal: for the
+# session from now (systemd's environment, which uwsm-app starts apps with)
+# and from the next login (uwsm's env.d).
+apply_portal_env() {
+  local text gdk
+  text='# Apps ask the portal for their file dialogs, so File Explorer opens and saves
+# their files (omarchy-windows-like, files.fileManager). Moving this file out undoes it.
+export GTK_USE_PORTAL=1
+export GDK_DEBUG="${GDK_DEBUG:+$GDK_DEBUG,}portals"'
+  if [[ ! -f $PORTAL_ENV_FILE || $(<"$PORTAL_ENV_FILE") != "$text" ]]; then
+    mkdir -p "$(dirname "$PORTAL_ENV_FILE")"
+    printf '%s\n' "$text" >"$PORTAL_ENV_FILE"
+  fi
+  command -v systemctl >/dev/null || return 0
+  gdk=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^GDK_DEBUG=//p')
+  [[ ,$gdk, == *,portals,* ]] || gdk=${gdk:+$gdk,}portals
+  systemctl --user set-environment GTK_USE_PORTAL=1 "GDK_DEBUG=$gdk" >/dev/null 2>&1 || true
+}
+
+restore_portal_env() {
+  [[ -f $PORTAL_ENV_FILE ]] && grep -q omarchy-windows-like "$PORTAL_ENV_FILE" || return 0
+  rm -f "$PORTAL_ENV_FILE"
+  command -v systemctl >/dev/null || return 0
+  local gdk
+  gdk=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^GDK_DEBUG=//p')
+  systemctl --user unset-environment GTK_USE_PORTAL >/dev/null 2>&1 || true
+  if [[ $gdk == portals ]]; then
+    systemctl --user unset-environment GDK_DEBUG >/dev/null 2>&1 || true
+  elif [[ ,$gdk, == *,portals,* ]]; then
+    gdk=,$gdk,
+    gdk=${gdk/,portals,/,}
+    gdk=${gdk#,}
+    gdk=${gdk%,}
+    systemctl --user set-environment "GDK_DEBUG=$gdk" >/dev/null 2>&1 || true
+  fi
+}
+
+# A preference without File Explorer in it: "folio;gtk" of "windowslike;folio;gtk".
+chooser_without_ours() {
+  local rest="" part parts
+  IFS=';' read -ra parts <<<"$1"
+  for part in "${parts[@]}"; do
+    part=${part//[[:space:]]/}
+    [[ -n $part && $part != windowslike ]] && rest+="$part;"
+  done
+  printf '%s' "${rest%;}"
+}
+
+# File Explorer first for the portal's file dialogs, then whatever was
+# preferred before (Files, GTK's): that is kept, to put back with Files.
+apply_file_chooser() {
+  if [[ ! -f $CHOOSER_PORTAL ]]; then
+    restore_file_chooser
+    return 0
+  fi
+  local current rest want
+  current=$(portal_chooser)
+  rest=$(chooser_without_ours "$current")
+  want="windowslike${rest:+;$rest}"
+  if [[ $current != "$want" ]]; then
+    if [[ ";$current;" != *";windowslike;"* ]]; then
+      mkdir -p "$STATE_DIR"
+      if [[ -n $current ]]; then printf '%s\n' "$current" >"$CHOOSER_BEFORE"; else printf '%s\n' - >"$CHOOSER_BEFORE"; fi
+    fi
+    set_portal_chooser "$want"
+    restart_portal
+  fi
+  apply_portal_env
+}
+
+restore_file_chooser() {
+  local current before
+  current=$(portal_chooser)
+  if [[ ";$current;" == *";windowslike;"* ]]; then
+    if [[ -s $CHOOSER_BEFORE ]]; then
+      before=$(<"$CHOOSER_BEFORE")
+      [[ $before == - ]] && before=""
+    else
+      before=$(chooser_without_ours "$current")
+    fi
+    set_portal_chooser "$before"
+    restart_portal
+  fi
+  rm -f "$CHOOSER_BEFORE"
+  restore_portal_env
 }
 
 restore_file_manager() {
@@ -672,6 +813,7 @@ restore_file_manager() {
     rm -f "$FILE_MANAGER_SERVICE"
     reload_session_bus
   fi
+  restore_file_chooser
 }
 
 # So the session bus reads its service files again.

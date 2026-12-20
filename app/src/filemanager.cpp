@@ -1,6 +1,10 @@
 #include "filemanager.h"
 
+#include <QCoreApplication>
 #include <QDir>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStandardPaths>
 #include <QFileInfo>
 #include <QProcess>
 #include <QUrl>
@@ -69,4 +73,33 @@ void FileManagerService::ShowItems(const QStringList &uris, const QString &) {
 
 void FileManagerService::ShowItemProperties(const QStringList &uris, const QString &) {
     start(propertiesCommands(localPaths(uris)));
+}
+
+QString FileManagerService::fileManager(const QString &settingsPath) {
+    QFile file(settingsPath.isEmpty() ? QDir::homePath() + "/.config/omarchy-windows-like/settings.json" : settingsPath);
+    if (!file.open(QIODevice::ReadOnly))
+        return "explorer";
+    const QString manager = QJsonDocument::fromJson(file.readAll()).object().value("files").toObject().value("fileManager").toString();
+    return manager == "files" ? "files" : "explorer";
+}
+
+QStringList FileManagerService::folderOpener(const QString &manager, const QString &self, bool uwsm) {
+    const QStringList start = uwsm ? QStringList{"uwsm-app", "--"} : QStringList{};
+    if (manager == "explorer" && !self.isEmpty())
+        return start + QStringList{self, "--file-explorer"};
+    return start + QStringList{"xdg-open"};
+}
+
+bool FileManagerService::openFolder(const QString &pathOrFile) {
+    if (pathOrFile.isEmpty())
+        return false;
+    const QString self = QCoreApplication::applicationFilePath();
+    const QString manager = fileManager();
+    QStringList command = folderOpener(manager, self, !QStandardPaths::findExecutable("uwsm-app").isEmpty());
+    // Files opens folders, not files: the folder a file is in.
+    QString target = pathOrFile;
+    if (command.last() == "xdg-open" && !QFileInfo(target).isDir())
+        target = QFileInfo(target).absolutePath();
+    command << target;
+    return QProcess::startDetached(command.takeFirst(), command);
 }

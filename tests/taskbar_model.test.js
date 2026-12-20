@@ -339,3 +339,55 @@ test("Start's search finds Settings' pages and settings: titles first, pages bef
   assert.deepEqual(M.settingsMatches(index, "nothing like it", 5), [])
   assert.deepEqual(M.settingsMatches(index, "s", 2).length, 2)
 })
+
+test("Start groups apps by category, as Windows 11 does: biggest first, Other last", () => {
+  const apps = [
+    { id: "chrome", c: ["Network", "WebBrowser"] }, { id: "gimp", c: ["Graphics", "2DGraphics"] },
+    { id: "steam", c: ["Game"] }, { id: "foot", c: ["System", "TerminalEmulator"] }, { id: "calc", c: ["Utility", "Calculator"] },
+    { id: "odd", c: [] }, { id: "mpv", c: ["AudioVideo", "Video", "Player"] }]
+  const groups = M.groupByCategory(apps, a => a.c)
+  assert.deepEqual(groups.map(g => [g.id, g.apps.map(a => a.id).join()]), [
+    ["utilities", "foot,calc"], ["creativity", "gimp"], ["entertainment", "mpv"], ["games", "steam"],
+    ["internet", "chrome"], ["other", "odd"]])
+  assert.equal(M.startCategory(["Office", "Utility"]), "productivity")
+  assert.equal(groups[0].title, "Utilities & Tools")
+})
+
+test("Start's recommended files: newest first, no folders, each once", () => {
+  const xbel = `<xbel>
+<bookmark href="file:///home/u/Report%20Q4.pdf" added="2026-12-01T10:00:00Z" modified="2026-12-19T10:00:00Z" visited="2026-12-19T10:00:00Z">
+ <info><metadata owner="http://freedesktop.org"><mime:mime-type type="application/pdf"/></metadata></info></bookmark>
+<bookmark href="file:///home/u/Pictures" modified="2026-12-19T12:00:00Z"><info><metadata><mime:mime-type type="inode/directory"/></metadata></info></bookmark>
+<bookmark href="file:///home/u/notes.md" modified="2026-12-19T11:00:00Z"><info><metadata><mime:mime-type type="text/markdown"/></metadata></info></bookmark>
+<bookmark href="https://example.com/x" modified="2026-12-19T13:00:00Z"></bookmark>
+</xbel>`
+  const docs = M.recentDocuments(xbel, 5)
+  assert.deepEqual(docs.map(d => [d.name, d.mime]), [["notes.md", "text/markdown"], ["Report Q4.pdf", "application/pdf"]])
+  assert.equal(docs[1].path, "/home/u/Report Q4.pdf")
+})
+
+test("Start says how long ago a file was opened, as Windows does", () => {
+  const now = new Date(2026, 11, 19, 16, 0)
+  assert.equal(M.timeAgo(new Date(2026, 11, 19, 15, 59, 40).toISOString(), now), "Just now")
+  assert.equal(M.timeAgo(new Date(2026, 11, 19, 15, 46).toISOString(), now), "14m ago")
+  assert.equal(M.timeAgo(new Date(2026, 11, 19, 9, 0).toISOString(), now), "7h ago")
+  assert.equal(M.timeAgo(new Date(2026, 11, 18, 16, 23).toISOString(), now), "Yesterday at 4:23 PM")
+  assert.equal(M.timeAgo(new Date(2026, 3, 23, 9, 0).toISOString(), now), "Apr 23")
+  assert.equal(M.timeAgo(new Date(2025, 3, 23, 9, 0).toISOString(), now), "Apr 23, 2025")
+  assert.equal(M.timeAgo("nonsense", now), "")
+})
+
+test("Start's three layouts: more pins, default, more recommendations", () => {
+  assert.deepEqual(M.startRows("original", "default"), { pins: 3, recs: 3, pinColumns: 6, recColumns: 2 })
+  assert.deepEqual(M.startRows("original", "morePins"), { pins: 4, recs: 1, pinColumns: 6, recColumns: 2 })
+  assert.deepEqual(M.startRows("new", "moreRecommendations"), { pins: 1, recs: 3, pinColumns: 8, recColumns: 3 })
+  assert.deepEqual(M.startRows("new", "whatever"), { pins: 2, recs: 2, pinColumns: 8, recColumns: 3 })
+})
+
+test("most used apps: by how often they were opened, gone ones left out", () => {
+  let use = {}
+  for (const id of ["a", "b", "a", "c", "a", "b", "gone"])
+    use = M.countUse(use, id)
+  assert.deepEqual(use, { a: 3, b: 2, c: 1, gone: 1 })
+  assert.deepEqual(M.mostUsed(use, id => id === "gone" ? "" : id + ".desktop", 2), ["a.desktop", "b.desktop"])
+})

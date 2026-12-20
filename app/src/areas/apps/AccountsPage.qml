@@ -43,7 +43,7 @@ SettingsPage {
         picture: Avatar {
             anchors.fill: parent
             size: 96
-            source: sys.avatar !== "" ? "file://" + sys.avatar : ""
+            source: sys.avatar
             name: sys.fullName !== "" ? sys.fullName : sys.userName
         }
         title: sys.fullName !== "" ? sys.fullName : sys.userName

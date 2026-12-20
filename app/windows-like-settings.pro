@@ -9,6 +9,7 @@ HEADERS += \
     src/compat.h \
     src/drives.h \
     src/explorer.h \
+    src/filechooser.h \
     src/filemanager.h \
     src/foldermodel.h \
     src/iconprovider.h \
@@ -30,6 +31,7 @@ SOURCES += \
     src/compat.cpp \
     src/drives.cpp \
     src/explorer.cpp \
+    src/filechooser.cpp \
     src/filemanager.cpp \
     src/foldermodel.cpp \
     src/iconprovider.cpp \

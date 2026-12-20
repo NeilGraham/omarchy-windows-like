@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import "AppsIcons.js" as AppIcons
 
@@ -30,19 +29,21 @@ SettingsPage {
     }
     onShownChanged: if (shown) refresh()
 
-    FileDialog {
-        id: pictureDialog
-        title: qsTr("Choose a picture")
-        nameFilters: [qsTr("Pictures (*.png *.jpg *.jpeg *.webp *.bmp)")]
-        onAccepted: {
-            if (appsData.setPicture(selectedFile.toString())) {
+    // A picture, from File Explorer's Open dialog (sys.chooseFile).
+    function choosePicture() {
+        sys.chooseFile({ title: qsTr("Choose a picture"), folder: sys.home + "/Pictures",
+                         filters: [{ name: qsTr("Pictures"), patterns: ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp"] }] }, paths => {
+            if (!paths || paths.length === 0)
+                return
+            if (appsData.setPicture(paths[0])) {
                 sys.refreshUser()
+                // sys.avatar is the same address as before: a new one, so the picture is read again.
                 avatar.source = ""
-                avatar.source = Qt.binding(() => sys.avatar !== "" ? "file://" + sys.avatar + "?" + Date.now() : "")
+                avatar.source = Qt.binding(() => sys.avatar !== "" ? sys.avatar + "?" + Date.now() : "")
             } else {
                 page.message = qsTr("The picture couldn't be copied to ~/.face.")
             }
-        }
+        })
     }
 
     ColumnLayout {
@@ -53,7 +54,7 @@ SettingsPage {
             id: avatar
             Layout.alignment: Qt.AlignHCenter
             size: 140
-            source: sys.avatar !== "" ? "file://" + sys.avatar : ""
+            source: sys.avatar
             name: sys.fullName !== "" ? sys.fullName : sys.userName
         }
         Label {
@@ -85,7 +86,7 @@ SettingsPage {
         keywords: "picture photo avatar face image"
         Button {
             text: qsTr("Browse files")
-            onClicked: pictureDialog.open()
+            onClicked: page.choosePicture()
         }
     }
 

@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import "Icons.js" as Icons
 
@@ -16,11 +15,11 @@ SettingsPage {
 
     ConfirmDialog { id: confirmDialog }
 
-    FileDialog {
-        id: installerDialog
-        title: qsTr("Install into its own separate Windows")
-        nameFilters: [qsTr("Installers (*.exe *.msi)"), qsTr("All files (*)")]
-        onAccepted: compat.runSeparate(selectedFile, "")
+    // File Explorer's Open dialog (sys.chooseFile), as every dialog here.
+    function chooseInstaller() {
+        sys.chooseFile({ title: qsTr("Install into its own separate Windows"),
+                         filters: [{ name: qsTr("Installers"), patterns: ["*.exe", "*.msi"] }, { name: qsTr("All files"), patterns: ["*"] }] },
+                       paths => { if (paths && paths.length > 0) compat.runSeparate(paths[0], "") })
     }
 
     SettingsCard {
@@ -33,7 +32,7 @@ SettingsPage {
             flat: true
             enabled: compat.available
             Material.roundedScale: theme.radius
-            onClicked: installerDialog.open()
+            onClicked: page.chooseInstaller()
         }
     }
     Repeater {

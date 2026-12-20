@@ -78,9 +78,9 @@ backlight, Bluetooth) isn't offered.
   every six hours by itself, as it downloads the package lists), *Update now*,
   the version and release channel, **Update history** (from pacman's log) and
   **Advanced options** (AUR, firmware, plugins, snapshots, cleaning up).
-- **Plugin**: omarchy-windows-like itself, with **Configuration** (the
-  taskbar and Start, snapping, windows and tabs, below) and **Compatibility**
-  (running Windows programs, [below](#compatibility)).
+- **Plugin**: omarchy-windows-like itself, with **Configuration** (windows
+  and tabs, below) and **Compatibility** (running Windows programs,
+  [below](#compatibility)).
 
 **Search** finds every page and every setting on them, opened or not:
 `config/settings-index.json`, written from every page by
@@ -143,13 +143,21 @@ small files read and written whole.
   changed are rewritten, the rest of the file stays as it was, and a copy of
   the file is kept first (`monitors.lua.bak.<date>`). Each rule says every
   setting, since Hyprland keeps any a rule leaves out from the one before.
-- **Plugin > Configuration** chooses what [omarchy-windows-like](../README.md) changes, a
-  page for each part: **Taskbar & Start** (Windows 11 or classic, bottom or
-  top, height, workspaces, Super opening Start, pinned apps), **Snapping**
-  (each kind of snapping, snap layouts, snap assist) and **Windows & tabs**
-  (floating by default, resizing from any side or together, tabs and their
-  terminal shortcuts, and animation effects: windows gliding into place when
-  they snap, the snap preview and layouts fading, Start sliding up). Reset to defaults is on the Plugin page.
+- The plugin's own settings are where Windows 11 keeps them:
+  **Personalization > Taskbar** (Windows-style taskbar on or off, desktops and
+  Omarchy's workspace row, the quick settings button, alignment (centered
+  Windows 11 or classic at the left), position, height, window titles,
+  badges, pinned apps), **Personalization > Start** (the More pins / Default /
+  More recommendations layout, the new or original Windows 11 Start, how All
+  apps is shown, recently added and most used apps, recent files, the folders
+  beside Power, Super opening Start, pinned apps), **System > Multitasking**
+  (Snap windows: each kind of snapping, snap layouts, snap assist) and
+  **Accessibility > Visual effects** (animation effects: windows gliding into
+  place when they snap, the snap preview and layouts fading, Start sliding
+  up). **Plugin > Configuration** keeps what has no place in Windows'
+  Settings: **Windows & tabs** (the default workspace layout, resizing from
+  any side or together, Ctrl + Shift + Esc, the file manager, tabs and their
+  terminal shortcuts). Reset to defaults is on the Plugin page.
 
 Every change is saved to `~/.config/omarchy-windows-like/settings.json` as you
 make it and applied right away with `omarchy-windows-like apply`. The shell
@@ -407,6 +415,31 @@ folder* (`org.freedesktop.FileManager1` on D-Bus) goes to it: a service file
 in `~/.local/share/dbus-1/services` takes the name over from Files' while File
 Explorer is picked, and starts `windows-like-settings --file-manager-service`,
 which opens the window (with the file selected) and goes after a minute idle.
+Omarchy's Super + Shift + F (and Super + Alt + Shift + F, in the focused
+terminal's folder) open File Explorer too.
+
+**Open and Save As dialogs.** With File Explorer picked, every app's file
+dialog is File Explorer, laid out as Windows' Open and Save As: the address
+row, the navigation pane and the folder, and at the bottom the file name, the
+type (the app's filters), the app's own choices, and Open / Save / Select
+Folder and Cancel. Double-clicking a file chooses it; a folder's name or a
+path typed in the name box goes there; Save asks before replacing a file
+(*No* is the default) and adds the type's extension to a name without one. A
+dialog starts in the folder the app names, else where that app chose from
+last (`file-chooser.ini`), else Downloads to save and home to open. It is
+an xdg-desktop-portal FileChooser backend (`windowslike.portal`, named as the config names it, started
+by D-Bus as `windows-like-settings --file-chooser-service`), so the request's
+reply waits for the dialog. `omarchy-windows-like apply` puts it first in
+`~/.config/xdg-desktop-portal/hyprland-portals.conf`
+(`org.freedesktop.impl.portal.FileChooser=windowslike;…`, what was there
+before kept after it and put back when Files is picked) and restarts the
+portal when that changed. GTK 3 apps, Firefox and Electron apps only ask the
+portal with `GTK_USE_PORTAL=1`, and GTK 4 apps with `GDK_DEBUG=portals`:
+apply sets both for the session (`systemctl --user set-environment`) and
+from the next login (`~/.config/uwsm/env.d/50-windows-like-file-chooser`).
+Chrome and Qt apps (through Omarchy's qtengine theme) ask the portal anyway.
+`--file-chooser-demo open|save|folder --screenshot <file.png>` shows one
+without D-Bus.
 
 The window's choices (view, sort, hidden items, extensions, columns, the pane
 and its width), Get Info's open sections and Quick access are kept in

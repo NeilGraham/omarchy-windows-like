@@ -127,15 +127,15 @@ SettingsPage {
         iconPath: PIcons.start
         iconDuo: PIcons.startDuo
         title: qsTr("Start")
-        description: qsTr("Pinned apps, recently used and installed apps")
+        description: qsTr("Layout, recent apps and files, folders, pinned apps")
         keywords: "start menu pinned recent"
-        onClicked: page.navigate("package/taskbar")
+        onClicked: page.navigate("personalization/start")
     }
     LinkCard {
         iconPath: Icons.taskbar
         title: qsTr("Taskbar")
-        description: qsTr("Style, position, items, badges")
+        description: qsTr("Taskbar items, alignment, position, pinned apps")
         keywords: "taskbar bar panel"
-        onClicked: page.navigate("package/taskbar")
+        onClicked: page.navigate("personalization/taskbar")
     }
 }

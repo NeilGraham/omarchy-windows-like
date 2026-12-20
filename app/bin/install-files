@@ -24,6 +24,12 @@ install -Dm644 "$pkg/windows-like-file-explorer.desktop" "$dest/usr/share/applic
 # Task Manager: the same binary with --task-manager (Ctrl + Shift + Esc).
 install -Dm644 "$pkg/windows-like-task-manager.svg" "$dest/usr/share/icons/hicolor/scalable/apps/windows-like-task-manager.svg"
 install -Dm644 "$pkg/windows-like-task-manager.desktop" "$dest/usr/share/applications/windows-like-task-manager.desktop"
+# File Explorer as every app's Open and Save As dialog: an xdg-desktop-portal
+# FileChooser backend, which the portal starts through D-Bus. It is used once
+# hyprland-portals.conf prefers it (omarchy-windows-like apply, files.fileManager).
+install -Dm644 "$pkg/windowslike.portal" "$dest/usr/share/xdg-desktop-portal/portals/windowslike.portal"
+install -Dm644 "$pkg/org.freedesktop.impl.portal.desktop.windowslike.service" \
+  "$dest/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.windowslike.service"
 # Files (Folio) reads plugins from here: This PC in its sidebar, and which
 # Windows program made a file. Folio skips one anybody but its owner can write to.
 install -Dm644 "$ROOT/folio/windows-like/manifest.json" "$dest/usr/share/folio/plugins/windows-like/manifest.json"

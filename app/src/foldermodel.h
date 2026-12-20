@@ -27,6 +27,12 @@ class FolderModel : public QAbstractListModel {
     // Kinds to show (folder, document, image, video, audio, archive, code,
     // program, other); none ticked shows everything.
     Q_PROPERTY(QStringList kinds READ kinds WRITE setKinds NOTIFY optionsChanged)
+    // A file dialog's file types: only files whose names match one of the
+    // patterns ("*.png") or whose type is one of the MIME types ("image/*")
+    // show; folders always do. dirsOnly: only folders (choosing a folder).
+    Q_PROPERTY(QStringList nameFilters READ nameFilters WRITE setNameFilters NOTIFY filtersChanged)
+    Q_PROPERTY(QStringList mimeFilters READ mimeFilters WRITE setMimeFilters NOTIFY filtersChanged)
+    Q_PROPERTY(bool dirsOnly READ dirsOnly WRITE setDirsOnly NOTIFY filtersChanged)
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY searchChanged)
     Q_PROPERTY(bool searching READ searching NOTIFY searchingChanged)
     // The search stopped at SearchLimit results.
@@ -77,6 +83,16 @@ public:
     void setSortDescending(bool descending);
     QStringList kinds() const { return m_kinds; }
     void setKinds(const QStringList &kinds);
+    QStringList nameFilters() const { return m_nameFilters; }
+    void setNameFilters(const QStringList &patterns);
+    QStringList mimeFilters() const { return m_mimeFilters; }
+    void setMimeFilters(const QStringList &mimes);
+    bool dirsOnly() const { return m_dirsOnly; }
+    void setDirsOnly(bool only);
+    // Whether a file passes a dialog's type filter: a pattern on its name
+    // (any case) or its MIME type, exactly, by "type/*", or one it is a kind of.
+    static bool passesTypeFilter(const QString &name, const QString &mime, const QStringList &patterns,
+                                 const QStringList &mimes, const QMimeDatabase &db);
     QString search() const { return m_search; }
     void setSearch(const QString &search);
     bool searching() const { return m_searching; }
@@ -113,6 +129,7 @@ signals:
     void pathChanged();
     void optionsChanged();
     void searchChanged();
+    void filtersChanged();
     void searchingChanged();
     void countChanged();
     void errorChanged();
@@ -134,7 +151,8 @@ private:
     QString m_sortKey = "name";
     bool m_showHidden = false, m_showExtensions = true, m_sortDescending = false;
     bool m_searching = false, m_searchLimited = false;
-    QStringList m_kinds;
+    QStringList m_kinds, m_nameFilters, m_mimeFilters;
+    bool m_dirsOnly = false;
     QList<Entry> m_all, m_rows;
     QMimeDatabase m_mimes;
     QFileSystemWatcher m_watcher;

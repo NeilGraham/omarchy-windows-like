@@ -194,8 +194,20 @@
     },
     {
         "category": "accessibility",
-        "description": "Windows, workspaces and menus move into place. Off also turns off blur and shadows, which helps a computer without a graphics card.",
-        "keywords": "animation motion reduce movement blur shadows",
+        "description": "Omarchy's: windows open, close and move, and workspaces slide. Off also turns off blur and shadows, which helps a computer without a graphics card.",
+        "keywords": "animation motion reduce movement blur shadows hyprland",
+        "page": "accessibility/visual",
+        "path": [
+            "Accessibility",
+            "Visual effects"
+        ],
+        "setting": "Window and workspace animations",
+        "title": "Window and workspace animations"
+    },
+    {
+        "category": "accessibility",
+        "description": "The Windows-like parts: snapped windows glide into place, the snap preview and layouts fade in and out, and Start slides up from the taskbar. Off, they appear at once.",
+        "keywords": "animations motion movement fade slide reduce snapping start visual effects",
         "page": "accessibility/visual",
         "path": [
             "Accessibility",
@@ -806,7 +818,7 @@
     },
     {
         "category": "plugin",
-        "description": "What “Open folder” and “Show in folder” in a Windows program open: the real folder in Files, or the file explorer that comes with Proton and Wine. A program that is open already changes when it next starts.",
+        "description": "What “Open folder” and “Show in folder” in a Windows program open: the real folder, in File Explorer (or Files, as picked in Windows & tabs), or the file explorer that comes with Proton and Wine. A program that is open already changes when it next starts.",
         "keywords": "explorer open folder show in folder files location",
         "page": "compatibility",
         "path": [
@@ -2111,7 +2123,7 @@
     },
     {
         "category": "plugin",
-        "description": "Taskbar and Start, snapping, windows and tabs",
+        "description": "Windows and tabs, and where the rest moved",
         "keywords": "",
         "page": "package",
         "path": [
@@ -2131,342 +2143,6 @@
         ],
         "setting": "omarchy-windows-like",
         "title": "omarchy-windows-like"
-    },
-    {
-        "category": "plugin",
-        "description": "",
-        "keywords": "",
-        "page": "package/snapping",
-        "path": [
-            "Plugin",
-            "Configuration"
-        ],
-        "setting": "",
-        "title": "Snapping"
-    },
-    {
-        "category": "plugin",
-        "description": "Drag a window to the left or right edge of the screen.",
-        "keywords": "",
-        "page": "package/snapping",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Snapping"
-        ],
-        "setting": "Snap to the left or right half",
-        "title": "Snap to the left or right half"
-    },
-    {
-        "category": "plugin",
-        "description": "Drag a window into a corner.",
-        "keywords": "",
-        "page": "package/snapping",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Snapping"
-        ],
-        "setting": "Snap to a quarter",
-        "title": "Snap to a quarter"
-    },
-    {
-        "category": "plugin",
-        "description": "Drag a window to the top edge of the screen.",
-        "keywords": "",
-        "page": "package/snapping",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Snapping"
-        ],
-        "setting": "Maximize at the top",
-        "title": "Maximize at the top"
-    },
-    {
-        "category": "plugin",
-        "description": "Snapped next to a window that stands the full height (snapped, or stretched top to bottom), a window fills the room beside it instead of exactly half.",
-        "keywords": "",
-        "page": "package/snapping",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Snapping"
-        ],
-        "setting": "Fill the space beside other windows",
-        "title": "Fill the space beside other windows"
-    },
-    {
-        "category": "plugin",
-        "description": "Drag a window's top or bottom border to the edge of the screen.",
-        "keywords": "",
-        "page": "package/snapping",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Snapping"
-        ],
-        "setting": "Stretch to full height",
-        "title": "Stretch to full height"
-    },
-    {
-        "category": "plugin",
-        "description": "Off, snapped windows meet each other and the edges of the screen, as on Windows. On, they keep the gaps set in Hyprland.",
-        "keywords": "",
-        "page": "package/snapping",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Snapping"
-        ],
-        "setting": "Leave gaps between snapped windows",
-        "title": "Leave gaps between snapped windows"
-    },
-    {
-        "category": "plugin",
-        "description": "A snapped window dragged off its spot gets its old size back.",
-        "keywords": "",
-        "page": "package/snapping",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Snapping"
-        ],
-        "setting": "Restore the size when dragged away",
-        "title": "Restore the size when dragged away"
-    },
-    {
-        "category": "plugin",
-        "description": "Drag a window to the top to pick a layout: halves, thirds, quarters and more.",
-        "keywords": "",
-        "page": "package/snapping",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Snapping"
-        ],
-        "setting": "Snap layouts",
-        "title": "Snap layouts"
-    },
-    {
-        "category": "plugin",
-        "description": "",
-        "keywords": "",
-        "page": "package/snapping",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Snapping"
-        ],
-        "setting": "Super + Z opens snap layouts",
-        "title": "Super + Z opens snap layouts"
-    },
-    {
-        "category": "plugin",
-        "description": "After a window snaps, pick windows for the rest of the layout.",
-        "keywords": "",
-        "page": "package/snapping",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Snapping"
-        ],
-        "setting": "Snap assist",
-        "title": "Snap assist"
-    },
-    {
-        "category": "plugin",
-        "description": "",
-        "keywords": "",
-        "page": "package/taskbar",
-        "path": [
-            "Plugin",
-            "Configuration"
-        ],
-        "setting": "",
-        "title": "Taskbar & Start"
-    },
-    {
-        "category": "plugin",
-        "description": "Omarchy's bar becomes a taskbar with a Start button and your apps. Off brings the original bar and the dock back.",
-        "keywords": "",
-        "page": "package/taskbar",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Taskbar & Start"
-        ],
-        "setting": "Windows-style taskbar",
-        "title": "Windows-style taskbar"
-    },
-    {
-        "category": "plugin",
-        "description": "Windows 11 centers the apps; classic keeps them at the left.",
-        "keywords": "",
-        "page": "package/taskbar",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Taskbar & Start"
-        ],
-        "setting": "Style",
-        "title": "Style"
-    },
-    {
-        "category": "plugin",
-        "description": "",
-        "keywords": "",
-        "page": "package/taskbar",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Taskbar & Start"
-        ],
-        "setting": "Position",
-        "title": "Position"
-    },
-    {
-        "category": "plugin",
-        "description": "",
-        "keywords": "",
-        "page": "package/taskbar",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Taskbar & Start"
-        ],
-        "setting": "Height",
-        "title": "Height"
-    },
-    {
-        "category": "plugin",
-        "description": "Next to Start: the number of the workspace you're on, like Windows' Task View. Rest the pointer on it, or click it, to switch workspaces, add or rename one, or drag windows between them.",
-        "keywords": "",
-        "page": "package/taskbar",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Taskbar & Start"
-        ],
-        "setting": "Show workspaces",
-        "title": "Show workspaces"
-    },
-    {
-        "category": "plugin",
-        "description": "Omarchy's row of workspace numbers, at the left of the taskbar. Workspaces, next to Start, does the same job.",
-        "keywords": "",
-        "page": "package/taskbar",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Taskbar & Start"
-        ],
-        "setting": "Show Omarchy's workspace row",
-        "title": "Show Omarchy's workspace row"
-    },
-    {
-        "category": "plugin",
-        "description": "",
-        "keywords": "",
-        "page": "package/taskbar",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Taskbar & Start"
-        ],
-        "setting": "Show window titles on taskbar buttons",
-        "title": "Show window titles on taskbar buttons"
-    },
-    {
-        "category": "plugin",
-        "description": "The network, volume and battery as one button beside the clock, as on Windows 11. It opens Bluetooth, Display, Agents and the rest of Omarchy's icons. Off puts each icon on the taskbar.",
-        "keywords": "wifi wi-fi internet network sound volume audio bluetooth display agents tray icons",
-        "page": "package/taskbar",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Taskbar & Start"
-        ],
-        "setting": "Quick settings button",
-        "title": "Quick settings button"
-    },
-    {
-        "category": "plugin",
-        "description": "A red highlight and the number of new messages on an app that got a notification or unread messages since you last used it. Clicking the app clears them. An app on another workspace shows on the taskbar too: click it to go there.",
-        "keywords": "badge unread count notifications messages teams slack",
-        "page": "package/taskbar",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Taskbar & Start"
-        ],
-        "setting": "Show badges on taskbar apps",
-        "title": "Show badges on taskbar apps"
-    },
-    {
-        "category": "plugin",
-        "description": "Tap Super on its own. Super with another key still does what it always did.",
-        "keywords": "",
-        "page": "package/taskbar",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Taskbar & Start"
-        ],
-        "setting": "Super opens Start",
-        "title": "Super opens Start"
-    },
-    {
-        "category": "plugin",
-        "description": "",
-        "keywords": "",
-        "page": "package/taskbar",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Taskbar & Start"
-        ],
-        "setting": "Show recently used apps",
-        "title": "Show recently used apps"
-    },
-    {
-        "category": "plugin",
-        "description": "",
-        "keywords": "",
-        "page": "package/taskbar",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Taskbar & Start"
-        ],
-        "setting": "Show recently installed apps",
-        "title": "Show recently installed apps"
-    },
-    {
-        "category": "plugin",
-        "description": "Right-click an app in Start or on the taskbar to pin it.",
-        "keywords": "",
-        "page": "package/taskbar",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Taskbar & Start"
-        ],
-        "setting": "Taskbar",
-        "title": "Taskbar"
-    },
-    {
-        "category": "plugin",
-        "description": "Right-click an app in Start or on the taskbar to pin it.",
-        "keywords": "",
-        "page": "package/taskbar",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Taskbar & Start"
-        ],
-        "setting": "Start",
-        "title": "Start"
     },
     {
         "category": "plugin",
@@ -2585,19 +2261,6 @@
         "title": "Name terminal tabs after what runs in them"
     },
     {
-        "category": "plugin",
-        "description": "Snapped windows glide into place, the snap preview and layouts fade in and out, and Start slides up from the taskbar. Off, they appear at once.",
-        "keywords": "animations motion movement fade slide reduce visual effects",
-        "page": "package/windows",
-        "path": [
-            "Plugin",
-            "Configuration",
-            "Windows & tabs"
-        ],
-        "setting": "Animation effects",
-        "title": "Animation effects"
-    },
-    {
         "category": "personalization",
         "description": "Theme, background, colors, lock screen, fonts",
         "keywords": "theme appearance look customize desktop wallpaper",
@@ -2675,7 +2338,7 @@
     },
     {
         "category": "personalization",
-        "description": "Pinned apps, recently used and installed apps",
+        "description": "Layout, recent apps and files, folders, pinned apps",
         "keywords": "start menu pinned recent",
         "page": "personalization",
         "path": [
@@ -2686,7 +2349,7 @@
     },
     {
         "category": "personalization",
-        "description": "Style, position, items, badges",
+        "description": "Taskbar items, alignment, position, pinned apps",
         "keywords": "taskbar bar panel",
         "page": "personalization",
         "path": [
@@ -2941,6 +2604,372 @@
         ],
         "setting": "Screen timeout",
         "title": "Screen timeout"
+    },
+    {
+        "category": "personalization",
+        "description": "Layout, recent and recommended items, folders, pinned apps",
+        "keywords": "start menu layout pinned recommended all apps folders",
+        "page": "personalization/start",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "",
+        "title": "Start"
+    },
+    {
+        "category": "personalization",
+        "description": "More pins, default, or more recommendations",
+        "keywords": "start layout more pins recommendations rows",
+        "page": "personalization/start",
+        "path": [
+            "Personalization",
+            "Start"
+        ],
+        "setting": "Layout",
+        "title": "Layout"
+    },
+    {
+        "category": "personalization",
+        "description": "New is Windows 11's Start since 2025: one menu that scrolls from your pinned apps to Recommended to all apps. Original is the first Windows 11 Start: pages of pinned apps over Recommended, with All apps a click away.",
+        "keywords": "start style new original classic windows 11 menu",
+        "page": "personalization/start",
+        "path": [
+            "Personalization",
+            "Start"
+        ],
+        "setting": "Start style",
+        "title": "Start style"
+    },
+    {
+        "category": "personalization",
+        "description": "How the new Start lists all apps: categories, a grid or a list",
+        "keywords": "all apps category grid list view",
+        "page": "personalization/start",
+        "path": [
+            "Personalization",
+            "Start"
+        ],
+        "setting": "All apps view",
+        "title": "All apps view"
+    },
+    {
+        "category": "personalization",
+        "description": "",
+        "keywords": "recently installed new apps",
+        "page": "personalization/start",
+        "path": [
+            "Personalization",
+            "Start"
+        ],
+        "setting": "Show recently added apps",
+        "title": "Show recently added apps"
+    },
+    {
+        "category": "personalization",
+        "description": "",
+        "keywords": "most used frequent recent apps",
+        "page": "personalization/start",
+        "path": [
+            "Personalization",
+            "Start"
+        ],
+        "setting": "Show most used apps",
+        "title": "Show most used apps"
+    },
+    {
+        "category": "personalization",
+        "description": "The files you opened lately, from the list apps keep of them (~/.local/share/recently-used.xbel)",
+        "keywords": "recent files recommended documents jump list",
+        "page": "personalization/start",
+        "path": [
+            "Personalization",
+            "Start"
+        ],
+        "setting": "Show recommended files in Start and recent files in jump lists",
+        "title": "Show recommended files in Start and recent files in jump lists"
+    },
+    {
+        "category": "personalization",
+        "description": "These folders appear on Start next to the Power button",
+        "keywords": "folders settings file explorer documents downloads power button",
+        "page": "personalization/start",
+        "path": [
+            "Personalization",
+            "Start"
+        ],
+        "setting": "Folders",
+        "title": "Folders"
+    },
+    {
+        "category": "personalization",
+        "description": "Tap Super on its own. Super with another key still does what it always did.",
+        "keywords": "windows key super key start",
+        "page": "personalization/start",
+        "path": [
+            "Personalization",
+            "Start"
+        ],
+        "setting": "Super opens Start",
+        "title": "Super opens Start"
+    },
+    {
+        "category": "personalization",
+        "description": "Right-click an app in Start or on the taskbar to pin it.",
+        "keywords": "pin unpin pinned apps start",
+        "page": "personalization/start",
+        "path": [
+            "Personalization",
+            "Start"
+        ],
+        "setting": "Pinned to Start",
+        "title": "Pinned to Start"
+    },
+    {
+        "category": "personalization",
+        "description": "Folders on Start next to the Power button",
+        "keywords": "start folders power button settings file explorer documents downloads music pictures videos",
+        "page": "personalization/start/folders",
+        "path": [
+            "Personalization",
+            "Start"
+        ],
+        "setting": "",
+        "title": "Folders"
+    },
+    {
+        "category": "personalization",
+        "description": "",
+        "keywords": "start folder documents",
+        "page": "personalization/start/folders",
+        "path": [
+            "Personalization",
+            "Start",
+            "Folders"
+        ],
+        "setting": "Documents",
+        "title": "Documents"
+    },
+    {
+        "category": "personalization",
+        "description": "",
+        "keywords": "start folder downloads",
+        "page": "personalization/start/folders",
+        "path": [
+            "Personalization",
+            "Start",
+            "Folders"
+        ],
+        "setting": "Downloads",
+        "title": "Downloads"
+    },
+    {
+        "category": "personalization",
+        "description": "",
+        "keywords": "start folder music",
+        "page": "personalization/start/folders",
+        "path": [
+            "Personalization",
+            "Start",
+            "Folders"
+        ],
+        "setting": "Music",
+        "title": "Music"
+    },
+    {
+        "category": "personalization",
+        "description": "",
+        "keywords": "start folder pictures",
+        "page": "personalization/start/folders",
+        "path": [
+            "Personalization",
+            "Start",
+            "Folders"
+        ],
+        "setting": "Pictures",
+        "title": "Pictures"
+    },
+    {
+        "category": "personalization",
+        "description": "",
+        "keywords": "start folder videos",
+        "page": "personalization/start/folders",
+        "path": [
+            "Personalization",
+            "Start",
+            "Folders"
+        ],
+        "setting": "Videos",
+        "title": "Videos"
+    },
+    {
+        "category": "personalization",
+        "description": "",
+        "keywords": "start folder home",
+        "page": "personalization/start/folders",
+        "path": [
+            "Personalization",
+            "Start",
+            "Folders"
+        ],
+        "setting": "Personal folder",
+        "title": "Personal folder"
+    },
+    {
+        "category": "personalization",
+        "description": "",
+        "keywords": "start folder explorer",
+        "page": "personalization/start/folders",
+        "path": [
+            "Personalization",
+            "Start",
+            "Folders"
+        ],
+        "setting": "File Explorer",
+        "title": "File Explorer"
+    },
+    {
+        "category": "personalization",
+        "description": "",
+        "keywords": "start folder settings",
+        "page": "personalization/start/folders",
+        "path": [
+            "Personalization",
+            "Start",
+            "Folders"
+        ],
+        "setting": "Settings",
+        "title": "Settings"
+    },
+    {
+        "category": "personalization",
+        "description": "Taskbar items, system tray, alignment, position, pinned apps",
+        "keywords": "taskbar bar panel dock",
+        "page": "personalization/taskbar",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "",
+        "title": "Taskbar"
+    },
+    {
+        "category": "personalization",
+        "description": "Omarchy's bar becomes a taskbar with a Start button and your apps. Off brings the original bar and the dock back.",
+        "keywords": "taskbar enable disable omarchy bar dock",
+        "page": "personalization/taskbar",
+        "path": [
+            "Personalization",
+            "Taskbar"
+        ],
+        "setting": "Windows-style taskbar",
+        "title": "Windows-style taskbar"
+    },
+    {
+        "category": "personalization",
+        "description": "Next to Start: the number of the workspace you're on, like Windows' Task view. Rest the pointer on it, or click it, to switch workspaces, add or rename one, or drag windows between them.",
+        "keywords": "task view workspaces desktops button",
+        "page": "personalization/taskbar",
+        "path": [
+            "Personalization",
+            "Taskbar"
+        ],
+        "setting": "Desktops",
+        "title": "Desktops"
+    },
+    {
+        "category": "personalization",
+        "description": "Omarchy's row of workspace numbers, at the left of the taskbar. Desktops, next to Start, does the same job.",
+        "keywords": "workspaces numbers row omarchy",
+        "page": "personalization/taskbar",
+        "path": [
+            "Personalization",
+            "Taskbar"
+        ],
+        "setting": "Omarchy's workspace row",
+        "title": "Omarchy's workspace row"
+    },
+    {
+        "category": "personalization",
+        "description": "The network, volume and battery as one button beside the clock, as on Windows 11. It opens Bluetooth, Display, Agents and the rest of Omarchy's icons. Off puts each icon on the taskbar.",
+        "keywords": "wifi wi-fi internet network sound volume audio bluetooth display agents tray icons",
+        "page": "personalization/taskbar",
+        "path": [
+            "Personalization",
+            "Taskbar"
+        ],
+        "setting": "Quick settings button",
+        "title": "Quick settings button"
+    },
+    {
+        "category": "personalization",
+        "description": "Windows 11 centers Start and the apps; Classic keeps them at the left, with the classic Start menu.",
+        "keywords": "alignment center left style classic windows 11 start",
+        "page": "personalization/taskbar",
+        "path": [
+            "Personalization",
+            "Taskbar"
+        ],
+        "setting": "Taskbar alignment",
+        "title": "Taskbar alignment"
+    },
+    {
+        "category": "personalization",
+        "description": "",
+        "keywords": "position top bottom",
+        "page": "personalization/taskbar",
+        "path": [
+            "Personalization",
+            "Taskbar"
+        ],
+        "setting": "Taskbar position",
+        "title": "Taskbar position"
+    },
+    {
+        "category": "personalization",
+        "description": "",
+        "keywords": "height size bigger smaller",
+        "page": "personalization/taskbar",
+        "path": [
+            "Personalization",
+            "Taskbar"
+        ],
+        "setting": "Taskbar height",
+        "title": "Taskbar height"
+    },
+    {
+        "category": "personalization",
+        "description": "Off, each app is one icon, as Windows combines taskbar buttons and hides labels.",
+        "keywords": "labels titles combine buttons",
+        "page": "personalization/taskbar",
+        "path": [
+            "Personalization",
+            "Taskbar"
+        ],
+        "setting": "Show window titles on taskbar buttons",
+        "title": "Show window titles on taskbar buttons"
+    },
+    {
+        "category": "personalization",
+        "description": "A red highlight and the number of new messages on an app that got a notification or unread messages since you last used it. Clicking the app clears them. An app on another workspace shows on the taskbar too: click it to go there.",
+        "keywords": "badge unread count notifications messages teams slack",
+        "page": "personalization/taskbar",
+        "path": [
+            "Personalization",
+            "Taskbar"
+        ],
+        "setting": "Show badges on taskbar apps",
+        "title": "Show badges on taskbar apps"
+    },
+    {
+        "category": "personalization",
+        "description": "Right-click an app in Start or on the taskbar to pin it.",
+        "keywords": "pin unpin pinned apps taskbar",
+        "page": "personalization/taskbar",
+        "path": [
+            "Personalization",
+            "Taskbar"
+        ],
+        "setting": "Pinned to the taskbar",
+        "title": "Pinned to the taskbar"
     },
     {
         "category": "personalization",
@@ -3451,6 +3480,126 @@
     },
     {
         "category": "system",
+        "description": "Drag a window to the left or right edge of the screen.",
+        "keywords": "",
+        "page": "system/multitasking",
+        "path": [
+            "System",
+            "Multitasking"
+        ],
+        "setting": "Snap to the left or right half",
+        "title": "Snap to the left or right half"
+    },
+    {
+        "category": "system",
+        "description": "Drag a window into a corner.",
+        "keywords": "",
+        "page": "system/multitasking",
+        "path": [
+            "System",
+            "Multitasking"
+        ],
+        "setting": "Snap to a quarter",
+        "title": "Snap to a quarter"
+    },
+    {
+        "category": "system",
+        "description": "Drag a window to the top edge of the screen.",
+        "keywords": "",
+        "page": "system/multitasking",
+        "path": [
+            "System",
+            "Multitasking"
+        ],
+        "setting": "Maximize at the top",
+        "title": "Maximize at the top"
+    },
+    {
+        "category": "system",
+        "description": "Snapped next to a window that stands the full height (snapped, or stretched top to bottom), a window fills the room beside it instead of exactly half.",
+        "keywords": "",
+        "page": "system/multitasking",
+        "path": [
+            "System",
+            "Multitasking"
+        ],
+        "setting": "Fill the space beside other windows",
+        "title": "Fill the space beside other windows"
+    },
+    {
+        "category": "system",
+        "description": "Drag a window's top or bottom border to the edge of the screen.",
+        "keywords": "",
+        "page": "system/multitasking",
+        "path": [
+            "System",
+            "Multitasking"
+        ],
+        "setting": "Stretch to full height",
+        "title": "Stretch to full height"
+    },
+    {
+        "category": "system",
+        "description": "Off, snapped windows meet each other and the edges of the screen, as on Windows. On, they keep the gaps set in Hyprland.",
+        "keywords": "",
+        "page": "system/multitasking",
+        "path": [
+            "System",
+            "Multitasking"
+        ],
+        "setting": "Leave gaps between snapped windows",
+        "title": "Leave gaps between snapped windows"
+    },
+    {
+        "category": "system",
+        "description": "A snapped window dragged off its spot gets its old size back.",
+        "keywords": "",
+        "page": "system/multitasking",
+        "path": [
+            "System",
+            "Multitasking"
+        ],
+        "setting": "Restore the size when dragged away",
+        "title": "Restore the size when dragged away"
+    },
+    {
+        "category": "system",
+        "description": "Drag a window to the top to pick a layout: halves, thirds, quarters and more.",
+        "keywords": "",
+        "page": "system/multitasking",
+        "path": [
+            "System",
+            "Multitasking"
+        ],
+        "setting": "Snap layouts",
+        "title": "Snap layouts"
+    },
+    {
+        "category": "system",
+        "description": "",
+        "keywords": "",
+        "page": "system/multitasking",
+        "path": [
+            "System",
+            "Multitasking"
+        ],
+        "setting": "Super + Z opens snap layouts",
+        "title": "Super + Z opens snap layouts"
+    },
+    {
+        "category": "system",
+        "description": "After a window snaps, pick windows for the rest of the layout.",
+        "keywords": "",
+        "page": "system/multitasking",
+        "path": [
+            "System",
+            "Multitasking"
+        ],
+        "setting": "Snap assist",
+        "title": "Snap assist"
+    },
+    {
+        "category": "system",
         "description": "Each of Omarchy's workspaces is a desktop with its own windows",
         "keywords": "virtual desktops workspaces task view",
         "page": "system/multitasking",
@@ -3472,18 +3621,6 @@
         ],
         "setting": "Desktops on the taskbar",
         "title": "Desktops on the taskbar"
-    },
-    {
-        "category": "system",
-        "description": "Windows, tiling, floating or scrolling, for desktops without their own (Super + L changes one)",
-        "keywords": "layout tiling floating scrolling dwindle default workspace layout",
-        "page": "system/multitasking",
-        "path": [
-            "System",
-            "Multitasking"
-        ],
-        "setting": "How windows are arranged on a desktop",
-        "title": "How windows are arranged on a desktop"
     },
     {
         "category": "system",

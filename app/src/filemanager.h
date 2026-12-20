@@ -26,6 +26,17 @@ public:
     static QList<QStringList> itemCommands(const QStringList &paths);
     static QList<QStringList> propertiesCommands(const QStringList &paths);
 
+    // What opens folders here: "explorer" while File Explorer is picked
+    // (files.fileManager in the plugin's settings.json, File Explorer when it
+    // doesn't say), "files" for the desktop's own (Omarchy's Files).
+    static QString fileManager(const QString &settingsPath = {});
+    // The command a folder (or a file, to show it selected) goes after:
+    // File Explorer (this program with --file-explorer) or xdg-open, through
+    // uwsm-app as Omarchy starts apps.
+    static QStringList folderOpener(const QString &manager, const QString &self, bool uwsm);
+    // Opens a folder (or shows a file in its folder) with the one picked.
+    static bool openFolder(const QString &pathOrFile);
+
 public slots:
     void ShowFolders(const QStringList &uris, const QString &startupId);
     void ShowItems(const QStringList &uris, const QString &startupId);

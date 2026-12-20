@@ -5,6 +5,6 @@ TEMPLATE = app
 
 INCLUDEPATH += ../src
 
-HEADERS += ../src/iconprovider.h ../src/performance.h ../src/processes.h ../src/procfs.h ../src/rowmodel.h ../src/services.h ../src/theme.h
-SOURCES += task-manager_tests.cpp ../src/iconprovider.cpp ../src/performance.cpp ../src/processes.cpp ../src/procfs.cpp ../src/rowmodel.cpp ../src/services.cpp ../src/theme.cpp
+HEADERS += ../src/filemanager.h ../src/iconprovider.h ../src/performance.h ../src/processes.h ../src/procfs.h ../src/rowmodel.h ../src/services.h ../src/theme.h
+SOURCES += task-manager_tests.cpp ../src/filemanager.cpp ../src/iconprovider.cpp ../src/performance.cpp ../src/processes.cpp ../src/procfs.cpp ../src/rowmodel.cpp ../src/services.cpp ../src/theme.cpp
 RESOURCES += ../src/resources.qrc

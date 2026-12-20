@@ -80,6 +80,22 @@ with Nested(artifacts, extra_config=extra, extra_env={'OMARCHY_WINDOWS_LIKE_NATI
   n.ctl('dispatch', 'hl.dsp.event("windows-like-start")')
   time.sleep(1.2)
   n.capture(f'{style}-{position}-start')
+  # The 2025 Start by its three views of All, then the original Start.
+  for view in ('category', 'grid', 'list'):
+    settings.write_text(json.dumps(dict(json.loads(settings.read_text()), start=dict(json.loads(settings.read_text())['start'], allView=view))))
+    time.sleep(.8)
+    n.capture(f'{style}-{position}-start-{view}')
+    if view == 'category':
+      # A category's tile opens the whole group over Start.
+      n.pointer(['move 310 545', 'wait 200', 'down', 'wait 60', 'up', 'wait 900'])
+      n.capture(f'{style}-{position}-start-category-open')
+      n.key('-k', 'Escape')
+      time.sleep(.6)
+  settings.write_text(json.dumps(dict(json.loads(settings.read_text()), start=dict(json.loads(settings.read_text())['start'], layout='original', allView='category', pinned=json.loads(settings.read_text())['start']['pinned'] * 5))))
+  time.sleep(.8)
+  n.capture(f'{style}-{position}-start-original')
+  settings.write_text(json.dumps(dict(json.loads(settings.read_text()), start=dict(json.loads(settings.read_text())['start'], layout='new', folders=['settings', 'explorer', 'documents', 'downloads']))))
+  time.sleep(.8)
   # Search finds Settings' pages and settings too (config/settings-index.json).
   n.key('display')
   time.sleep(.8)

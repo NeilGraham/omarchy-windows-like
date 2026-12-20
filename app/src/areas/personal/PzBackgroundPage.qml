@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import "Icons.js" as Icons
 import "PersonalIcons.js" as PIcons
@@ -69,12 +68,21 @@ SettingsPage {
         })
     }
 
-    FileDialog {
-        id: browseDialog
-        title: qsTr("Choose a picture")
-        currentFolder: "file://" + sys.home + "/Pictures"
-        nameFilters: [qsTr("Pictures and videos (*.jpg *.jpeg *.png *.gif *.bmp *.webp *.mp4 *.m4v *.mov *.webm *.mkv *.avi)"), qsTr("All files (*)")]
-        onAccepted: page.setBackground(decodeURIComponent(selectedFile.toString().replace(/^file:\/\//, "")))
+    // A picture from anywhere, in File Explorer's Open dialog (sys.chooseFile).
+    function browse() {
+        sys.chooseFile({ title: qsTr("Choose a picture"), folder: sys.home + "/Pictures",
+                         filters: [{ name: qsTr("Pictures and videos"),
+                                     patterns: ["*.jpg", "*.jpeg", "*.png", "*.gif", "*.bmp", "*.webp", "*.mp4", "*.m4v", "*.mov", "*.webm", "*.mkv", "*.avi"] },
+                                   { name: qsTr("All files"), patterns: ["*"] }] },
+                       paths => { if (paths && paths.length > 0) page.setBackground(paths[0]) })
+    }
+
+    // The theme's folder of your own backgrounds, where omarchy theme bg
+    // install would open it (in Files): made when it isn't there, opened in
+    // File Explorer while that opens folders.
+    function openBackgroundsFolder() {
+        const theme = sys.readFile("~/.local/state/omarchy/current/theme.name").trim()
+        sys.openFolder(sys.home + "/.config/omarchy/backgrounds" + (theme !== "" ? "/" + theme : ""), true)
     }
 
     DesktopPicture {
@@ -143,7 +151,7 @@ SettingsPage {
             Button {
                 text: qsTr("Browse photos")
                 enabled: page.busyPath === ""
-                onClicked: browseDialog.open()
+                onClicked: page.browse()
             }
         }
         RowLayout {
@@ -165,8 +173,8 @@ SettingsPage {
             }
             Button {
                 text: qsTr("Open folder")
-                // Makes the folder and opens it in Folio; the page looks again when it's back in front.
-                onClicked: sys.launch(["omarchy", "theme", "bg", "install"])
+                // The page looks again when it's back in front.
+                onClicked: page.openBackgroundsFolder()
             }
         }
     }

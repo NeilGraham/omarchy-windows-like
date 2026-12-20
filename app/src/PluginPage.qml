@@ -64,7 +64,7 @@ SettingsPage {
         searchable: false
         iconPath: Icons.package_
         title: qsTr("Configuration")
-        description: qsTr("Taskbar and Start, snapping, windows and tabs")
+        description: qsTr("Windows and tabs, and links to where the taskbar, Start and snapping are now")
         onClicked: page.navigate("package")
     }
     LinkCard {

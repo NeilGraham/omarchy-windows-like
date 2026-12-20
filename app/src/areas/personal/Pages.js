@@ -16,5 +16,8 @@ var sources = {
     "accessibility/textsize": "AxTextSizePage.qml",
     "accessibility/pointer": "AxPointerPage.qml",
     "accessibility/visual": "AxVisualPage.qml",
-    "accessibility/magnifier": "AxMagnifierPage.qml"
+    "accessibility/magnifier": "AxMagnifierPage.qml",
+    "personalization/start": "PzStartPage.qml",
+    "personalization/start/folders": "PzStartFoldersPage.qml",
+    "personalization/taskbar": "PzTaskbarPage.qml"
 }

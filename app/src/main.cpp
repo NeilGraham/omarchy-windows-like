@@ -19,7 +19,11 @@
 // of its own; "this-pc" or "home" for the folder starts there.
 //
 // `windows-like-settings --info <file>…` is File Explorer's Get Info window for
-// each, on its own; `--file-manager-service` is org.freedesktop.FileManager1.
+// each, on its own; `--file-manager-service` is org.freedesktop.FileManager1;
+// `--file-chooser-service` is the xdg-desktop-portal FileChooser backend
+// (filechooser.h): every app's Open and Save As dialogs as File Explorer.
+// `--file-chooser-demo open|save --screenshot <file.png>` shows one such
+// dialog without D-Bus, for a look at it.
 //
 // `windows-like-settings --page <id> [--setting <title>]` opens Settings on that
 // page, pointing at the setting (as the Start menu's search does); a
@@ -47,6 +51,7 @@
 #include <QLockFile>
 #include <QProcess>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -62,6 +67,7 @@
 #include "compat.h"
 #include "drives.h"
 #include "explorer.h"
+#include "filechooser.h"
 #include "filemanager.h"
 #include "foldermodel.h"
 #include "iconprovider.h"
@@ -215,6 +221,13 @@ int main(int argc, char *argv[]) {
     // asks for it here, opens Files there.
     if (app.arguments().contains("--this-pc")) {
         const bool uwsm = !QStandardPaths::findExecutable("uwsm-app").isEmpty();
+        // File Explorer's own This PC while it is the one that opens folders.
+        if (FileManagerService::fileManager() == "explorer") {
+            const QString self = QCoreApplication::applicationFilePath();
+            QProcess::startDetached(uwsm ? "uwsm-app" : self, uwsm ? QStringList{"--", self, "--file-explorer", "this-pc"}
+                                                                   : QStringList{"--file-explorer", "this-pc"});
+            return 0;
+        }
         if (!QStandardPaths::findExecutable("folio").isEmpty())
             QProcess::startDetached(uwsm ? "uwsm-app" : "folio",
                                     uwsm ? QStringList{"--", "folio", "plugin:windows-like"} : QStringList{"plugin:windows-like"});
@@ -227,14 +240,16 @@ int main(int argc, char *argv[]) {
     // windows-like-task-manager.desktop), so the compositor (Wayland app_id),
     // the taskbar and the launcher tell the two apart and pick up their icons.
     const bool taskManager = app.arguments().contains("--task-manager");
+    const bool fileChooser = app.arguments().contains("--file-chooser-service") || app.arguments().contains("--file-chooser-demo");
     // Get Info on its own (what an app's "Properties" asks for) is File Explorer's too.
     const qsizetype infoFor = app.arguments().indexOf("--info");
     const qsizetype fileExplorer = infoFor >= 0 ? infoFor : app.arguments().indexOf("--file-explorer");
     const QString id = taskManager ? "windows-like-task-manager"
+                     : fileChooser ? "windows-like-file-chooser"
                      : fileExplorer >= 0 ? "windows-like-file-explorer"
                      : "windows-like-settings";
     app.setDesktopFileName(id);
-    app.setWindowIcon(QIcon::fromTheme(id));
+    app.setWindowIcon(QIcon::fromTheme(fileChooser ? "windows-like-file-explorer" : id));
 
     // One Task Manager, as on Windows: Ctrl + Shift + Esc with it open brings
     // it forward (Hyprland is asked; a Wayland window can't raise itself).
@@ -277,7 +292,61 @@ int main(int argc, char *argv[]) {
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
-    if (setupFile >= 0) {
+    if (fileChooser) {
+        // File dialogs: one File Explorer window for each request, with a
+        // folder of its own; the process stays while any is open, and a
+        // minute after.
+        app.setQuitOnLastWindowClosed(false);
+        drives = std::make_unique<Drives>();
+        explorer = std::make_unique<Explorer>();
+        engine.rootContext()->setContextProperty("drives", drives.get());
+        engine.rootContext()->setContextProperty("explorer", explorer.get());
+        // Tests answer the dialog without a person: what to type in the
+        // name box and accept (OWL_FILE_CHOOSER_TEST).
+        const QString testAnswer = qEnvironmentVariable("OWL_FILE_CHOOSER_TEST");
+        QObject *lastWindow = nullptr;
+        auto open = [&engine, testAnswer, &lastWindow](ChooserRequest *request) {
+            QObject *window = request->openWindow(&engine, false);
+            if (!window)
+                return;
+            lastWindow = window;
+            if (!testAnswer.isNull())
+                QTimer::singleShot(700, window, [window, testAnswer] {
+                    QMetaObject::invokeMethod(window, "testChoose", Q_ARG(QVariant, testAnswer));
+                });
+        };
+        if (app.arguments().contains("--file-chooser-demo")) {
+            const QString kind = argumentAfter(app.arguments(), "--file-chooser-demo");
+            const QString method = kind == "save" ? "SaveFile" : kind == "folder" ? "OpenFile" : "OpenFile";
+            FileChooserService::registerTypes();
+            QVariantMap options{{"current_name", kind == "save" ? "Report.pdf" : ""}};
+            if (kind == "folder")
+                options["directory"] = true;
+            PortalFilters filters{{"PDF documents", {{0, "*.pdf"}}}, {"Pictures", {{1, "image/*"}}}, {"All files", {{0, "*"}}}};
+            options["filters"] = QVariant::fromValue(filters);
+            options["choices"] = QVariant::fromValue(PortalChoices{{"encoding", "Encoding", {{"utf8", "Unicode (UTF-8)"}, {"latin1", "Western"}}, "utf8"},
+                                                                   {"readonly", "Open read-only", {}, "false"}});
+            auto *request = new ChooserRequest("demo", FileChooserService::parseOptions(method, kind == "save" ? "Save As" : "Open", options), &app);
+            open(request);
+            if (!lastWindow)
+                return 1;
+            const int code = takeScreenshot(app, lastWindow, argumentAfter(app.arguments(), "--screenshot"),
+                                            argumentAfter(app.arguments(), "--size"), argumentAfter(app.arguments(), "--wait").toInt());
+            // Gone while the app still is, so nothing of theirs outlives it.
+            delete lastWindow;
+            delete request;
+            return code;
+        }
+        auto *service = new FileChooserService(open, &app);
+        QObject::connect(service, &FileChooserService::idle, &app, &QCoreApplication::quit);
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (!bus.registerObject("/org/freedesktop/portal/desktop", service, QDBusConnection::ExportAllSlots)
+            || !bus.registerService("org.freedesktop.impl.portal.desktop.windowslike")) {
+            std::fputs("org.freedesktop.impl.portal.desktop.windowslike is taken, or there is no session bus\n", stderr);
+            return 1;
+        }
+        return app.exec();
+    } else if (setupFile >= 0) {
         setup = std::make_unique<SetupProgress>(app.arguments().value(setupFile + 1));
         engine.rootContext()->setContextProperty("setup", setup.get());
         engine.load(QUrl("qrc:/SetupProgress.qml"));
@@ -345,6 +414,19 @@ int main(int argc, char *argv[]) {
         monitors = std::make_unique<Monitors>();
         compat = std::make_unique<Compat>();
         tools = std::make_unique<SystemTools>(dryRun);
+        // sys.chooseFile: File Explorer's Open / Save As dialog, in this
+        // process, over the Settings window.
+        tools->setChooser([&engine](const QVariantMap &options, std::function<void(const QStringList &, bool)> done) {
+            auto *request = new ChooserRequest("windows-like-settings", options, &engine);
+            QObject::connect(request, &ChooserRequest::finished, request, [request, done](uint response) {
+                done(request->chosenPaths(), response == 0);
+                request->deleteLater();
+            });
+            QWindow *parent = QGuiApplication::focusWindow();
+            if (!parent && !QGuiApplication::topLevelWindows().isEmpty())
+                parent = QGuiApplication::topLevelWindows().first();
+            request->openWindow(&engine, true, parent);
+        });
         tools->setEngine(&engine);
         engine.rootContext()->setContextProperty("backend", backend.get());
         engine.rootContext()->setContextProperty("monitors", monitors.get());

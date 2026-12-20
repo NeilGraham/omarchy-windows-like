@@ -36,8 +36,6 @@
         <file alias="SettingSwitch.qml">SettingSwitch.qml</file>
         <file alias="SettingsCard.qml">SettingsCard.qml</file>
         <file alias="SettingsPage.qml">SettingsPage.qml</file>
-        <file alias="SnappingPage.qml">SnappingPage.qml</file>
-        <file alias="TaskbarPage.qml">TaskbarPage.qml</file>
         <file alias="TaskManager.qml">TaskManager.qml</file>
         <file alias="TmColumnHandle.qml">TmColumnHandle.qml</file>
         <file alias="TmColumnMenu.qml">TmColumnMenu.qml</file>

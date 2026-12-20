@@ -1,4 +1,5 @@
 #include "processes.h"
+#include "filemanager.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -33,7 +34,9 @@ Processes::Tools Processes::defaultTools() {
         t.hyprctl = QStandardPaths::findExecutable("hyprctl");
     t.applicationDirs = QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
     t.pkexec = QStandardPaths::findExecutable("pkexec");
-    t.opener = {"xdg-open"};
+    // "Open file location": File Explorer while it is picked to open folders.
+    t.opener = FileManagerService::folderOpener(FileManagerService::fileManager(), QCoreApplication::applicationFilePath(),
+                                                !QStandardPaths::findExecutable("uwsm-app").isEmpty());
     return t;
 }
 

@@ -1,4 +1,7 @@
 #include "drives.h"
+#include "filemanager.h"
+
+#include <QCoreApplication>
 
 #include "compat.h"
 
@@ -352,12 +355,10 @@ Drives::Tools Drives::defaultTools() {
     tools.lsblk = QStandardPaths::findExecutable("lsblk");
     tools.findmnt = QStandardPaths::findExecutable("findmnt");
     tools.udisksctl = QStandardPaths::findExecutable("udisksctl");
-    // Files, the way Omarchy starts apps, else whatever opens folders.
-    const bool nautilus = !QStandardPaths::findExecutable("nautilus").isEmpty();
-    const bool uwsm = !QStandardPaths::findExecutable("uwsm-app").isEmpty();
-    tools.opener = nautilus && uwsm ? QStringList{"uwsm-app", "--", "nautilus"}
-                 : nautilus ? QStringList{"nautilus"}
-                 : QStringList{"xdg-open"};
+    // File Explorer while it is picked to open folders, else what does
+    // (Files), the way Omarchy starts apps.
+    tools.opener = FileManagerService::folderOpener(FileManagerService::fileManager(), QCoreApplication::applicationFilePath(),
+                                                    !QStandardPaths::findExecutable("uwsm-app").isEmpty());
     const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
     tools.gvfs = runtime.isEmpty() ? QString() : runtime + "/gvfs";
     tools.compat = Compat::findCommand();

@@ -8,14 +8,19 @@ import "FeIcons.js" as FeIcons
 // bar (New, Cut, Copy, Paste, Rename, Delete, Sort, View, Filter and more),
 // the address row (Back, Forward, Up, the address bar and search), the
 // navigation pane, the folder, and the status bar.
+//
+// The same window is every app's Open and Save As dialog (`chooser`, a
+// request through the portal: filechooser.h), as Windows' are: the address
+// row, the navigation pane and the folder, and at the bottom the file name,
+// its type and Open or Save. Opening a file there chooses it.
 ApplicationWindow {
     id: win
-    width: 1180
-    height: 760
-    minimumWidth: 640
-    minimumHeight: 420
+    width: choosing ? 900 : 1180
+    height: choosing ? 600 : 760
+    minimumWidth: choosing ? 560 : 640
+    minimumHeight: choosing ? 380 : 420
     visible: true
-    title: qsTr("%1 - File Explorer").arg(locationName)
+    title: choosing ? chooserTitle : qsTr("%1 - File Explorer").arg(locationName)
     color: theme.window
 
     Material.theme: theme.dark ? Material.Dark : Material.Light
@@ -25,6 +30,24 @@ ApplicationWindow {
     Material.roundedScale: theme.radius
 
     readonly property color tint: Material.foreground
+
+    // ---------- As a file dialog ----------
+
+    readonly property var request: typeof chooser !== "undefined" ? chooser : null
+    readonly property bool choosing: request !== null
+    readonly property var chooserOptions: choosing ? request.options : ({})
+    readonly property string chooserMode: choosing ? chooserOptions.mode : ""
+    readonly property bool saving: chooserMode === "save"
+    // Choosing a folder: to open one, or where a few files are saved.
+    readonly property bool pickingFolder: choosing && (chooserOptions.directory === true || chooserMode === "saveFiles")
+    readonly property var chooserFilters: choosing ? (chooserOptions.filters || []) : []
+    property int filterIndex: choosing ? chooserOptions.currentFilter : -1
+    // The app's own choices: id -> what is picked.
+    property var choiceValues: ({})
+    readonly property string chooserTitle: chooserOptions.title ? chooserOptions.title
+        : pickingFolder ? qsTr("Select Folder") : saving ? qsTr("Save As") : qsTr("Open")
+    readonly property string acceptText: chooserOptions.acceptLabel ? String(chooserOptions.acceptLabel).replace(/_/g, "")
+        : pickingFolder ? qsTr("Select Folder") : saving || chooserMode === "saveFiles" ? qsTr("Save") : qsTr("Open")
 
     // home, thispc, or a folder's path
     property string location: ""
@@ -241,6 +264,11 @@ ApplicationWindow {
     }
 
     function activate(item) {
+        if (choosing && !item.isDir) {
+            nameField.text = item.name
+            acceptChoice()
+            return
+        }
         if (item.isDir)
             go(item.path)
         else if (!explorer.open(item.path))
@@ -248,6 +276,13 @@ ApplicationWindow {
     }
 
     function openSelection() {
+        if (choosing) {
+            if (selection.length === 1 && selection[0].isDir)
+                go(selection[0].path)
+            else
+                acceptChoice()
+            return
+        }
         const items = selection
         if (items.length === 1) {
             activate(items[0])
@@ -440,9 +475,166 @@ ApplicationWindow {
         message = qsTr("Can't find '%1'. Check the spelling and try again.").arg(t)
     }
 
+    // ---------- Choosing (a file dialog) ----------
+
+    // The folder typed names are taken from: where you are, else home.
+    function chooserBase() {
+        return atFolder ? folderPath : explorer.home
+    }
+    function absolutePath(name, base) {
+        if (name.startsWith("/"))
+            return name
+        if (name === "~" || name.startsWith("~/"))
+            return explorer.home + name.slice(1)
+        return base + "/" + name
+    }
+    // What is in the name box: one name, or several in quotes ("a.txt" "b.txt").
+    function typedNames(text) {
+        const t = text.trim()
+        if (t === "")
+            return []
+        if (!t.includes('"'))
+            return [t]
+        const names = []
+        const quoted = /"([^"]+)"/g
+        let m
+        while ((m = quoted.exec(t)) !== null)
+            names.push(m[1])
+        return names
+    }
+    // A name with no extension gets the one of the type picked ("*.png"), as Windows' Save As does.
+    function withExtension(name) {
+        const f = chooserFilters[filterIndex]
+        if (!f || name.includes(".") || f.patterns.length !== 1)
+            return name
+        const m = /^\*(\.[A-Za-z0-9_+-]+)$/.exec(f.patterns[0])
+        return m ? name + m[1] : name
+    }
+    function applyFilter() {
+        const f = chooserFilters[filterIndex]
+        const all = f && f.patterns.some(p => p === "*" || p === "*.*")
+        folder.nameFilters = f && !all ? f.patterns : []
+        folder.mimeFilters = f && !all ? f.mimes : []
+    }
+    function finishWith(paths) {
+        request.accept(paths, filterIndex, choiceValues)
+    }
+
+    // Open, Save or Select Folder: what the name box says, else what is selected.
+    function acceptChoice() {
+        if (!choosing)
+            return
+        const text = nameField.text.trim()
+        const base = chooserBase()
+        if (pickingFolder) {
+            let dir = text === "" ? (atFolder ? folderPath : "") : explorer.resolve(text, base)
+            if (text === "" && selection.length === 1 && selection[0].isDir)
+                dir = selection[0].path
+            if (dir === "") {
+                message = text === "" ? qsTr("Choose a folder first.") : qsTr("Can't find '%1'. Check the spelling and try again.").arg(text)
+                return
+            }
+            if (chooserMode === "saveFiles") {
+                const names = chooserOptions.files || []
+                const there = names.filter(n => explorer.exists(dir + "/" + n))
+                const done = () => finishWith(names.map(n => dir + "/" + n))
+                if (there.length > 0)
+                    replaceDialog.ask(there.length === 1 ? qsTr("%1 already exists.").arg(there[0])
+                                                         : qsTr("%1 of these files already exist in %2.").arg(there.length).arg(explorer.nameOf(dir)), done)
+                else
+                    done()
+                return
+            }
+            finishWith([dir])
+            return
+        }
+        const names = typedNames(text)
+        if (!saving) {
+            if (names.length === 0) {
+                const files = selection.filter(i => !i.isDir)
+                if (files.length > 0)
+                    finishWith((chooserOptions.multiple ? files : files.slice(0, 1)).map(i => i.path))
+                else if (selection.length === 1)
+                    go(selection[0].path)
+                return
+            }
+            if (names.length === 1) {
+                const dir = explorer.resolve(names[0], base)
+                if (dir !== "") {
+                    go(dir)
+                    nameField.text = ""
+                    return
+                }
+            }
+            const paths = names.map(n => absolutePath(n, base))
+            const missing = paths.filter(p => !explorer.exists(p))
+            if (missing.length > 0) {
+                message = qsTr("%1\nFile not found. Check the file name and try again.").arg(explorer.nameOf(missing[0]))
+                return
+            }
+            finishWith(chooserOptions.multiple ? paths : paths.slice(0, 1))
+            return
+        }
+        // Save As
+        if (names.length === 0)
+            return
+        const name = names[0]
+        const dir = explorer.resolve(name, base)
+        if (dir !== "") {
+            go(dir)
+            nameField.text = ""
+            return
+        }
+        const path = absolutePath(withExtension(name), base)
+        if (!explorer.isDir(explorer.parentOf(path))) {
+            message = qsTr("%1 doesn't exist. Check the folder name and try again.").arg(explorer.parentOf(path))
+            return
+        }
+        if (explorer.exists(path))
+            replaceDialog.ask(qsTr("%1 already exists.").arg(explorer.nameOf(path)), () => finishWith([path]))
+        else
+            finishWith([path])
+    }
+
+    // Tests answer the dialog as a person would: a name, then Enter.
+    function testChoose(text) {
+        nameField.text = text
+        acceptChoice()
+    }
+
+    // What is selected goes in the name box, as Windows writes it.
+    onSelectionChanged: {
+        if (!choosing || nameField.activeFocus)
+            return
+        const files = selection.filter(i => !i.isDir)
+        if (pickingFolder) {
+            if (selection.length === 1 && selection[0].isDir)
+                nameField.text = selection[0].name
+        } else if (files.length === 1) {
+            nameField.text = files[0].name
+        } else if (files.length > 1 && !saving) {
+            nameField.text = files.map(i => '"' + i.name + '"').join(" ")
+        }
+    }
+
+    onClosing: if (choosing) request.cancel()
+
     // ---------- What happens ----------
 
     Component.onCompleted: {
+        if (choosing) {
+            folder.dirsOnly = pickingFolder
+            applyFilter()
+            const values = {}
+            for (const c of chooserOptions.choices || [])
+                values[c.id] = c.selected
+            choiceValues = values
+            nameField.text = chooserOptions.currentName || ""
+            // The name without its extension is selected, ready to type over.
+            const dot = nameField.text.lastIndexOf(".")
+            if (saving)
+                Qt.callLater(() => { nameField.forceActiveFocus(); nameField.select(0, dot > 0 ? dot : nameField.text.length) })
+        }
         folder.showHidden = explorer.setting("view/showHidden", false)
         folder.showExtensions = explorer.setting("view/showExtensions", true)
         folder.sortKey = explorer.setting("view/sortKey", "name")
@@ -851,6 +1043,35 @@ ApplicationWindow {
         }
     }
 
+    // Save As over a file that is there: Windows asks, with No as the default.
+    Dialog {
+        id: replaceDialog
+        property string text: ""
+        property var then: null
+        function ask(what, action) {
+            text = what
+            then = action
+            open()
+        }
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(440, win.width - 40)
+        title: qsTr("Confirm Save As")
+        onOpened: noButton.forceActiveFocus()
+        onAccepted: if (then) then()
+        Label {
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: replaceDialog.text + "\n" + qsTr("Do you want to replace it?")
+        }
+        footer: DialogButtonBox {
+            Button { text: qsTr("Yes"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+            Button { id: noButton; text: qsTr("No"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+        }
+    }
+    Shortcut { sequence: "Escape"; context: Qt.WindowShortcut; enabled: win.choosing && !win.popupOpen && !replaceDialog.visible; onActivated: win.request.cancel() }
+
     // ---------- The window ----------
 
     Item {
@@ -870,18 +1091,21 @@ ApplicationWindow {
                 Layout.rightMargin: 8
                 spacing: 2
 
-                FeButton { iconPath: FeIcons.plus; label: qsTr("New"); dropdown: true; enabled: win.atFolder; onClicked: newMenu.popup(this, 0, height) }
+                FeButton { visible: !win.choosing; iconPath: FeIcons.plus; label: qsTr("New"); dropdown: true; enabled: win.atFolder; onClicked: newMenu.popup(this, 0, height) }
+                // A file dialog has Windows' Open and Save As bar: a new folder, then sorting and the view.
+                FeButton { visible: win.choosing; iconPath: FeIcons.plus; label: qsTr("New folder"); enabled: win.atFolder; onClicked: win.newFolder() }
                 Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 24; Layout.leftMargin: 4; Layout.rightMargin: 4; color: Qt.rgba(win.tint.r, win.tint.g, win.tint.b, 0.14) }
-                FeButton { iconPath: FeIcons.cut; tip: qsTr("Cut (Ctrl+X)"); enabled: win.selection.length > 0; onClicked: win.cutSelection() }
-                FeButton { iconPath: FeIcons.copy; tip: qsTr("Copy (Ctrl+C)"); enabled: win.selection.length > 0; onClicked: win.copySelection() }
-                FeButton { iconPath: FeIcons.paste; tip: qsTr("Paste (Ctrl+V)"); enabled: win.atFolder && explorer.canPaste; onClicked: win.paste() }
-                FeButton { iconPath: FeIcons.rename; tip: qsTr("Rename (F2)"); enabled: win.atFolder && win.selection.length === 1; onClicked: win.renameSelection() }
-                FeButton { iconPath: FeIcons.properties; tip: qsTr("Properties (Alt+Enter)"); enabled: win.atFolder || win.selection.length > 0 || win.chosenDrive() !== null; onClicked: win.showProperties() }
-                FeButton { iconPath: FeIcons.trash; tip: qsTr("Delete (Delete)"); enabled: win.atFolder && win.selection.length > 0; onClicked: win.deleteSelection(false) }
-                Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 24; Layout.leftMargin: 4; Layout.rightMargin: 4; color: Qt.rgba(win.tint.r, win.tint.g, win.tint.b, 0.14) }
+                FeButton { visible: !win.choosing; iconPath: FeIcons.cut; tip: qsTr("Cut (Ctrl+X)"); enabled: win.selection.length > 0; onClicked: win.cutSelection() }
+                FeButton { visible: !win.choosing; iconPath: FeIcons.copy; tip: qsTr("Copy (Ctrl+C)"); enabled: win.selection.length > 0; onClicked: win.copySelection() }
+                FeButton { visible: !win.choosing; iconPath: FeIcons.paste; tip: qsTr("Paste (Ctrl+V)"); enabled: win.atFolder && explorer.canPaste; onClicked: win.paste() }
+                FeButton { visible: !win.choosing; iconPath: FeIcons.rename; tip: qsTr("Rename (F2)"); enabled: win.atFolder && win.selection.length === 1; onClicked: win.renameSelection() }
+                FeButton { visible: !win.choosing; iconPath: FeIcons.properties; tip: qsTr("Properties (Alt+Enter)"); enabled: win.atFolder || win.selection.length > 0 || win.chosenDrive() !== null; onClicked: win.showProperties() }
+                FeButton { visible: !win.choosing; iconPath: FeIcons.trash; tip: qsTr("Delete (Delete)"); enabled: win.atFolder && win.selection.length > 0; onClicked: win.deleteSelection(false) }
+                Rectangle { visible: !win.choosing; Layout.preferredWidth: 1; Layout.preferredHeight: 24; Layout.leftMargin: 4; Layout.rightMargin: 4; color: Qt.rgba(win.tint.r, win.tint.g, win.tint.b, 0.14) }
                 FeButton { iconPath: FeIcons.sort; label: qsTr("Sort"); dropdown: true; enabled: win.atFolder; onClicked: sortMenu.popup(this, 0, height) }
                 FeButton { iconPath: FeIcons.view; label: qsTr("View"); dropdown: true; onClicked: viewMenu.popup(this, 0, height) }
                 FeButton {
+                    visible: !win.choosing
                     iconPath: FeIcons.filter
                     label: folder.kinds.length > 0 ? qsTr("Filter (%1)").arg(folder.kinds.length) : qsTr("Filter")
                     dropdown: true
@@ -889,10 +1113,10 @@ ApplicationWindow {
                     enabled: win.atFolder
                     onClicked: filterMenu.popup(this, 0, height)
                 }
-                Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 24; Layout.leftMargin: 4; Layout.rightMargin: 4; color: Qt.rgba(win.tint.r, win.tint.g, win.tint.b, 0.14) }
-                FeButton { iconPath: FeIcons.more; tip: qsTr("See more"); onClicked: moreMenu.popup(this, 0, height) }
+                Rectangle { visible: !win.choosing; Layout.preferredWidth: 1; Layout.preferredHeight: 24; Layout.leftMargin: 4; Layout.rightMargin: 4; color: Qt.rgba(win.tint.r, win.tint.g, win.tint.b, 0.14) }
+                FeButton { visible: !win.choosing; iconPath: FeIcons.more; tip: qsTr("See more"); onClicked: moreMenu.popup(this, 0, height) }
                 Item { Layout.fillWidth: true }
-                FeButton { iconPath: FeIcons.terminal; tip: qsTr("Open in Terminal"); onClicked: explorer.openTerminal(win.targetFolder()) }
+                FeButton { visible: !win.choosing; iconPath: FeIcons.terminal; tip: qsTr("Open in Terminal"); onClicked: explorer.openTerminal(win.targetFolder()) }
             }
 
             // The address row
@@ -1130,8 +1354,117 @@ ApplicationWindow {
                 }
             }
 
+            // A file dialog's bottom: the name, its type, the app's own choices,
+            // and Open or Save, as in Windows' dialogs.
+            GridLayout {
+                visible: win.choosing
+                Layout.fillWidth: true
+                Layout.leftMargin: 16
+                Layout.rightMargin: 16
+                Layout.topMargin: 10
+                Layout.bottomMargin: 14
+                columns: 3
+                columnSpacing: 10
+                rowSpacing: 8
+
+                Label {
+                    text: win.pickingFolder ? qsTr("Folder:") : qsTr("File name:")
+                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                }
+                TextField {
+                    id: nameField
+                    Layout.fillWidth: true
+                    Layout.columnSpan: win.saving || win.pickingFolder || win.chooserFilters.length === 0 ? 2 : 1
+                    Layout.preferredHeight: 36
+                    topPadding: 0
+                    bottomPadding: 0
+                    selectByMouse: true
+                    Accessible.name: win.pickingFolder ? qsTr("Folder") : qsTr("File name")
+                    Keys.onReturnPressed: win.acceptChoice()
+                    Keys.onEnterPressed: win.acceptChoice()
+                    Keys.onEscapePressed: win.request.cancel()
+                }
+                // Open: the type beside the name.
+                ComboBox {
+                    visible: !win.saving && !win.pickingFolder && win.chooserFilters.length > 0
+                    Layout.preferredWidth: 240
+                    model: win.chooserFilters.map(f => f.name)
+                    currentIndex: win.filterIndex
+                    onActivated: index => { win.filterIndex = index; win.applyFilter() }
+                }
+
+                // Save As: the type under the name.
+                Label {
+                    visible: win.saving && win.chooserFilters.length > 0
+                    text: qsTr("Save as type:")
+                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                }
+                ComboBox {
+                    visible: win.saving && win.chooserFilters.length > 0
+                    Layout.fillWidth: true
+                    Layout.columnSpan: 2
+                    model: win.chooserFilters.map(f => f.name)
+                    currentIndex: win.filterIndex
+                    onActivated: index => { win.filterIndex = index; win.applyFilter() }
+                }
+
+                // The app's own choices: drop-downs, and tick boxes for those with no options.
+                Flow {
+                    visible: (win.chooserOptions.choices || []).length > 0
+                    Layout.columnSpan: 3
+                    Layout.fillWidth: true
+                    spacing: 16
+                    Repeater {
+                        model: win.chooserOptions.choices || []
+                        delegate: RowLayout {
+                            id: choiceRow
+                            required property var modelData
+                            readonly property bool tick: modelData.options.length === 0
+                            spacing: 8
+                            CheckBox {
+                                visible: choiceRow.tick
+                                text: choiceRow.modelData.label
+                                checked: win.choiceValues[choiceRow.modelData.id] === "true"
+                                onToggled: { const v = Object.assign({}, win.choiceValues); v[choiceRow.modelData.id] = checked ? "true" : "false"; win.choiceValues = v }
+                            }
+                            Label { visible: !choiceRow.tick; text: choiceRow.modelData.label + ":" }
+                            ComboBox {
+                                visible: !choiceRow.tick
+                                Layout.preferredWidth: 200
+                                model: choiceRow.modelData.options
+                                textRole: "label"
+                                valueRole: "id"
+                                currentIndex: choiceRow.modelData.options.findIndex(o => o.id === win.choiceValues[choiceRow.modelData.id])
+                                onActivated: { const v = Object.assign({}, win.choiceValues); v[choiceRow.modelData.id] = currentValue; win.choiceValues = v }
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.columnSpan: 3
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Item { Layout.fillWidth: true }
+                    Button {
+                        text: win.acceptText
+                        highlighted: true
+                        Layout.preferredWidth: Math.max(110, implicitWidth)
+                        enabled: win.pickingFolder ? (win.atFolder || nameField.text.trim() !== "")
+                               : nameField.text.trim() !== "" || win.selection.some(i => !i.isDir)
+                        onClicked: win.acceptChoice()
+                    }
+                    Button {
+                        text: qsTr("Cancel")
+                        Layout.preferredWidth: Math.max(110, implicitWidth)
+                        onClicked: win.request.cancel()
+                    }
+                }
+            }
+
             // The status bar
             RowLayout {
+                visible: !win.choosing
                 Layout.fillWidth: true
                 Layout.preferredHeight: 30
                 Layout.leftMargin: 14

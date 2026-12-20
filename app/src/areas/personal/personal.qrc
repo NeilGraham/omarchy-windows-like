@@ -18,5 +18,9 @@
         <file alias="PzThemeGrid.qml">PzThemeGrid.qml</file>
         <file alias="PersonalIcons.js">PersonalIcons.js</file>
         <file alias="PzExpanderCard.qml">PzExpanderCard.qml</file>
+        <file alias="PzStartPage.qml">PzStartPage.qml</file>
+        <file alias="PzStartFoldersPage.qml">PzStartFoldersPage.qml</file>
+        <file alias="PzStartLayoutPicture.qml">PzStartLayoutPicture.qml</file>
+        <file alias="PzTaskbarPage.qml">PzTaskbarPage.qml</file>
     </qresource>
 </RCC>

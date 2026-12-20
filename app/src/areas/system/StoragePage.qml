@@ -130,7 +130,7 @@ SettingsPage {
             iconPath: modelData.icon
             title: modelData.title
             description: modelData.detail || modelData.path.replace(page.home, "~")
-            onClicked: sys.openUrl("file://" + modelData.path)
+            onClicked: sys.openFolder(modelData.path)
             Label {
                 text: page.sizeText(folderCard.modelData.path)
                 opacity: 0.8
@@ -206,7 +206,7 @@ SettingsPage {
                                    : modelData.size > 0 ? sys.formatBytes(modelData.size) : "",
                           modelData.locked ? qsTr("Locked") : !modelData.mounted ? qsTr("Not mounted") : "",
                           modelData.fstype || ""].filter(s => s !== "").join(" · ")
-            onClicked: sys.openUrl("file://" + modelData.mount)
+            onClicked: sys.openFolder(modelData.mount)
             below: UsageBar {
                 Layout.leftMargin: 38
                 visible: driveCard.measured

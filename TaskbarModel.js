@@ -805,6 +805,153 @@ function settingsMatches(index, query, max) {
   })
 }
 
+// ---------- Start, the 2025 layout and the original's ----------
+
+// Start's All apps by category, as Windows 11 groups them: each app under
+// the first group its desktop entry's Categories put it in (freedesktop's
+// names), else Other. Group ids, in the order they show when no app count
+// decides it.
+var START_GROUPS = [
+  { id: "productivity", title: "Productivity", cats: ["Office", "WordProcessor", "Spreadsheet", "Presentation", "Calendar", "ContactManagement", "Email", "Finance", "ProjectManagement", "TextEditor", "Dictionary"] },
+  { id: "social", title: "Social", cats: ["Chat", "InstantMessaging", "IRCClient", "VideoConference", "Telephony", "News", "Feed"] },
+  { id: "creativity", title: "Creativity", cats: ["Graphics", "2DGraphics", "3DGraphics", "RasterGraphics", "VectorGraphics", "Photography", "Publishing", "AudioVideoEditing", "Music", "Recorder", "Sequencer"] },
+  { id: "entertainment", title: "Entertainment", cats: ["AudioVideo", "Audio", "Video", "Player", "TV", "Viewer"] },
+  { id: "games", title: "Games", cats: ["Game", "ActionGame", "AdventureGame", "ArcadeGame", "BoardGame", "BlocksGame", "CardGame", "Emulator", "KidsGame", "LogicGame", "RolePlaying", "Shooter", "Simulation", "SportsGame", "StrategyGame"] },
+  { id: "development", title: "Development", cats: ["Development", "IDE", "Debugger", "RevisionControl", "WebDevelopment", "Building", "GUIDesigner", "Profiling", "Translation"] },
+  { id: "internet", title: "Internet", cats: ["Network", "WebBrowser", "FileTransfer", "P2P", "RemoteAccess"] },
+  { id: "education", title: "Education", cats: ["Education", "Science", "Math", "Astronomy", "Biology", "Chemistry", "Geography", "Languages"] },
+  { id: "utilities", title: "Utilities & Tools", cats: ["Utility", "System", "Settings", "Accessories", "FileManager", "FileTools", "TerminalEmulator", "Monitor", "Security", "Archiving", "Compression", "Calculator", "Clock", "PackageManager", "HardwareSettings", "DesktopSettings"] }
+]
+
+function startCategory(categories) {
+  var list = categories || []
+  for (var g = 0; g < START_GROUPS.length; g++)
+    for (var i = 0; i < list.length; i++)
+      if (START_GROUPS[g].cats.indexOf(String(list[i])) >= 0)
+        return START_GROUPS[g].id
+  return "other"
+}
+
+// [{ id, title, apps }] with apps in the given order; the biggest groups
+// first, as Windows fills the grid, Other last.
+function groupByCategory(entries, categoriesOf) {
+  var by = {}
+  for (var i = 0; i < (entries || []).length; i++) {
+    var id = startCategory(categoriesOf(entries[i]))
+    if (!by[id])
+      by[id] = []
+    by[id].push(entries[i])
+  }
+  var out = []
+  var order = START_GROUPS.map(function(g) { return g.id }).concat(["other"])
+  for (var j = 0; j < order.length; j++) {
+    if (!by[order[j]])
+      continue
+    var group = START_GROUPS.filter(function(g) { return g.id === order[j] })[0]
+    out.push({ id: order[j], title: group ? group.title : "Other", apps: by[order[j]], at: j })
+  }
+  out.sort(function(a, b) {
+    if ((a.id === "other") !== (b.id === "other"))
+      return a.id === "other" ? 1 : -1
+    return b.apps.length - a.apps.length || a.at - b.at
+  })
+  return out
+}
+
+// The files opened lately, from recently-used.xbel, newest first:
+// [{ path, name, mime, modified }]. Only local files; folders are left out.
+function recentDocuments(xbel, limit) {
+  var found = []
+  var seen = {}
+  var bookmark = /<bookmark\s[^>]*>[\s\S]*?<\/bookmark>/g
+  var m
+  while ((m = bookmark.exec(String(xbel || ""))) !== null) {
+    var open = /<bookmark\s[^>]*>/.exec(m[0])[0]
+    var href = xmlAttr(open, "href")
+    if (href.indexOf("file://") !== 0)
+      continue
+    var mimeTag = /<mime:mime-type\s[^>]*>/.exec(m[0])
+    var mime = mimeTag ? xmlAttr(mimeTag[0], "type") : ""
+    if (mime === "inode/directory")
+      continue
+    var path
+    try {
+      path = decodeURIComponent(href.slice("file://".length))
+    } catch (e) {
+      continue
+    }
+    if (seen[path])
+      continue
+    seen[path] = true
+    var when = xmlAttr(open, "modified") || xmlAttr(open, "visited") || xmlAttr(open, "added")
+    found.push({ path: path, name: path.slice(path.lastIndexOf("/") + 1), mime: mime, modified: when })
+  }
+  found.sort(function(a, b) {
+    return a.modified < b.modified ? 1 : a.modified > b.modified ? -1 : 0
+  })
+  return found.slice(0, limit || 12)
+}
+
+// How long ago, as Start says it: "Just now", "14m ago", "3h ago",
+// "Yesterday at 4:23 PM", then the date ("Apr 23"). `now` is a Date.
+function timeAgo(iso, now) {
+  var t = new Date(iso)
+  if (isNaN(t.getTime()))
+    return ""
+  var n = now || new Date()
+  var minutes = Math.floor((n.getTime() - t.getTime()) / 60000)
+  if (minutes < 1)
+    return "Just now"
+  if (minutes < 60)
+    return minutes + "m ago"
+  var hours = Math.floor(minutes / 60)
+  var startOfToday = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()
+  if (t.getTime() >= startOfToday)
+    return hours + "h ago"
+  var h = t.getHours(), mm = t.getMinutes()
+  var clock = ((h + 11) % 12 + 1) + ":" + (mm < 10 ? "0" : "") + mm + (h < 12 ? " AM" : " PM")
+  if (t.getTime() >= startOfToday - 86400000)
+    return "Yesterday at " + clock
+  var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+  return months[t.getMonth()] + " " + t.getDate() + (t.getFullYear() !== n.getFullYear() ? ", " + t.getFullYear() : "")
+}
+
+// How many rows of pins and of recommendations each Start shows, for
+// Windows' three layouts (More pins, Default, More recommendations). The
+// original Start pages its pins, six across; the 2025 one scrolls, with
+// eight across and "Show all" for the rest.
+function startRows(style, pinnedLayout) {
+  var original = style === "original"
+  var rows = {
+    morePins: original ? { pins: 4, recs: 1 } : { pins: 3, recs: 1 },
+    moreRecommendations: original ? { pins: 2, recs: 4 } : { pins: 1, recs: 3 },
+    "default": original ? { pins: 3, recs: 3 } : { pins: 2, recs: 2 }
+  }[pinnedLayout] || (original ? { pins: 3, recs: 3 } : { pins: 2, recs: 2 })
+  return { pins: rows.pins, recs: rows.recs, pinColumns: original ? 6 : 8, recColumns: original ? 2 : 3 }
+}
+
+// Counts of how often each app was opened, one more for `id`.
+function countUse(usage, id) {
+  var next = {}
+  for (var k in (usage || {}))
+    next[k] = usage[k]
+  if (id)
+    next[id] = (next[id] || 0) + 1
+  return next
+}
+
+// The apps opened most, most first, at most `max`; idOf as in
+// recommendations (gone or hidden apps left out).
+function mostUsed(usage, idOf, max) {
+  var ids = Object.keys(usage || {}).filter(function(id) {
+    return !!idOf(id)
+  })
+  ids.sort(function(a, b) {
+    return usage[b] - usage[a] || (a < b ? -1 : 1)
+  })
+  return ids.slice(0, max || 6).map(idOf)
+}
+
 if (typeof module !== "undefined")
   module.exports = {
     recentFiles: recentFiles,
@@ -841,5 +988,12 @@ if (typeof module !== "undefined")
     recommendations: recommendations,
     letterFor: letterFor,
     withLetterHeaders: withLetterHeaders,
-    settingsMatches: settingsMatches
+    settingsMatches: settingsMatches,
+    startCategory: startCategory,
+    groupByCategory: groupByCategory,
+    recentDocuments: recentDocuments,
+    timeAgo: timeAgo,
+    startRows: startRows,
+    countUse: countUse,
+    mostUsed: mostUsed
   }
