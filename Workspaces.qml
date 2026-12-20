@@ -439,7 +439,9 @@ Item {
       readonly property int h: Math.round(root.slot * 0.38)
       readonly property int d: Math.round(root.slot * 0.12)  // how far back the second screen sits
       readonly property int line: Math.max(1, Math.round(root.slot / 28))
-      readonly property color ink: buttonMouse.containsMouse || root.open ? Commons.Color.accent : root.foreground
+      // The screens in the accent, like Start beside them, and nearer the
+      // text color under the pointer; the number, which is read, in the text color.
+      readonly property color ink: buttonMouse.containsMouse || root.open ? Qt.tint(Commons.Color.accent, Commons.Util.alpha(root.foreground, 0.3)) : Commons.Color.accent
       readonly property color dim: Commons.Util.alpha(ink, 0.5)
       width: w + d
       height: h + d
@@ -466,7 +468,7 @@ Item {
           anchors.centerIn: parent
           textFormat: Text.PlainText
           text: String(root.activeNumber)
-          color: glyph.ink
+          color: root.foreground
           font.family: Style.font.family
           font.pixelSize: Math.max(8, Math.round(glyph.h * 0.66))
           font.bold: true

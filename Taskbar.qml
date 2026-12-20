@@ -953,7 +953,10 @@ BarWidget {
       anchors.fill: mark
       source: mark
       colorization: 1.0
-      colorizationColor: startMouse.containsMouse || root.menuOpen ? Commons.Color.accent : (root.bar ? root.bar.foreground : Commons.Color.foreground)
+      // The accent, as what opens something is on the taskbar (what is only
+      // read, the clock or the weather, is in the text color); nearer the
+      // text color under the pointer, which stands out on light themes too.
+      colorizationColor: startMouse.containsMouse || root.menuOpen ? Qt.tint(Commons.Color.accent, Commons.Util.alpha(root.bar ? root.bar.foreground : Commons.Color.foreground, 0.3)) : Commons.Color.accent
     }
 
     MouseArea {

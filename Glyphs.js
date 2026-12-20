@@ -77,13 +77,17 @@ function settingsSvg(accent, text) {
 function taskManagerSvg(accent, text) {
   var light = mix(accent, "#ffffff", 0.3)
   var face = mix(accent, "#000000", 0.78)
+  // The face is dark on every theme: a light theme's dark text would be lost on it.
+  var pulse = text || "#f5f5f7"
+  if (parseInt(pulse.slice(1, 3), 16) * 0.3 + parseInt(pulse.slice(3, 5), 16) * 0.59 + parseInt(pulse.slice(5, 7), 16) * 0.11 < 128)
+    pulse = "#f5f5f7"
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">\n'
     + '  <!-- Task Manager (omarchy-windows-like), in the Omarchy theme\'s colors. -->\n'
     + '  <defs><clipPath id="upper"><rect x="0" y="0" width="64" height="32"/></clipPath></defs>\n'
     + '  <rect x="5" y="9" width="54" height="46" rx="8" fill="' + accent + '"/>\n'
     + '  <rect x="5" y="9" width="54" height="46" rx="8" fill="' + light + '" clip-path="url(#upper)"/>\n'
     + '  <rect x="11" y="15" width="42" height="34" rx="3.5" fill="' + face + '"/>\n'
-    + '  <path fill="none" stroke="' + (text || "#f5f5f7") + '" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"'
+    + '  <path fill="none" stroke="' + pulse + '" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"'
     + ' d="M15.5 35 H22 L26.5 23 L32.5 42 L37.5 29 L40.5 35 H48.5"/>\n'
     + '</svg>\n'
 }

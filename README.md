@@ -134,7 +134,9 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
 - The icons of Settings (a gear), Task Manager, File Explorer (a folder)
   and This PC are drawn in the Omarchy theme's accent color, again when the
   theme changes, on the taskbar, in Start (and its footer) and in the app
-  launcher. Tabs' titles follow the theme too, the inactive ones in its
+  launcher. Start and the workspaces button are in the accent as well; what is
+  only read (the workspace's number, the clock, the weather) is in the
+  theme's text color. Tabs' titles follow the theme too, the inactive ones in its
   muted text where that can be read on the title bar. Start's power button is drawn in the menu's text
   color, so it shows on a dark theme.
 - **Move to this screen:** Shift + right-click an app button for each of its
