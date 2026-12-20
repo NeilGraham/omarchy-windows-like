@@ -27,11 +27,16 @@ Item {
 
     Layout.fillWidth: true
     Layout.bottomMargin: 16
-    implicitHeight: Math.max(pictureHeight, textColumn.implicitHeight, tileRow.implicitHeight) + 8
+    implicitHeight: layout.implicitHeight + 8
+    // The tiles go under the rest when the page is too narrow for one row.
+    readonly property bool narrow: width < 620
 
-    RowLayout {
-        anchors.fill: parent
-        spacing: 20
+    GridLayout {
+        id: layout
+        width: parent.width
+        columns: hero.narrow ? 2 : 3
+        columnSpacing: 20
+        rowSpacing: 12
 
         Item {
             id: pictureSlot
@@ -76,7 +81,8 @@ Item {
         }
         RowLayout {
             id: tileRow
-            Layout.alignment: Qt.AlignVCenter
+            Layout.columnSpan: hero.narrow ? 2 : 1
+            Layout.alignment: hero.narrow ? Qt.AlignLeft : Qt.AlignVCenter
             spacing: 24
             visible: children.length > 0
         }

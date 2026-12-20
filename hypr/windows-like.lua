@@ -1087,6 +1087,43 @@ if hl.plugin.windows_like then
     titlebar = c.selection
   end
   local foreground = c.foreground or "f5f5f7"
+  -- Inactive tab titles: the theme's muted text when it can be read on the
+  -- title bar (a contrast of 3.5 or more), else the text color mixed toward
+  -- the bar, so it reads as quieter on any theme (Everforest's dark_foreground
+  -- all but disappears on its own title bar).
+  local function channels(hex)
+    hex = tostring(hex or ""):gsub("^#", "")
+    if not hex:match("^%x%x%x%x%x%x") then return nil end
+    return { tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16) }
+  end
+  local function luminance(rgb3)
+    local sum = 0
+    for i, w in ipairs({ 0.2126, 0.7152, 0.0722 }) do
+      local v = rgb3[i] / 255
+      v = v <= 0.03928 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4
+      sum = sum + w * v
+    end
+    return sum
+  end
+  local function contrast(a, b)
+    local la, lb = luminance(a), luminance(b)
+    return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05)
+  end
+  local function inactive_text()
+    local bar, fg = channels(titlebar or "2c2c2e"), channels(foreground)
+    if not bar or not fg then return "98989d" end
+    for _, name in ipairs({ "light_foreground", "dark_foreground" }) do
+      local muted = channels(c[name])
+      if muted and contrast(muted, bar) >= 3.5 and contrast(muted, bar) < contrast(fg, bar) then
+        return tostring(c[name]):gsub("^#", ""):sub(1, 6)
+      end
+    end
+    local mixed = {}
+    for i = 1, 3 do
+      mixed[i] = math.floor(fg[i] * 0.65 + bar[i] * 0.35 + 0.5)
+    end
+    return string.format("%02x%02x%02x", mixed[1], mixed[2], mixed[3])
+  end
   hl.config({
     plugin = {
       windows_like = {
@@ -1100,7 +1137,7 @@ if hl.plugin.windows_like then
         ["col.active"] = rgb("background", "1c1c1e"),
         ["col.hover"] = "rgba(" .. foreground .. "14)",
         ["col.text"] = "rgb(" .. foreground .. ")",
-        ["col.text_inactive"] = rgb("dark_foreground", "98989d"),
+        ["col.text_inactive"] = "rgb(" .. inactive_text() .. ")",
         ["col.separator"] = rgb("selection", "3a3a3c"),
         ["col.button_hover"] = "rgba(" .. foreground .. "26)",
         tabs = setting("tabs.enabled", true) and 1 or 0,

@@ -56,7 +56,9 @@
         <file alias="DesktopPicture.qml">DesktopPicture.qml</file>
         <file alias="ExpanderCard.qml">ExpanderCard.qml</file>
         <file alias="HeroTile.qml">HeroTile.qml</file>
+        <file alias="HomeCard.qml">HomeCard.qml</file>
         <file alias="HomePage.qml">HomePage.qml</file>
+        <file alias="HomeRow.qml">HomeRow.qml</file>
         <file alias="InfoBar.qml">InfoBar.qml</file>
         <file alias="PageHero.qml">PageHero.qml</file>
         <file alias="Pages.js">Pages.js</file>

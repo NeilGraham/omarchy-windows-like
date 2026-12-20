@@ -180,7 +180,25 @@ ApplicationWindow {
         history = []
     }
 
-    onPageIdChanged: showCurrent()
+    onPageIdChanged: {
+        showCurrent()
+        remember(pageId)
+    }
+
+    // The pages opened lately, newest first, for Home's Recommended settings
+    // (~/.local/state/omarchy-windows-like/settings-recent.json). Only pages
+    // under a category: the categories are in the navigation already.
+    readonly property string recentFile: "~/.local/state/omarchy-windows-like/settings-recent.json"
+    function remember(id) {
+        if (screenshotMode || sys.dryRun || id === "home" || categories.some(c => c.id === id))
+            return
+        let list = []
+        try { list = JSON.parse(sys.readFile(recentFile)) } catch (e) {}
+        if (!Array.isArray(list))
+            list = []
+        list = [id].concat(list.filter(p => p !== id)).slice(0, 12)
+        sys.writeFile(recentFile, JSON.stringify(list) + "\n")
+    }
     onActiveChanged: showCurrent()
     onCurrentPageChanged: showCurrent()
     function showCurrent() {

@@ -1,6 +1,6 @@
 // Icons drawn for omarchy-windows-like in the colors of the Omarchy theme.
 //
-// Task Manager: see taskManagerSvg below.
+// Task Manager, File Explorer and This PC: see their functions below.
 //
 // Settings: a gear in the manner of Omarchy's own app icons (flat, in two or
 // three tones, with one simple detail): the theme's accent, lit from above
@@ -88,11 +88,49 @@ function taskManagerSvg(accent, text) {
     + '</svg>\n'
 }
 
+// File Explorer: a folder in the theme's accent, its back a shade darker
+// and its front lit from above like the gear, with two lines of a file list
+// on it, dark.
+function fileExplorerSvg(accent, text) {
+  var back = mix(accent, "#000000", 0.25)
+  var light = mix(accent, "#ffffff", 0.3)
+  var lines = mix(accent, "#000000", 0.78)
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">\n'
+    + '  <!-- File Explorer (omarchy-windows-like), in the Omarchy theme\'s colors. -->\n'
+    + '  <defs><clipPath id="upper"><rect x="0" y="0" width="64" height="36"/></clipPath></defs>\n'
+    + '  <path fill="' + back + '" d="M6 16a5 5 0 0 1 5-5h13.5l5 5H53a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H11a5 5 0 0 1-5-5z"/>\n'
+    + '  <path fill="' + accent + '" d="M6 24a5 5 0 0 1 5-5h42a5 5 0 0 1 5 5v24a5 5 0 0 1-5 5H11a5 5 0 0 1-5-5z"/>\n'
+    + '  <path fill="' + light + '" clip-path="url(#upper)" d="M6 24a5 5 0 0 1 5-5h42a5 5 0 0 1 5 5v24a5 5 0 0 1-5 5H11a5 5 0 0 1-5-5z"/>\n'
+    + '  <rect x="17" y="30" width="30" height="4" rx="2" fill="' + lines + '"/>\n'
+    + '  <rect x="17" y="38" width="20" height="4" rx="2" fill="' + lines + '"/>\n'
+    + '</svg>\n'
+}
+
+// This PC: a display on a stand in the theme's accent, lit from above, with
+// a dark face and a drive's bar across it, filled part-way in the accent.
+function thisPcSvg(accent, text) {
+  var light = mix(accent, "#ffffff", 0.3)
+  var face = mix(accent, "#000000", 0.78)
+  var stand = mix(accent, "#000000", 0.25)
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">\n'
+    + '  <!-- This PC (omarchy-windows-like), in the Omarchy theme\'s colors. -->\n'
+    + '  <defs><clipPath id="upper"><rect x="0" y="0" width="64" height="26"/></clipPath></defs>\n'
+    + '  <path fill="' + stand + '" d="M27 44h10v6h7a2.5 2.5 0 0 1 0 5H20a2.5 2.5 0 0 1 0-5h7z"/>\n'
+    + '  <rect x="5" y="8" width="54" height="38" rx="7" fill="' + accent + '"/>\n'
+    + '  <rect x="5" y="8" width="54" height="38" rx="7" fill="' + light + '" clip-path="url(#upper)"/>\n'
+    + '  <rect x="11" y="14" width="42" height="26" rx="3.5" fill="' + face + '"/>\n'
+    + '  <rect x="17" y="24.5" width="30" height="7" rx="2" fill="' + (text || "#f5f5f7") + '" opacity="0.3"/>\n'
+    + '  <rect x="17" y="24.5" width="19" height="7" rx="2" fill="' + accent + '"/>\n'
+    + '</svg>\n'
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     gearPath: gearPath,
     mix: mix,
     settingsSvg: settingsSvg,
-    taskManagerSvg: taskManagerSvg
+    taskManagerSvg: taskManagerSvg,
+    fileExplorerSvg: fileExplorerSvg,
+    thisPcSvg: thisPcSvg
   }
 }

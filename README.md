@@ -131,9 +131,11 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
   the workspaces button, Omarchy's workspace numbers, app names on buttons,
   the weather, the world clock, and Start and apps on the left (classic);
   and *Taskbar settings*.
-- Settings' icon is a flat gear in the Omarchy theme's accent color, drawn
-  again when the theme changes, on the taskbar, in Start (and its footer)
-  and in the app launcher. Start's power button is drawn in the menu's text
+- The icons of Settings (a gear), Task Manager, File Explorer (a folder)
+  and This PC are drawn in the Omarchy theme's accent color, again when the
+  theme changes, on the taskbar, in Start (and its footer) and in the app
+  launcher. Tabs' titles follow the theme too, the inactive ones in its
+  muted text where that can be read on the title bar. Start's power button is drawn in the menu's text
   color, so it shows on a dark theme.
 - **Move to this screen:** Shift + right-click an app button for each of its
   windows, wherever it is (another workspace, another screen, a virtual

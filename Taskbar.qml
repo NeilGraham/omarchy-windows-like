@@ -239,6 +239,10 @@ BarWidget {
       return root.settingsIcon
     if (name === "windows-like-task-manager" && root.taskManagerIcon !== "")
       return root.taskManagerIcon
+    if (name === "windows-like-file-explorer" && root.fileExplorerIcon !== "")
+      return root.fileExplorerIcon
+    if (name === "windows-like-this-pc" && root.thisPcIcon !== "")
+      return root.thisPcIcon
     if (root.appLibrary)
       return root.appLibrary.iconSource(name)
     return Quickshell.iconPath(name, "application-x-executable")
@@ -1040,6 +1044,38 @@ BarWidget {
     atomicWrites: true
   }
 
+  // File Explorer's and This PC's, the same way.
+  property string fileExplorerIcon: ""
+  readonly property string fileExplorerIconPath: Quickshell.env("HOME") + "/.local/state/omarchy-windows-like/file-explorer-icon.svg"
+  FileView {
+    id: fileExplorerIconFile
+    path: root.writesIcons ? root.fileExplorerIconPath : ""
+    printErrors: false
+    atomicWrites: true
+    onSaved: root.fileExplorerIcon = "file://" + root.fileExplorerIconPath + "?" + root.iconColors
+  }
+  FileView {
+    id: fileExplorerLauncherIconFile
+    path: root.writesIcons ? (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/icons/hicolor/scalable/apps/windows-like-file-explorer.svg" : ""
+    printErrors: false
+    atomicWrites: true
+  }
+  property string thisPcIcon: ""
+  readonly property string thisPcIconPath: Quickshell.env("HOME") + "/.local/state/omarchy-windows-like/this-pc-icon.svg"
+  FileView {
+    id: thisPcIconFile
+    path: root.writesIcons ? root.thisPcIconPath : ""
+    printErrors: false
+    atomicWrites: true
+    onSaved: root.thisPcIcon = "file://" + root.thisPcIconPath + "?" + root.iconColors
+  }
+  FileView {
+    id: thisPcLauncherIconFile
+    path: root.writesIcons ? (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/icons/hicolor/scalable/apps/windows-like-this-pc.svg" : ""
+    printErrors: false
+    atomicWrites: true
+  }
+
   function writeSettingsIcon() {
     if (!root.writesIcons)
       return
@@ -1049,6 +1085,12 @@ BarWidget {
     var taskManager = Glyphs.taskManagerSvg(root.themeAccent, root.themeText)
     taskManagerIconFile.setText(taskManager)
     taskManagerLauncherIconFile.setText(taskManager)
+    var explorer = Glyphs.fileExplorerSvg(root.themeAccent, root.themeText)
+    fileExplorerIconFile.setText(explorer)
+    fileExplorerLauncherIconFile.setText(explorer)
+    var thisPc = Glyphs.thisPcSvg(root.themeAccent, root.themeText)
+    thisPcIconFile.setText(thisPc)
+    thisPcLauncherIconFile.setText(thisPc)
   }
   onIconColorsChanged: root.writeSettingsIcon()
 
