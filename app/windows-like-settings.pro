@@ -1,4 +1,4 @@
-QT += core gui qml quick quickcontrols2 dbus
+QT += core gui qml quick quickcontrols2 dbus network
 
 CONFIG += c++17 release
 TARGET = windows-like-settings
@@ -19,6 +19,8 @@ HEADERS += \
     src/rowmodel.h \
     src/services.h \
     src/setup.h \
+    src/systools.h \
+    src/areas.h \
     src/theme.h \
     src/translator.h
 
@@ -38,7 +40,14 @@ SOURCES += \
     src/rowmodel.cpp \
     src/services.cpp \
     src/setup.cpp \
+    src/systools.cpp \
     src/theme.cpp \
     src/translator.cpp
 
 RESOURCES += src/resources.qrc
+
+# The areas of Settings, each its own pages and C++.
+include(src/areas/system/system.pri)
+include(src/areas/connect/connect.pri)
+include(src/areas/personal/personal.pri)
+include(src/areas/apps/apps.pri)

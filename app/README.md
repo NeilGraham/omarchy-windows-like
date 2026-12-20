@@ -1,9 +1,110 @@
 # Settings, File Explorer, Task Manager and This PC in Files
 
-Settings laid out like Windows 11's: a search box and the categories down the
-left, the current page on the right under a large title, its settings in
-cards. Three categories: **Display**, **Package** and **Compatibility**
-(running Windows programs, [below](#compatibility)).
+Settings laid out like Windows 11's: your account at the top left (a click
+opens Accounts), a search box, and the categories down the left; the current
+page on the right under a large title (with the pages above it before it,
+each a link back), its settings in cards, a picture of what it's about at the
+top of each category. Every icon is drawn in two tones of the Omarchy theme's
+accent, and the window follows the theme live, light themes too.
+
+Each setting does what Omarchy itself does: the `omarchy` commands where there
+is one (`omarchy bluetooth`, `omarchy network wifi`, `omarchy powerprofiles`,
+`omarchy theme set`, `omarchy font set`, `omarchy language`, `omarchy toggle …`,
+`omarchy update`…), Omarchy's own files where there isn't
+(`~/.config/omarchy/shell.json` for when the screen locks, `~/.config/hypr/*.lua`
+for the mouse, keyboard, pointer and night light). Hyprland settings apply at
+once (`hyprctl eval`) and are kept in a marked block of their own in the
+right file (`-- BEGIN …` … `-- END …`), the rest of the file as it was and a
+copy kept first (`<file>.bak.<seconds>`). Anything that asks for a password
+(a package, the firewall, the host name, a snapshot) runs in Omarchy's
+floating terminal, where the prompt is the usual one; anything that can't be
+taken back asks first. What a PC doesn't have (a battery, a touchpad, a
+backlight, Bluetooth) isn't offered.
+
+- **Home**: this PC (its name, model, theme and background), whether it's
+  online and up to date, and the settings people come for most.
+- **System**: **Display** (below), **Sound** (where sound plays and the
+  microphone, each device's level, live), **Notifications** (do not disturb,
+  history, crash notifications), **Power** (*Power & battery* on a laptop:
+  when the screensaver starts and the screen locks, stay awake, the power
+  mode for plugged in and on battery, the battery's health and charge limit,
+  suspend and hibernate), **Storage** (what takes room in your folders and
+  caches, the package cache and the Trash to clean up, every drive),
+  **Multitasking** (snapping and desktops, as links to the plugin's pages),
+  **Recovery** (snapshots, going back to one, the firmware settings, Reset this
+  PC), **Clipboard** and **About** (rename this PC; the device's and
+  Omarchy's specifications, to copy).
+- **Bluetooth & devices**: the paired devices as tiles (connect, disconnect,
+  remove), Bluetooth on or off, **Devices** (add one: scan, pair, trust),
+  **Mouse** (primary button, pointer speed and precision, scrolling),
+  **Touchpad** (taps, right-click, off while typing, gestures), **Keyboard**
+  (repeat delay and rate, Num Lock, the top row of keys) and **Printers**.
+- **Network & internet**: how this PC is connected (its address, speed and
+  data used), **Wi-Fi** (nearby networks to join, known ones to forget, the
+  password and its QR code, the band), **Ethernet** (automatic or manual
+  addresses), **VPN** (Tailscale and NetworkManager's), airplane mode and
+  **Advanced** (adapters, DNS servers, a speed test).
+- **Personalization**: the themes as pictures to pick from, **Background**
+  (the theme's pictures, or your own), **Colors** (light or dark, the accent,
+  transparency, window corners, the bar's background), **Themes** (install
+  from git, remove, update), **Lock screen** (the screensaver and its text or
+  picture), **Fonts**, **App icons**, and Start and the taskbar (the plugin's
+  page).
+- **Apps**: **Installed apps** (every app in the launcher with its size,
+  version and date, to search, sort, filter and uninstall), **Default apps**
+  (browser, terminal, editor, coding agent, and what opens each kind of file),
+  **Startup** (what starts when you sign in, to turn off), **Apps for
+  websites** and **Optional features** (what Omarchy can install for you).
+- **Accounts**: **Your info** (your picture and name), **Sign-in options**
+  (password, fingerprint, security key, passwordless login and sudo), **AI
+  accounts** (Omarchy's Claude, Codex and Grok subscription accounts: which is
+  in use, how much of each limit is used and when it resets, switching,
+  adding and signing in again; the default coding agent) and **Git and
+  GitHub**.
+- **Time & language**: **Date & time** (the time zone, setting the clock
+  automatically, the taskbar clock), **Language & region** and **Typing**
+  (keyboard layouts and input methods).
+- **Gaming**: the game launchers Omarchy installs (Steam, Heroic, Lutris…)
+  and cloud gaming, to install, open or remove; Game Mode, MangoHud and
+  Gamescope; Xbox controllers; and Windows games under Compatibility.
+- **Accessibility**: **Text size** (everywhere, with a preview), **Visual
+  effects**, **Mouse pointer** (its size), **Magnifier** (Hyprland's zoom
+  around the pointer) and light or high-contrast themes.
+- **Privacy & security**: whether this PC is protected, **Firewall** (ufw: on
+  or off, what it lets in), **Open ports** (what listens, and whether the
+  firewall lets it in), **SSH server**, **Device security** (Secure Boot, the
+  TPM, disk encryption) and what is using the camera and microphone now.
+- **Updates**: whether Omarchy or any package has an update (checked at most
+  every six hours by itself, as it downloads the package lists), *Update now*,
+  the version and release channel, **Update history** (from pacman's log) and
+  **Advanced options** (AUR, firmware, plugins, snapshots, cleaning up).
+- **Plugin**: omarchy-windows-like itself, with **Configuration** (the
+  taskbar and Start, snapping, windows and tabs, below) and **Compatibility**
+  (running Windows programs, [below](#compatibility)).
+
+**Search** finds every page and every setting on them, opened or not:
+`config/settings-index.json`, written from every page by
+`windows-like-settings --search-index` (`app/bin/search-index` writes it and
+builds the app with it; `app/bin/test` fails while it's out of date). The
+**Start menu's** search finds them too, under *Settings* after the apps, and
+opens Settings on the page, pointing at the setting. There is one Settings,
+as on Windows: started again (from Start, or `--page`), it hands the page to
+the one open and brings it forward. Right-click a tile in the taskbar's
+quick settings for its page.
+
+`windows-like-settings --page <id> [--setting <title>]` opens a page (`display`,
+`system/sound`, `network/wifi`, `accounts/ai`, `compatibility/files/<program>`…);
+`--screenshot <file.png> [--size WxH] [--wait ms]` takes a picture of the
+window and quits, for checking pages by eye with no compositor
+(`QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software`).
+
+**How it is built.** Pages are QML (`app/src`), made the first time they are
+opened. Each area of Settings is a folder of its own under
+`app/src/areas/` (`system`, `connect`, `personal`, `apps`): its pages, its
+`Pages.js` (each page's id and file), its icons, its C++ and its tests
+(`app/tests/<area>_tests`). Pages ask the system through `sys`
+(`systools.h`): commands run without a shell, their output handed back,
+small files read and written whole.
 
 - **Display** is Windows' display settings, with everything on one page (no
   advanced settings behind another):
@@ -42,13 +143,13 @@ cards. Three categories: **Display**, **Package** and **Compatibility**
   changed are rewritten, the rest of the file stays as it was, and a copy of
   the file is kept first (`monitors.lua.bak.<date>`). Each rule says every
   setting, since Hyprland keeps any a rule leaves out from the one before.
-- **Package** chooses what [omarchy-windows-like](../README.md) changes, a
+- **Plugin > Configuration** chooses what [omarchy-windows-like](../README.md) changes, a
   page for each part: **Taskbar & Start** (Windows 11 or classic, bottom or
   top, height, workspaces, Super opening Start, pinned apps), **Snapping**
   (each kind of snapping, snap layouts, snap assist) and **Windows & tabs**
   (floating by default, resizing from any side or together, tabs and their
   terminal shortcuts, and animation effects: windows gliding into place when
-  they snap, the snap preview and layouts fading, Start sliding up). Reset to defaults is on the Package page.
+  they snap, the snap preview and layouts fading, Start sliding up). Reset to defaults is on the Plugin page.
 
 Every change is saved to `~/.config/omarchy-windows-like/settings.json` as you
 make it and applied right away with `omarchy-windows-like apply`. The shell
@@ -113,7 +214,7 @@ uninstalling, removing leftovers, undoing an install, removing a separate
 Windows) asks first, naming what
 goes and what stays. Things that take a while (a download, an uninstall) run
 one after another and show beside the page's title; a failure stays at the
-top of the page until dismissed. *Reset to defaults* on the Package page
+top of the page until dismissed. *Reset to defaults* on the Plugin page
 leaves the layer, its version, the Windows system and the folders alone:
 they hold what's installed.
 
@@ -297,7 +398,7 @@ Omarchy's.
   many are selected and their size, a search's progress, a copy's progress,
   and Details / Large icons at its right end, as in Windows.
 
-**Open folders with** (Settings > Package > Windows & tabs,
+**Open folders with** (Settings > Plugin > Configuration > Windows & tabs,
 `files.fileManager`) picks File Explorer (the default once it is installed)
 or Omarchy's Files for folders everywhere: `omarchy-windows-like apply`
 makes it the default app for folders (`xdg-mime`, putting back what was
@@ -408,12 +509,12 @@ keep working; File Explorer's entry is `windows-like-file-explorer`, This PC's
 | Key | Action |
 |---|---|
 | Ctrl + F | Find a setting (↑ ↓ to choose, Enter to open, Esc to clear) |
-| Ctrl + 1, 2, 3 | Go to a category (Display, Package, Compatibility) |
+| Ctrl + 1 … 9 | Go to a category (Home, System, Bluetooth & devices, …) |
 | Ctrl + Tab, Ctrl + Shift + Tab | Next / previous category |
 | Alt + ← | Back |
 | Space | Toggle the focused setting |
 | ? | Show or hide the shortcuts |
-| Q | Quit |
+| Ctrl + Q | Quit |
 
 In File Explorer (F1 shows them):
 

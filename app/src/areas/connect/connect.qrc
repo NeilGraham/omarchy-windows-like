@@ -1,0 +1,30 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="ConnectPages.js">Pages.js</file>
+        <file alias="ConnectIcons.js">ConnectIcons.js</file>
+        <file alias="ConnectUtil.js">ConnectUtil.js</file>
+        <file alias="WifiGlyph.qml">WifiGlyph.qml</file>
+        <file alias="SwitchLinkCard.qml">SwitchLinkCard.qml</file>
+        <file alias="DeviceTile.qml">DeviceTile.qml</file>
+        <file alias="BluetoothState.qml">BluetoothState.qml</file>
+        <file alias="NetworkState.qml">NetworkState.qml</file>
+        <file alias="DevicesPage.qml">DevicesPage.qml</file>
+        <file alias="BluetoothPage.qml">BluetoothPage.qml</file>
+        <file alias="MousePage.qml">MousePage.qml</file>
+        <file alias="TouchpadPage.qml">TouchpadPage.qml</file>
+        <file alias="KeyboardPage.qml">KeyboardPage.qml</file>
+        <file alias="PrintersPage.qml">PrintersPage.qml</file>
+        <file alias="NetworkPage.qml">NetworkPage.qml</file>
+        <file alias="WifiPage.qml">WifiPage.qml</file>
+        <file alias="EthernetPage.qml">EthernetPage.qml</file>
+        <file alias="VpnPage.qml">VpnPage.qml</file>
+        <file alias="NetworkAdvancedPage.qml">NetworkAdvancedPage.qml</file>
+        <file alias="TimePage.qml">TimePage.qml</file>
+        <file alias="TimeState.qml">TimeState.qml</file>
+        <file alias="TimeZoneDialog.qml">TimeZoneDialog.qml</file>
+        <file alias="ClockFace.qml">ClockFace.qml</file>
+        <file alias="DateTimePage.qml">DateTimePage.qml</file>
+        <file alias="LanguagePage.qml">LanguagePage.qml</file>
+        <file alias="TypingPage.qml">TypingPage.qml</file>
+    </qresource>
+</RCC>

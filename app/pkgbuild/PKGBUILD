@@ -1,5 +1,5 @@
 pkgname=windows-like-settings
-pkgver=0.3.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc='Settings, File Explorer, This PC and Task Manager, like Windows 11: display, drives, processes and performance, and the taskbar and Start, snapping and tabs of omarchy-windows-like'
 arch=('x86_64' 'aarch64')

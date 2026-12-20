@@ -4,6 +4,7 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 import "Icons.js" as Icons
 import "DisplayLayout.js" as Layouts
+import "SystemIcons.js" as SysIcons
 
 // Display, as Windows 11 lays it out, with everything on the one page (no
 // advanced settings behind another): the displays where they stand, to pick
@@ -13,10 +14,20 @@ import "DisplayLayout.js" as Layouts
 //
 // Changes apply at once. One that can leave a screen blank asks to be kept,
 // and goes back by itself after 15 seconds (Monitors in monitors.cpp).
+//
+// Brightness is Omarchy's (omarchy-brightness-display: the backlight of a
+// built-in panel, DDC/CI or an Apple display's own for others), shown only
+// for a display that answers. Night light is hyprsunset, turned on and off
+// with omarchy-toggle-nightlight; its strength and schedule are kept in
+// ~/.config/hypr/hyprsunset.conf, as Omarchy's guide sets them up
+// (systemConfig, systemconfig.cpp).
 SettingsPage {
     id: page
     pageId: "display"
+    parentId: "system"
     title: qsTr("Display")
+    description: qsTr("Monitors, brightness, night light, scale")
+    keywords: "monitor screen display brightness night light resolution scale"
 
     // Every display, numbered as Windows numbers them.
     readonly property var list: monitors.monitors.map((m, i) => Object.assign({ number: i + 1 }, m))
@@ -30,6 +41,121 @@ SettingsPage {
     // Bumped after every change, so a control a change didn't take goes
     // back to what the display really has.
     property int revision: 0
+
+    // ---------- Brightness ----------
+
+    // The picked display's brightness (0-100), or -1 when it has none to set.
+    property int brightness: -1
+    property string brightnessOf: ""
+    property bool brightnessBusy: false
+    property int brightnessWanted: -1
+
+    function readBrightness() {
+        const name = page.selected && !page.selected.disabled ? page.selected.name : ""
+        if (name === "") {
+            page.brightness = -1
+            return
+        }
+        // DDC can take a few seconds to answer.
+        sys.run(["omarchy-brightness-display", "--monitor", name], (code, out) => {
+            if (!page.selected || page.selected.name !== name)
+                return
+            const value = parseInt(out.trim())
+            page.brightness = code === 0 && !isNaN(value) ? value : -1
+            page.brightnessOf = name
+        }, 10000)
+    }
+
+    // One change at a time (DDC is slow); the last value asked for waits.
+    function setBrightness(value) {
+        page.brightnessWanted = Math.round(value)
+        if (page.brightnessBusy || !page.selected)
+            return
+        const name = page.selected.name
+        const want = page.brightnessWanted
+        page.brightnessBusy = true
+        sys.run(["omarchy-brightness-display", "--no-osd", "--monitor", name, want + "%"], () => {
+            page.brightnessBusy = false
+            page.brightness = want
+            if (page.brightnessWanted !== want)
+                page.setBrightness(page.brightnessWanted)
+        }, 10000)
+    }
+
+    onSelectedChanged: if (!page.selected || page.selected.name !== page.brightnessOf) readBrightness()
+
+    // ---------- Night light ----------
+
+    property bool nightOn: false
+    property bool nightBusy: false
+    property var night: ({ schedule: false, from: "20:00", to: "07:00", temperature: 4000, adoptable: true })
+    property string nightError: ""
+    readonly property string sunsetConf: sys.home + "/.config/hypr/hyprsunset.conf"
+
+    // Windows' strength, 0-100, as hyprsunset's warmth: 6000 K (none) to 2000 K.
+    function strengthOf(kelvin) { return Math.round((6000 - kelvin) / 40) }
+    function kelvinOf(strength) { return Math.round((6000 - strength * 40) / 100) * 100 }
+
+    function readNight() {
+        page.night = systemConfig.nightLight()
+        sys.runJson(["omarchy-toggle-nightlight", "--status"], (ok, s) => {
+            page.nightOn = ok && s && s.enabled === true
+            page.nightBusy = false
+        })
+    }
+
+    // Omarchy's toggle starts hyprsunset if it must; then the strength set here.
+    function setNight(on) {
+        if (on === page.nightOn || page.nightBusy)
+            return
+        page.nightBusy = true
+        sys.run(["omarchy-toggle-nightlight"], () => {
+            if (on && Number(page.night.temperature) !== 4000)
+                sys.run(["hyprctl", "hyprsunset", "temperature", String(page.night.temperature)], () => page.readNight())
+            else
+                page.readNight()
+        })
+    }
+
+    // Saves the strength and schedule; hyprsunset is restarted to read a
+    // schedule, or told the new warmth when it's on now.
+    function saveNight(schedule, from, to, kelvin) {
+        const before = page.night
+        page.nightError = systemConfig.setNightLight(schedule, from, to, kelvin)
+        if (page.nightError !== "") {
+            page.readNight()
+            return
+        }
+        const timesChanged = schedule !== before.schedule || (schedule && (from !== before.from || to !== before.to || kelvin !== before.temperature))
+        if (timesChanged)
+            sys.run(["omarchy-restart-hyprsunset"], () => page.readNight())
+        else if (page.nightOn)
+            sys.run(["hyprctl", "hyprsunset", "temperature", String(kelvin)], () => page.readNight())
+        else
+            page.readNight()
+    }
+
+    // "20:00" as this locale writes a time of day, without seconds.
+    function clock(hhmm) {
+        const [h, m] = String(hhmm).split(":").map(Number)
+        const format = Qt.locale().timeFormat(Locale.ShortFormat).replace(/[:.]ss?/, "").replace(/\s*t$/, "")
+        return Qt.formatTime(new Date(2000, 0, 1, h, m), format)
+    }
+
+    readonly property var halfHours: {
+        const out = []
+        for (let m = 0; m < 24 * 60; m += 30) {
+            const value = String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0")
+            out.push({ value: value, label: page.clock(value) })
+        }
+        return out
+    }
+    function timeOptions(current) {
+        return halfHours.some(o => o.value === current) ? halfHours
+            : halfHours.concat([{ value: current, label: current }]).sort((a, b) => a.value.localeCompare(b.value))
+    }
+
+    onShownChanged: if (shown) { readBrightness(); readNight() }
 
     function numberOf(name) {
         const m = list.find(m => m.name === name)
@@ -163,7 +289,7 @@ SettingsPage {
     // Hyprland isn't there to ask, or didn't answer.
     SettingsCard {
         visible: !monitors.available
-        searchable: !monitors.available
+        searchable: false
         iconPath: Icons.info
         title: qsTr("No displays to show")
         description: monitors.error
@@ -384,6 +510,172 @@ SettingsPage {
         description: page.list.length > 1
             ? qsTr("Choose \"Extend desktop to this display\" or a duplicate above to turn it on.")
             : qsTr("Hyprland has turned it off.")
+    }
+
+    // ---------- Brightness & color ----------
+
+    SectionHeader {
+        visible: page.selectedOn
+        text: qsTr("Brightness & color")
+    }
+
+    SettingsCard {
+        visible: page.selectedOn && page.brightness >= 0
+        searchable: true
+        iconPath: SysIcons.brightness
+        iconDuo: SysIcons.brightnessDuo
+        title: qsTr("Brightness")
+        description: qsTr("Adjust the brightness of this display")
+        keywords: "brightness dim bright backlight ddc"
+        Label {
+            text: Math.round(brightnessSlider.value)
+            opacity: 0.8
+            Layout.minimumWidth: 30
+            horizontalAlignment: Text.AlignRight
+        }
+        Slider {
+            id: brightnessSlider
+            Layout.preferredWidth: 220
+            from: 0
+            to: 100
+            stepSize: 1
+            Binding on value {
+                when: !brightnessSlider.pressed
+                value: Math.max(0, page.brightness)
+                restoreMode: Binding.RestoreNone
+            }
+            onMoved: page.setBrightness(value)
+        }
+    }
+
+    SwitchCard {
+        visible: page.selectedOn
+        searchable: true
+        iconPath: SysIcons.nightLight
+        iconDuo: SysIcons.nightLightDuo
+        title: qsTr("Night light")
+        description: page.night.schedule
+            ? qsTr("Use warmer colors to help block blue light. On from %1 to %2.")
+                .arg(page.clock(page.night.from)).arg(page.clock(page.night.to))
+            : qsTr("Use warmer colors to help block blue light")
+        searchDescription: qsTr("Use warmer colors to help block blue light")
+        keywords: "night light blue light warm hyprsunset color temperature evening"
+        enabled: !page.nightBusy
+        on: page.nightOn
+        onSwitched: on => page.setNight(on)
+    }
+
+    ExpanderCard {
+        visible: page.selectedOn
+        searchable: true
+        iconPath: SysIcons.temperature
+        title: qsTr("Night light settings")
+        description: qsTr("Strength, and turning it on by itself in the evening")
+        keywords: "night light strength schedule sunset times warmth"
+
+        InfoBar {
+            visible: page.nightError !== ""
+            severity: "error"
+            text: page.nightError
+            closable: true
+            onClosed: page.nightError = ""
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 38
+            spacing: 16
+            Label { Layout.fillWidth: true; text: qsTr("Strength") }
+            Label {
+                text: Math.round(strengthSlider.value)
+                opacity: 0.8
+                Layout.minimumWidth: 30
+                horizontalAlignment: Text.AlignRight
+            }
+            Slider {
+                id: strengthSlider
+                Layout.preferredWidth: 220
+                from: 0
+                to: 100
+                stepSize: 1
+                enabled: page.night.adoptable
+                Binding on value {
+                    when: !strengthSlider.pressed
+                    value: page.strengthOf(Number(page.night.temperature))
+                    restoreMode: Binding.RestoreNone
+                }
+                onPressedChanged: if (!pressed) page.saveNight(page.night.schedule, page.night.from, page.night.to, page.kelvinOf(value))
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 38
+            spacing: 16
+            Label { Layout.fillWidth: true; text: qsTr("Schedule night light") }
+            Label { text: page.night.schedule ? qsTr("On") : qsTr("Off"); opacity: 0.8 }
+            Switch {
+                checked: page.night.schedule
+                enabled: page.night.adoptable
+                onToggled: {
+                    const want = checked
+                    checked = Qt.binding(() => page.night.schedule)
+                    page.saveNight(want, page.night.from, page.night.to, Number(page.night.temperature))
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 38
+            spacing: 16
+            visible: page.night.schedule
+            Label { Layout.fillWidth: true; text: qsTr("Turn on") }
+            ComboBox {
+                Layout.preferredWidth: 160
+                enabled: page.night.adoptable
+                model: page.timeOptions(page.night.from)
+                textRole: "label"
+                valueRole: "value"
+                currentIndex: model.findIndex(o => o.value === page.night.from)
+                onActivated: if (currentValue !== page.night.to) page.saveNight(true, currentValue, page.night.to, Number(page.night.temperature))
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 38
+            spacing: 16
+            visible: page.night.schedule
+            Label { Layout.fillWidth: true; text: qsTr("Turn off") }
+            ComboBox {
+                Layout.preferredWidth: 160
+                enabled: page.night.adoptable
+                model: page.timeOptions(page.night.to)
+                textRole: "label"
+                valueRole: "value"
+                currentIndex: model.findIndex(o => o.value === page.night.to)
+                onActivated: if (currentValue !== page.night.from) page.saveNight(true, page.night.from, currentValue, Number(page.night.temperature))
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 38
+            spacing: 16
+            visible: !page.night.adoptable
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                opacity: 0.75
+                text: qsTr("Your hyprsunset.conf has a schedule of its own, so it's left as it is. Change it there.")
+            }
+            Button {
+                text: qsTr("Open file")
+                flat: true
+                onClicked: sys.launch(["omarchy-launch-editor", page.sunsetConf])
+            }
+        }
     }
 
     // ---------- Scale & layout ----------

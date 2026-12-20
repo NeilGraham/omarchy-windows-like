@@ -21,6 +21,11 @@
 // `windows-like-settings --info <file>…` is File Explorer's Get Info window for
 // each, on its own; `--file-manager-service` is org.freedesktop.FileManager1.
 //
+// `windows-like-settings --page <id> [--setting <title>]` opens Settings on that
+// page, pointing at the setting (as the Start menu's search does); a
+// Settings already open is handed the page instead. `--search-index [file]`
+// writes what search finds on every page (config/settings-index.json);
+// `--screenshot <file.png>` takes a picture of the window and quits.
 // `windows-like-settings --page compatibility` opens Settings on that page;
 // `--page compatibility/files/<program>` on what one Windows program created
 // (Files' right-click menu opens it so).
@@ -37,15 +42,22 @@
 #include <cstdio>
 #include <QDBusConnection>
 #include <QIcon>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QLockFile>
 #include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrl>
 #include <memory>
 
+#include <unistd.h>
+
+#include "areas.h"
 #include "backend.h"
 #include "compat.h"
 #include "drives.h"
@@ -58,6 +70,7 @@
 #include "processes.h"
 #include "services.h"
 #include "setup.h"
+#include "systools.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -105,6 +118,87 @@ static int fileManagerService(int argc, char *argv[]) {
     return app.exec();
 }
 
+static QString argumentAfter(const QStringList &arguments, const QString &flag) {
+    const qsizetype at = arguments.indexOf(flag);
+    if (at < 0)
+        return {};
+    const QString value = arguments.value(at + 1);
+    return value.startsWith("--") ? QString() : value;
+}
+
+static QString settingsServerName() {
+    return QString("windows-like-settings-%1").arg(getuid());
+}
+
+// Hands a page to the Settings already open; false when there is none.
+static bool forwardToRunning(const QString &serverName, const QString &page, const QString &setting) {
+    QLocalSocket socket;
+    socket.connectToServer(serverName);
+    if (!socket.waitForConnected(300))
+        return false;
+    const QJsonObject ask{{"page", page}, {"setting", setting}};
+    socket.write(QJsonDocument(ask).toJson(QJsonDocument::Compact) + "\n");
+    socket.waitForBytesWritten(500);
+    socket.waitForDisconnected(1000);
+    return true;
+}
+
+// settings-index.json, built into the app from the plugin's config/.
+static QVariantList loadSearchIndex() {
+    QFile file(":/settings-index.json");
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QJsonDocument::fromJson(file.readAll()).array().toVariantList();
+}
+
+// --search-index [file]: every page made, and what search can find on each
+// written as JSON (to stdout without a file). Fails when a page can't be made.
+static int writeSearchIndex(QObject *root, const QString &path) {
+    QVariant result;
+    if (!QMetaObject::invokeMethod(root, "buildIndex", Q_RETURN_ARG(QVariant, result)) || result.toList().isEmpty()) {
+        std::fputs("the index couldn't be built (see the warnings above)\n", stderr);
+        return 1;
+    }
+    QVariant sources = root->property("sources");
+    QVariant made = root->property("madeCount");
+    const QJsonArray index = QJsonArray::fromVariantList(result.toList());
+    const int expected = sources.toMap().size();
+    if (made.toInt() != expected) {
+        std::fprintf(stderr, "only %d of %d pages could be made\n", made.toInt(), expected);
+        return 1;
+    }
+    const QByteArray json = QJsonDocument(index).toJson(QJsonDocument::Indented);
+    if (path.isEmpty()) {
+        std::fwrite(json.constData(), 1, json.size(), stdout);
+        return 0;
+    }
+    QSaveFile out(path);
+    if (!out.open(QIODevice::WriteOnly) || out.write(json) != json.size() || !out.commit()) {
+        std::fprintf(stderr, "can't write %s\n", qPrintable(path));
+        return 1;
+    }
+    return 0;
+}
+
+// --screenshot <file.png> [--size WxH] [--wait ms]: the window as it is
+// after a wait, as a picture, then quits. For checking pages by eye with no
+// compositor: QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software.
+static int takeScreenshot(QGuiApplication &app, QObject *root, const QString &path, const QString &size, int waitMs) {
+    auto *window = qobject_cast<QQuickWindow *>(root);
+    if (!window)
+        return 1;
+    const QStringList wh = size.split('x');
+    if (wh.size() == 2 && wh[0].toInt() > 0 && wh[1].toInt() > 0)
+        window->resize(wh[0].toInt(), wh[1].toInt());
+    int code = 1;
+    QTimer::singleShot(waitMs > 0 ? waitMs : 2500, &app, [&] {
+        code = window->grabWindow().save(path) ? 0 : 1;
+        app.exit(code);
+    });
+    app.exec();
+    return code;
+}
+
 int main(int argc, char *argv[]) {
     for (int i = 1; i < argc; ++i) {
         if (qstrcmp(argv[i], "--this-pc-json") == 0)
@@ -115,7 +209,7 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("windows-like-settings");
-    app.setApplicationVersion("0.3.0");
+    app.setApplicationVersion("0.4.0");
 
     // This PC is a view in Files: its launcher entry, and anything that still
     // asks for it here, opens Files there.
@@ -153,8 +247,9 @@ int main(int argc, char *argv[]) {
     }
 
     QQuickStyle::setStyle("Material");
-    // File Explorer is dense, as Windows' is: shorter menus, rows and buttons.
-    if (fileExplorer >= 0 && qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_MATERIAL_VARIANT"))
+    // File Explorer and Settings are dense, as Windows' are: shorter menus,
+    // rows, drop-downs and buttons.
+    if (!taskManager && qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_MATERIAL_VARIANT"))
         qputenv("QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense");
 
     // Installed before anything is translated, and every qsTr() binding is
@@ -174,6 +269,8 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<Drives> drives;
     std::unique_ptr<Explorer> explorer;
     std::unique_ptr<FolderModel> folder;
+    std::unique_ptr<SystemTools> tools;
+    std::unique_ptr<QLocalServer> server;
     const qsizetype setupFile = app.arguments().indexOf("--setup-progress");
 
     QQmlApplicationEngine engine;
@@ -227,15 +324,73 @@ int main(int argc, char *argv[]) {
             "columnsFile", QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/omarchy-windows-like/task-manager.ini");
         engine.load(QUrl("qrc:/TaskManager.qml"));
     } else {
-        backend = std::make_unique<Backend>();
+        const QString startPage = argumentAfter(app.arguments(), "--page");
+        const QString startSetting = argumentAfter(app.arguments(), "--setting");
+        const QString indexOut = argumentAfter(app.arguments(), "--search-index");
+        const QString screenshot = argumentAfter(app.arguments(), "--screenshot");
+        const bool writingIndex = app.arguments().contains("--search-index");
+        const bool dryRun = writingIndex || app.arguments().contains("--dry-run");
+        const bool onlyOne = !writingIndex && screenshot.isEmpty();
+
+        // One Settings, as on Windows: started again (the Start menu's search
+        // opening a setting), it hands the page to the one open and leaves.
+        const QString serverName = settingsServerName();
+        if (onlyOne && forwardToRunning(serverName, startPage, startSetting))
+            return 0;
+
+        // The index is the same on every machine: the plugin's defaults, not
+        // the settings of whoever writes it.
+        backend = writingIndex ? std::make_unique<Backend>(QDir::tempPath() + "/windows-like-settings-index/none.json")
+                               : std::make_unique<Backend>();
         monitors = std::make_unique<Monitors>();
         compat = std::make_unique<Compat>();
-        const qsizetype page = app.arguments().indexOf("--page");
+        tools = std::make_unique<SystemTools>(dryRun);
+        tools->setEngine(&engine);
         engine.rootContext()->setContextProperty("backend", backend.get());
         engine.rootContext()->setContextProperty("monitors", monitors.get());
         engine.rootContext()->setContextProperty("compat", compat.get());
-        engine.rootContext()->setContextProperty("startPage", page >= 0 ? app.arguments().value(page + 1) : QString());
+        engine.rootContext()->setContextProperty("sys", tools.get());
+        engine.rootContext()->setContextProperty("startPage", startPage);
+        engine.rootContext()->setContextProperty("startSetting", startSetting);
+        engine.rootContext()->setContextProperty("screenshotMode", !screenshot.isEmpty() || writingIndex);
+        // What search finds: written from every page by --search-index (and
+        // not read while it is being written).
+        engine.rootContext()->setContextProperty("searchIndex", writingIndex ? QVariantList() : loadSearchIndex());
+        registerSystemArea(engine, dryRun);
+        registerConnectArea(engine, dryRun);
+        registerPersonalArea(engine, dryRun);
+        registerAppsArea(engine, dryRun);
         engine.load(QUrl("qrc:/Main.qml"));
+        if (engine.rootObjects().isEmpty())
+            return 1;
+        QObject *root = engine.rootObjects().first();
+
+        if (writingIndex)
+            return writeSearchIndex(root, indexOut);
+        if (!screenshot.isEmpty())
+            return takeScreenshot(app, root, screenshot, argumentAfter(app.arguments(), "--size"),
+                                  argumentAfter(app.arguments(), "--wait").toInt());
+
+        server = std::make_unique<QLocalServer>();
+        QLocalServer::removeServer(serverName);
+        server->setSocketOptions(QLocalServer::UserAccessOption);
+        if (server->listen(serverName)) {
+            QObject::connect(server.get(), &QLocalServer::newConnection, root, [&server, root] {
+                while (QLocalSocket *socket = server->nextPendingConnection()) {
+                    QObject::connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
+                    QObject::connect(socket, &QLocalSocket::readyRead, root, [socket, root] {
+                        if (!socket->canReadLine())
+                            return;
+                        const QJsonObject ask = QJsonDocument::fromJson(socket->readLine()).object();
+                        QMetaObject::invokeMethod(root, "openFromOutside", Q_ARG(QVariant, ask.value("page").toString()),
+                                                  Q_ARG(QVariant, ask.value("setting").toString()));
+                        // A Wayland window can't raise itself: Hyprland is asked.
+                        QProcess::startDetached("hyprctl", {"eval", Processes::focusLua("class:^windows-like-settings$")});
+                        socket->disconnectFromServer();
+                    });
+                }
+            });
+        }
     }
     if (engine.rootObjects().isEmpty())
         return 1;

@@ -1,0 +1,15 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="SystemPages.js">Pages.js</file>
+        <file alias="SystemIcons.js">SystemIcons.js</file>
+        <file alias="SystemPage.qml">SystemPage.qml</file>
+        <file alias="SoundPage.qml">SoundPage.qml</file>
+        <file alias="NotificationsPage.qml">NotificationsPage.qml</file>
+        <file alias="PowerPage.qml">PowerPage.qml</file>
+        <file alias="StoragePage.qml">StoragePage.qml</file>
+        <file alias="MultitaskingPage.qml">MultitaskingPage.qml</file>
+        <file alias="ClipboardPage.qml">ClipboardPage.qml</file>
+        <file alias="RecoveryPage.qml">RecoveryPage.qml</file>
+        <file alias="AboutPage.qml">AboutPage.qml</file>
+    </qresource>
+</RCC>

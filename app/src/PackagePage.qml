@@ -4,12 +4,14 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 import "Icons.js" as Icons
 
-// Package: what omarchy-windows-like changes, a card for each part leading
+// Plugin > Configuration: what omarchy-windows-like changes, a card for each part leading
 // to its own page, like Windows' Personalization.
 SettingsPage {
     id: page
     pageId: "package"
-    title: qsTr("Package")
+    parentId: "plugin"
+    title: qsTr("Configuration")
+    description: qsTr("Taskbar and Start, snapping, windows and tabs")
 
     // The package itself, what it is and whether the last change took.
     SettingsCard {

@@ -3,12 +3,13 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 
-// A category in the navigation: an icon and a name, and while it's the
+// A category in the navigation: a two-tone icon and a name, and while it's the
 // current one a lighter background with the accent's bar at its start.
 ItemDelegate {
     id: item
     property string label
     property string iconPath
+    property string iconDuo: ""
     property bool current: false
 
     readonly property color tint: Material.foreground
@@ -44,6 +45,7 @@ ItemDelegate {
         spacing: 14
         Icon {
             path: item.iconPath
+            duo: item.iconDuo
             color: theme.accent
             size: 18
         }

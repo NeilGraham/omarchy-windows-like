@@ -1,0 +1,27 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="AppsPages.js">Pages.js</file>
+        <file alias="AppsPage.qml">AppsPage.qml</file>
+        <file alias="InstalledAppsPage.qml">InstalledAppsPage.qml</file>
+        <file alias="DefaultAppsPage.qml">DefaultAppsPage.qml</file>
+        <file alias="StartupAppsPage.qml">StartupAppsPage.qml</file>
+        <file alias="WebAppsPage.qml">WebAppsPage.qml</file>
+        <file alias="OptionalFeaturesPage.qml">OptionalFeaturesPage.qml</file>
+        <file alias="AccountsPage.qml">AccountsPage.qml</file>
+        <file alias="YourInfoPage.qml">YourInfoPage.qml</file>
+        <file alias="SignInOptionsPage.qml">SignInOptionsPage.qml</file>
+        <file alias="AiAccountsPage.qml">AiAccountsPage.qml</file>
+        <file alias="GitAccountPage.qml">GitAccountPage.qml</file>
+        <file alias="PrivacyPage.qml">PrivacyPage.qml</file>
+        <file alias="FirewallPage.qml">FirewallPage.qml</file>
+        <file alias="OpenPortsPage.qml">OpenPortsPage.qml</file>
+        <file alias="SshServerPage.qml">SshServerPage.qml</file>
+        <file alias="DeviceSecurityPage.qml">DeviceSecurityPage.qml</file>
+        <file alias="UpdatesPage.qml">UpdatesPage.qml</file>
+        <file alias="UpdateHistoryPage.qml">UpdateHistoryPage.qml</file>
+        <file alias="UpdateAdvancedPage.qml">UpdateAdvancedPage.qml</file>
+        <file alias="AppEntryCard.qml">AppEntryCard.qml</file>
+        <file alias="AppIconImage.qml">AppIconImage.qml</file>
+        <file alias="AppsIcons.js">AppsIcons.js</file>
+    </qresource>
+</RCC>

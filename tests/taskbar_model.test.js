@@ -322,3 +322,20 @@ test("jump lists: an app's recent files, newest first, local ones only", () => {
   assert.equal(M.recentFiles(XBEL, firefox, 1).length, 1)
   assert.deepEqual(M.recentFiles("", firefox, 6), [])
 })
+
+test("Start's search finds Settings' pages and settings: titles first, pages before their settings", () => {
+  const index = [
+    { page: "system/sound", setting: "", title: "Sound", description: "Volume, output, input", keywords: "audio speakers", path: ["System"] },
+    { page: "system/sound", setting: "Volume", title: "Volume", description: "How loud the output is", keywords: "sound", path: ["System", "Sound"] },
+    { page: "network/wifi", setting: "", title: "Wi-Fi", description: "Networks nearby", keywords: "wireless ssid", path: ["Network & internet"] },
+    { page: "devices/mouse", setting: "Scroll", title: "Mouse scroll speed", description: "", keywords: "wheel", path: ["Bluetooth & devices", "Mouse"] }
+  ]
+  assert.deepEqual(M.settingsMatches(index, "so", 5).map(r => r.title), ["Sound", "Volume"])
+  assert.deepEqual(M.settingsMatches(index, "sound", 5).map(r => r.title), ["Sound", "Volume"])
+  assert.deepEqual(M.settingsMatches(index, "wireless", 5).map(r => r.page), ["network/wifi"])
+  assert.deepEqual(M.settingsMatches(index, "SCROLL mouse", 5).map(r => r.title), ["Mouse scroll speed"])
+  assert.deepEqual(M.settingsMatches(index, "speed", 5).map(r => r.title), ["Mouse scroll speed"])
+  assert.deepEqual(M.settingsMatches(index, "", 5), [])
+  assert.deepEqual(M.settingsMatches(index, "nothing like it", 5), [])
+  assert.deepEqual(M.settingsMatches(index, "s", 2).length, 2)
+})

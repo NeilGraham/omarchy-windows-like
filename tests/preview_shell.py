@@ -80,6 +80,10 @@ with Nested(artifacts, extra_config=extra, extra_env={'OMARCHY_WINDOWS_LIKE_NATI
   n.ctl('dispatch', 'hl.dsp.event("windows-like-start")')
   time.sleep(1.2)
   n.capture(f'{style}-{position}-start')
+  # Search finds Settings' pages and settings too (config/settings-index.json).
+  n.key('display')
+  time.sleep(.8)
+  n.capture(f'{style}-{position}-start-search')
   n.ctl('dispatch', 'hl.dsp.event("windows-like-start")')
   time.sleep(.6)
 

@@ -23,7 +23,7 @@ SettingsPage {
     readonly property var groups: compat.files.groups || []
     readonly property var registry: compat.files.registry || []
     // More than this in one folder is counted rather than listed.
-    readonly property int shown: 200
+    readonly property int listed: 200
 
     function show(argument) {
         program = argument
@@ -74,7 +74,7 @@ SettingsPage {
                 visible: groupCard.expanded
                 spacing: 2
                 Repeater {
-                    model: groupCard.expanded ? groupCard.entries.slice(0, page.shown) : []
+                    model: groupCard.expanded ? groupCard.entries.slice(0, page.listed) : []
                     RowLayout {
                         required property var modelData
                         Layout.fillWidth: true
@@ -93,8 +93,8 @@ SettingsPage {
                     }
                 }
                 Label {
-                    visible: groupCard.entries.length > page.shown
-                    text: qsTr("and %1 more").arg(groupCard.entries.length - page.shown)
+                    visible: groupCard.entries.length > page.listed
+                    text: qsTr("and %1 more").arg(groupCard.entries.length - page.listed)
                     font.pixelSize: 12
                     opacity: 0.65
                 }
@@ -121,7 +121,7 @@ SettingsPage {
             visible: registryCard.expanded
             spacing: 2
             Repeater {
-                model: registryCard.expanded ? page.registry.slice(0, page.shown) : []
+                model: registryCard.expanded ? page.registry.slice(0, page.listed) : []
                 Label {
                     required property var modelData
                     Layout.fillWidth: true
@@ -131,8 +131,8 @@ SettingsPage {
                 }
             }
             Label {
-                visible: page.registry.length > page.shown
-                text: qsTr("and %1 more").arg(page.registry.length - page.shown)
+                visible: page.registry.length > page.listed
+                text: qsTr("and %1 more").arg(page.registry.length - page.listed)
                 font.pixelSize: 12
                 opacity: 0.65
             }

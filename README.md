@@ -163,12 +163,18 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
 - The bar reserves its space, so snapped, stretched and maximized windows
   never end up behind it. Omarchy's dock steps aside while the taskbar is on.
 
-**Settings**, an app in the launcher laid out like Windows 11's, turns each
-part on or off under **Package**, and sets up your monitors under **Display**
-the way Windows does, all on one page: arrange them by dragging, extend,
-duplicate or turn them off, and change scale, resolution, orientation,
-refresh rate, variable refresh rate, HDR and color, with *Keep these display
-settings?* for anything that could leave a screen blank.
+**Settings** is Windows 11's Settings for Omarchy, in its theme: Home,
+System, Bluetooth & devices, Network & internet, Personalization, Apps,
+Accounts (with your AI subscription accounts), Time & language, Gaming,
+Accessibility, Privacy & security (the firewall and open ports), Updates,
+and Plugin, each with its pages, every setting doing what Omarchy's own
+commands and files do ([more](app/README.md)). Search finds any setting, in
+Settings and from the Start menu. The plugin's own parts are under
+**Plugin > Configuration**; **Display** sets up your monitors the way Windows
+does, all on one page: arrange them by dragging, extend, duplicate or turn
+them off, and change scale, resolution, orientation, refresh rate, variable
+refresh rate, HDR and color, brightness and night light, with *Keep these
+display settings?* for anything that could leave a screen blank.
 **File Explorer** (**Super + E**) is Windows 11's, in the Omarchy theme:
 Home with Quick access and recent files, This PC with every drive's space
 used and free, the Up arrow beside the address bar, search to its right,

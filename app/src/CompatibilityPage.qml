@@ -13,6 +13,7 @@ import "Icons.js" as Icons
 SettingsPage {
     id: page
     pageId: "compatibility"
+    parentId: "plugin"
     title: qsTr("Compatibility")
 
     readonly property var status: compat.status
@@ -198,6 +199,8 @@ SettingsPage {
     SettingsCard {
         id: statusCard
         iconPath: Icons.compatibility
+        searchTitle: qsTr("Windows programs status")
+        searchDescription: qsTr("Whether Windows programs can run, with what, and which are running")
         keywords: "windows exe msi proton wine umu install ready status programs"
         title: !compat.available ? qsTr("Windows programs can't run yet")
              : !compat.loaded ? qsTr("Checking…")

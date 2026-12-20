@@ -1,0 +1,14 @@
+#!/bin/sh
+# Writes config/settings-index.json: every page of Settings and every setting
+# on it, which Settings' own search and the Start menu's look through. Run it
+# after adding or renaming a page or a setting; bin/test fails while it is
+# out of date. Builds the app first (bin/build).
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+"$ROOT/bin/build" >/dev/null
+INDEX="$ROOT/../config/settings-index.json"
+QT_QPA_PLATFORM=offscreen "$ROOT/build/windows-like-settings" --search-index "$INDEX"
+# The index is built into the app: build again so it has this one.
+"$ROOT/bin/build" >/dev/null
+echo "Wrote $INDEX ($(grep -c '"page"' "$INDEX") pages and settings)"

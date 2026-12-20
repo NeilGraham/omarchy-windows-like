@@ -33,6 +33,15 @@ Dialog {
     modal: true
     width: Math.min(480, parent ? parent.width - 32 : 480)
     onOpened: cancelButton.forceActiveFocus()
+
+    // Its own background in the theme's colors, as Windows' dialogs have,
+    // rather than Material's (which some renderers leave see-through).
+    readonly property color ink: theme.foreground
+    background: Rectangle {
+        radius: Math.max(8, theme.radius)
+        color: theme.card
+        border.color: Qt.rgba(dialog.ink.r, dialog.ink.g, dialog.ink.b, 0.14)
+    }
     onAccepted: if (whenAccepted) whenAccepted(optionChecked)
     onRejected: if (whenRejected) whenRejected()
 

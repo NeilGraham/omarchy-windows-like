@@ -41,6 +41,8 @@ public:
     Q_INVOKABLE void applyNow();
     // The name a desktop entry shows ("org.gnome.Nautilus" -> "Files").
     Q_INVOKABLE QString appName(const QString &desktopId) const;
+    // Where the plugin is (its manifest.json), or "" when it isn't installed.
+    Q_INVOKABLE QString pluginDirectory() const;
 
     static QJsonObject merge(const QJsonObject &base, const QJsonObject &over);
     static QJsonValue valueAt(const QJsonObject &object, const QString &path);

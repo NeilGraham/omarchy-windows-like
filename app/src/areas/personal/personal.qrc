@@ -1,0 +1,22 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="PersonalPages.js">Pages.js</file>
+        <file alias="PersonalizationPage.qml">PersonalizationPage.qml</file>
+        <file alias="AccessibilityPage.qml">AccessibilityPage.qml</file>
+        <file alias="GamingPage.qml">GamingPage.qml</file>
+        <file alias="PzBackgroundPage.qml">PzBackgroundPage.qml</file>
+        <file alias="PzColorsPage.qml">PzColorsPage.qml</file>
+        <file alias="PzThemesPage.qml">PzThemesPage.qml</file>
+        <file alias="PzLockScreenPage.qml">PzLockScreenPage.qml</file>
+        <file alias="PzFontsPage.qml">PzFontsPage.qml</file>
+        <file alias="PzIconsPage.qml">PzIconsPage.qml</file>
+        <file alias="AxTextSizePage.qml">AxTextSizePage.qml</file>
+        <file alias="AxPointerPage.qml">AxPointerPage.qml</file>
+        <file alias="AxVisualPage.qml">AxVisualPage.qml</file>
+        <file alias="AxMagnifierPage.qml">AxMagnifierPage.qml</file>
+        <file alias="PzPictureTile.qml">PzPictureTile.qml</file>
+        <file alias="PzThemeGrid.qml">PzThemeGrid.qml</file>
+        <file alias="PersonalIcons.js">PersonalIcons.js</file>
+        <file alias="PzExpanderCard.qml">PzExpanderCard.qml</file>
+    </qresource>
+</RCC>

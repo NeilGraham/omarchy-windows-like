@@ -767,6 +767,44 @@ function recentFiles(xbel, entry, limit) {
   return out
 }
 
+// The settings Start's search finds: rows of Settings' settings-index.json
+// ({ page, setting, title, description, keywords, path }) that have every
+// word typed in their title, description or keywords. Titles that start with
+// what was typed come first, then titles that have every word, then pages
+// before the settings on them, then the index's own order; at most `max`.
+function settingsMatches(index, query, max) {
+  var words = String(query || "").toLowerCase().split(/\s+/).filter(function(w) {
+    return w !== ""
+  })
+  if (words.length === 0 || !index || !index.length)
+    return []
+  var phrase = words.join(" ")
+  var found = []
+  for (var i = 0; i < index.length; i++) {
+    var r = index[i]
+    if (!r || !r.title)
+      continue
+    var title = String(r.title).toLowerCase()
+    var text = title + " " + String(r.description || "").toLowerCase() + " " + String(r.keywords || "").toLowerCase()
+    var all = true
+    for (var w = 0; w < words.length && all; w++)
+      all = text.indexOf(words[w]) >= 0
+    if (!all)
+      continue
+    var inTitle = true
+    for (var t = 0; t < words.length && inTitle; t++)
+      inTitle = title.indexOf(words[t]) >= 0
+    var rank = (title.indexOf(phrase) === 0 ? 0 : inTitle ? 1 : 2) * 2 + (r.setting ? 1 : 0)
+    found.push({ row: r, rank: rank, at: i })
+  }
+  found.sort(function(a, b) {
+    return a.rank - b.rank || a.at - b.at
+  })
+  return found.slice(0, max > 0 ? max : found.length).map(function(f) {
+    return f.row
+  })
+}
+
 if (typeof module !== "undefined")
   module.exports = {
     recentFiles: recentFiles,
@@ -802,5 +840,6 @@ if (typeof module !== "undefined")
     recentlyInstalled: recentlyInstalled,
     recommendations: recommendations,
     letterFor: letterFor,
-    withLetterHeaders: withLetterHeaders
+    withLetterHeaders: withLetterHeaders,
+    settingsMatches: settingsMatches
   }

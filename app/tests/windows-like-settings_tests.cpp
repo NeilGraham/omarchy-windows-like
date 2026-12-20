@@ -3,6 +3,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <QJSEngine>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
@@ -12,11 +14,13 @@
 #include <QSignalSpy>
 #include <QtQml>
 
+#include "areas.h"
 #include "backend.h"
 #include "compat.h"
 #include "drives.h"
 #include "monitors.h"
 #include "setup.h"
+#include "systools.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -523,6 +527,79 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
         QVERIFY(run("recommendedScale({ physicalWidth: 0, width: 1920 })").isNull());
     }
 
+    // ---------- sys: what pages ask of the system ----------
+
+    void systemToolsRunsCommandsAndCallsBack()
+    {
+        QJSEngine js;
+        SystemTools tools;
+        QJSEngine::setObjectOwnership(&tools, QJSEngine::CppOwnership);
+        js.globalObject().setProperty("sys", js.newQObject(&tools));
+        js.evaluate("var got = null; sys.run(['sh', '-c', 'printf out; printf err >&2; exit 3'], (c, o, e) => got = [c, o, e])");
+        QTRY_VERIFY(js.evaluate("got !== null").toBool());
+        QCOMPARE(js.evaluate("got.join('|')").toString(), QString("3|out|err"));
+        // JSON, parsed; a failure or something that isn't JSON is not ok.
+        js.evaluate("var json = null; sys.runJson(['sh', '-c', 'echo \\'{\"on\": true, \"list\": [1, 2]}\\''], (ok, v) => json = [ok, v])");
+        QTRY_VERIFY(js.evaluate("json !== null").toBool());
+        QCOMPARE(js.evaluate("json[0] && json[1].on && json[1].list.length").toInt(), 2);
+        QVERIFY(js.evaluate("Array.isArray(json[1].list)").toBool());
+        // As in the app, where sys is a context property the engine doesn't own.
+        SystemTools contextTools;
+        contextTools.setEngine(&js);
+        QJSEngine::setObjectOwnership(&contextTools, QJSEngine::CppOwnership);
+        js.globalObject().setProperty("ctx", js.newQObject(&contextTools));
+        js.evaluate("var viaContext = null; ctx.runJson(['echo', '[1, 2, 3]'], (ok, v) => viaContext = ok && Array.isArray(v) && v.length)");
+        QTRY_COMPARE(js.evaluate("viaContext").toInt(), 3);
+        js.evaluate("var bad = null; sys.runJson(['sh', '-c', 'echo nope'], (ok, v) => bad = ok)");
+        QTRY_VERIFY(!js.evaluate("bad === null").toBool());
+        QCOMPARE(js.evaluate("bad").toBool(), false);
+        // A program that isn't there, and one that runs too long, call back with -1.
+        js.evaluate("var missing = null; sys.run(['no-such-program-owl'], c => missing = c)");
+        QTRY_COMPARE(js.evaluate("missing").toInt(), -1);
+        js.evaluate("var slow = null; sys.run(['sleep', '5'], c => slow = c, 200)");
+        QTRY_COMPARE(js.evaluate("slow").toInt(), -1);
+        QTRY_COMPARE(tools.running(), 0);
+    }
+
+    void systemToolsInADryRunChangesNothing()
+    {
+        QTemporaryDir dir;
+        QJSEngine js;
+        SystemTools tools(true);
+        QJSEngine::setObjectOwnership(&tools, QJSEngine::CppOwnership);
+        js.globalObject().setProperty("sys", js.newQObject(&tools));
+        js.evaluate("var called = false; sys.run(['touch', '" + dir.filePath("ran") + "'], () => called = true)");
+        QTest::qWait(200);
+        QVERIFY(!QFile::exists(dir.filePath("ran")));
+        QCOMPARE(js.evaluate("called").toBool(), false);
+        QVERIFY(tools.writeFile(dir.filePath("file"), "x"));
+        QVERIFY(!QFile::exists(dir.filePath("file")));
+        QVERIFY(!tools.launch({"true"}));
+        QVERIFY(!tools.terminal({"true"}));
+    }
+
+    void systemToolsFilesAndWords()
+    {
+        QTemporaryDir dir;
+        SystemTools tools;
+        // Written whole, its folder made first; read back; a backup beside it.
+        QVERIFY(tools.writeFile(dir.filePath("a/b/c.txt"), "one\ntwo"));
+        QCOMPARE(tools.readFile(dir.filePath("a/b/c.txt")), QString("one\ntwo"));
+        QVERIFY(tools.backup(dir.filePath("a/b/c.txt")));
+        QCOMPARE(QDir(dir.filePath("a/b")).entryList({"c.txt.bak.*"}).size(), 1);
+        QVERIFY(tools.exists(dir.filePath("a/b/c.txt")));
+        QCOMPARE(tools.readFile(dir.filePath("nothing")), QString());
+        QCOMPARE(tools.expand("~/x"), QDir::homePath() + "/x");
+        QCOMPARE(tools.formatBytes(512), QString("512 bytes"));
+        QCOMPARE(tools.formatBytes(1536), QString("1.5 KB"));
+        QCOMPARE(tools.formatBytes(250.0 * 1024 * 1024 * 1024), QString("250 GB"));
+        // Quoting for the floating terminal's command line.
+        QCOMPARE(SystemTools::quote("omarchy"), QString("omarchy"));
+        QCOMPARE(SystemTools::quote("it's here"), QString("'it'\\''s here'"));
+        QVERIFY(!tools.userName().isEmpty());
+        QVERIFY(!tools.fullName().isEmpty());
+    }
+
     // ---------- The window ----------
 
     void theWindowLoadsAndFindsSettings()
@@ -542,6 +619,7 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("monitors", &monitors);
         engine.rootContext()->setContextProperty("compat", &compat);
+        settingsContext(engine);
         engine.rootContext()->setContextProperty("startPage", QString());
         engine.load(QUrl("qrc:/Main.qml"));
         QCOMPARE(engine.rootObjects().size(), 1);
@@ -549,7 +627,7 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
         auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
 
         QCOMPARE(window->property("title").toString(), QString("Settings"));
-        QCOMPARE(window->property("categoryId").toString(), QString("display"));
+        QCOMPARE(window->property("categoryId").toString(), QString("home"));
         // Each category, and each page under Package, opens.
         for (const QString page : {"package", "package/taskbar", "package/snapping", "package/windows", "display"}) {
             eval("go('" + page + "')");
@@ -558,23 +636,27 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
         QVERIFY(eval("canGoBack").toBool());
         eval("back()");
         QCOMPARE(window->property("pageId").toString(), QString("package/windows"));
-        QCOMPARE(window->property("categoryId").toString(), QString("package"));
+        QCOMPARE(window->property("categoryId").toString(), QString("plugin"));
+        QVERIFY(eval("under('package')").toBool());
 
         // Search finds cards on pages that aren't showing, display settings too.
-        QCOMPARE(eval("search('corner').map(r => r.page.pageId).join()").toString(), QString("package/snapping"));
-        QCOMPARE(eval("search('animation').map(r => r.item.path).join()").toString(), QString("animations.enabled"));
-        QCOMPARE(eval("search('motion')[0].page.pageId").toString(), QString("package/windows"));
+        QCOMPARE(eval("search('corner', 200).filter(r => r.page.startsWith('package')).map(r => r.page).join()").toString(), QString("package/snapping"));
+        QCOMPARE(eval("(function() { const r = search('animation', 200).find(r => r.page.startsWith('package')); return r ? (r.setting === '' ? null : findCard(findPage(r.page), r.setting)) : undefined })().path").toString(), QString("animations.enabled"));
+        QCOMPARE(eval("search('motion', 200).filter(r => r.page.startsWith('package')).map(r => r.page).join()").toString(), QString("package/windows"));
         // Like every switch, it comes from the defaults and is saved by path.
         QCOMPARE(backend.value("animations.enabled"), QVariant(true));
-        eval("search('animation')[0].item.clicked()");
+        eval("(function() { const r = search('animation', 200).find(r => r.page.startsWith('package')); return r ? (r.setting === '' ? null : findCard(findPage(r.page), r.setting)) : undefined })().clicked()");
         QCOMPARE(backend.value("animations.enabled"), QVariant(false));
         QCOMPARE(read(dir.path() + "/settings.json"), QJsonObject({{"animations", QJsonObject({{"enabled", false}})}}));
-        QCOMPARE(eval("search('Snapping')[0].item === null").toBool(), true);
+        QCOMPARE(eval("search('Snapping')[0].page + '|' + search('Snapping')[0].setting").toString(), QString("package/snapping|"));
         QTRY_COMPARE(eval("findPage('display').list.length").toInt(), 1);
-        QCOMPARE(eval("search('resolution')[0].page.pageId").toString(), QString("display"));
-        QCOMPARE(eval("search('refresh rate')[0].item.title").toString(), QString("Choose a refresh rate"));
-        // One display: nothing to duplicate or extend to.
-        QCOMPARE(eval("search('duplicate').length").toInt(), 0);
+        QCOMPARE(eval("search('display resolution')[0].page").toString(), QString("display"));
+        QCOMPARE(eval("(function() { const r = search('refresh rate', 200).find(r => r.page.startsWith('display')); return r ? (r.setting === '' ? null : findCard(findPage(r.page), r.setting)) : undefined })().title").toString(), QString("Choose a refresh rate"));
+        // Every page is in the index, made or not; opening a result makes it.
+        QVERIFY(eval("search('Compatibility layer').length").toInt() > 0);
+        eval("openResult(search('Compatibility layer')[0])");
+        QCOMPARE(window->property("pageId").toString(), QString("compatibility"));
+        QCOMPARE(window->property("categoryId").toString(), QString("plugin"));
     }
 
 // ---------- Compatibility ----------
@@ -906,6 +988,7 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("monitors", &monitors);
         engine.rootContext()->setContextProperty("compat", &compat);
+        settingsContext(engine);
         // As Files' right-click menu opens it: on what 7-Zip created.
         engine.rootContext()->setContextProperty("startPage", "compatibility/files/7zip");
         engine.load(QUrl("qrc:/Main.qml"));
@@ -914,7 +997,7 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
         auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
 
         QCOMPARE(window->property("pageId").toString(), QString("compatibility/files"));
-        QCOMPARE(window->property("categoryId").toString(), QString("compatibility"));
+        QCOMPARE(window->property("categoryId").toString(), QString("plugin"));
         QCOMPARE(eval("currentPage.program").toString(), QString("7zip"));
         compat.refresh();
         QTRY_COMPARE(eval("currentPage.groups.length").toInt(), 2);
@@ -928,10 +1011,10 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
         for (const QString page : {"compatibility/versions", "compatibility/programs", "compatibility"}) {
             eval("go('" + page + "')");
             QCOMPARE(window->property("pageId").toString(), page);
-            QCOMPARE(window->property("categoryId").toString(), QString("compatibility"));
+            QCOMPARE(window->property("categoryId").toString(), QString("plugin"));
         }
         // Ctrl + 3 is the third category.
-        QCOMPARE(eval("categories[2].id").toString(), QString("compatibility"));
+        QCOMPARE(eval("categories[categories.length - 1].id").toString(), QString("plugin"));
 
         // The page says what the command said.
         QTRY_COMPARE(eval("currentPage.layerOptions.map(o => o.value).join()").toString(), QString("proton,proton-ge,wine"));
@@ -945,16 +1028,16 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
                  QString("latest,UMU-Proton-11.0-2e"));
 
         // Search finds its cards, on the page and under it.
-        QCOMPARE(eval("search('proton')[0].page.pageId").toString(), QString("compatibility"));
-        QCOMPARE(eval("search('registry editor')[0].item.title").toString(), QString("Tools"));
-        QCOMPARE(eval("search('snapshot').map(r => r.page.pageId).join()").toString(), QString("compatibility,compatibility"));
-        QCOMPARE(eval("search('uninstall').map(r => r.page.pageId).join()").toString(),
+        QCOMPARE(eval("search('proton', 200).filter(r => r.page.startsWith('compatibility')).map(r => r.page).join().split(',')[0]").toString(), QString("compatibility"));
+        QCOMPARE(eval("(function() { const r = search('registry editor', 200).find(r => r.page.startsWith('compatibility')); return r ? (r.setting === '' ? null : findCard(findPage(r.page), r.setting)) : undefined })().title").toString(), QString("Tools"));
+        QCOMPARE(eval("search('snapshot', 200).filter(r => r.page.startsWith('compatibility')).map(r => r.page).join()").toString(), QString("compatibility,compatibility"));
+        QCOMPARE(eval("search('uninstall', 200).filter(r => r.page.startsWith('compatibility')).map(r => r.page).join()").toString(),
                  QString("compatibility,compatibility/programs"));
-        QCOMPARE(eval("search('Compatibility')[0].item === null").toBool(), true);
+        QCOMPARE(eval("search('Compatibility')[0].setting").toString(), QString(""));
 
         // A setting the plugin's defaults may not have yet reads as its fallback, and is saved by its path.
         QCOMPARE(eval("currentPage.setting('nothing.like.it', 'fallback')").toString(), QString("fallback"));
-        eval("search('ask before')[0].item.clicked()");
+        eval("(function() { const r = search('ask before', 200).find(r => r.page.startsWith('compatibility')); return r ? (r.setting === '' ? null : findCard(findPage(r.page), r.setting)) : undefined })().clicked()");
         QVERIFY(backend.value("compatibility.confirm").isValid());
         eval("currentPage.saveEnv('DXVK_HUD=fps\\n\\nbroken line\\n WINEDEBUG = -all ')");
         QCOMPARE(backend.value("compatibility.env").toMap(), QVariantMap({{"DXVK_HUD", "fps"}, {"WINEDEBUG", "-all"}}));
@@ -1085,6 +1168,7 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("monitors", &monitors);
         engine.rootContext()->setContextProperty("compat", &compat);
+        settingsContext(engine);
         engine.rootContext()->setContextProperty("startPage", "compatibility/programs");
         engine.load(QUrl("qrc:/Main.qml"));
         QCOMPARE(engine.rootObjects().size(), 1);
@@ -1130,7 +1214,7 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
         // A program's own page: its extras are saved under compatibility.programs.<id>.
         eval("open('compatibility/program/7zip')");
         QCOMPARE(window->property("pageId").toString(), QString("compatibility/program"));
-        QCOMPARE(window->property("categoryId").toString(), QString("compatibility"));
+        QCOMPARE(window->property("categoryId").toString(), QString("plugin"));
         QCOMPARE(eval("currentPage.title").toString(), QString("7-Zip"));
         QCOMPARE(eval("currentPage.environmentName").toString(), QString());
         QVERIFY(eval("currentPage.environment === null").toBool());
@@ -1151,17 +1235,17 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
 
         // Separate Windows, and what the main page says about the new settings.
         eval("go('compatibility/environments')");
-        QCOMPARE(window->property("categoryId").toString(), QString("compatibility"));
+        QCOMPARE(window->property("categoryId").toString(), QString("plugin"));
         // Found as a page of its own and from the cards that lead to it.
-        const QStringList found = eval("search('separate windows').map(r => r.page.pageId).join()").toString().split(',');
+        const QStringList found = eval("search('separate windows', 200).filter(r => r.page.startsWith('compatibility')).map(r => r.page).join()").toString().split(',');
         QVERIFY(found.contains("compatibility/environments"));
         QVERIFY(found.contains("compatibility"));
         eval("go('compatibility')");
-        QCOMPARE(eval("search('wayland')[0].item.supported").toBool(), false);
-        QCOMPARE(eval("search('wayland')[0].item.description").toString(), QString("Wine's Wayland driver needs Wine 10 or newer."));
-        eval("search('wayland')[0].item.clicked()");
+        QCOMPARE(eval("(function() { const r = search('wayland', 200).find(r => r.page.startsWith('compatibility')); return r ? (r.setting === '' ? null : findCard(findPage(r.page), r.setting)) : undefined })().supported").toBool(), false);
+        QCOMPARE(eval("(function() { const r = search('wayland', 200).find(r => r.page.startsWith('compatibility')); return r ? (r.setting === '' ? null : findCard(findPage(r.page), r.setting)) : undefined })().description").toString(), QString("Wine's Wayland driver needs Wine 10 or newer."));
+        eval("(function() { const r = search('wayland', 200).find(r => r.page.startsWith('compatibility')); return r ? (r.setting === '' ? null : findCard(findPage(r.page), r.setting)) : undefined })().clicked()");
         QVERIFY(backend.value("compatibility.wayland").toBool() == false);
-        eval("search('version reported')[0].item.chosen('win10')");
+        eval("(function() { const r = search('version reported', 200).find(r => r.page.startsWith('compatibility')); return r ? (r.setting === '' ? null : findCard(findPage(r.page), r.setting)) : undefined })().chosen('win10')");
         QCOMPARE(backend.value("compatibility.windowsVersion"), QVariant("win10"));
 
         QTRY_VERIFY(!compat.busy());
@@ -1552,6 +1636,25 @@ private:
     {
         QFile file(path);
         return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+
+    // What main() gives Settings' window besides the objects each test makes:
+    // a `sys` that runs nothing, the search index it's built with, and the
+    // areas' own objects, made for a dry run.
+    static void settingsContext(QQmlApplicationEngine &engine)
+    {
+        static SystemTools tools(true);
+        QFile index(":/settings-index.json");
+        QVERIFY(index.open(QIODevice::ReadOnly));
+        tools.setEngine(&engine);
+        engine.rootContext()->setContextProperty("sys", &tools);
+        engine.rootContext()->setContextProperty("searchIndex", QJsonDocument::fromJson(index.readAll()).array().toVariantList());
+        engine.rootContext()->setContextProperty("startSetting", QString());
+        engine.rootContext()->setContextProperty("screenshotMode", false);
+        registerSystemArea(engine, true);
+        registerConnectArea(engine, true);
+        registerPersonalArea(engine, true);
+        registerAppsArea(engine, true);
     }
 
     // A stand-in for `omarchy-windows-like` that records how it was run.

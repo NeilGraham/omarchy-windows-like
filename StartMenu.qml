@@ -172,7 +172,47 @@ KeyboardPanel {
 
   readonly property var results: query === "" ? [] : (root.appLibrary ? entriesOf(root.appLibrary.sortedEntries(query)) : allApps().filter(function(e) {
     return String(e.name).toLowerCase().indexOf(query.toLowerCase()) >= 0
-  })).slice(0, 9)
+  })).slice(0, settingResults.length > 0 ? 6 : 9)
+
+  // Settings' pages and settings, as Windows' Start finds them: from the
+  // index the Settings app is built with (config/settings-index.json, beside
+  // the plugin's defaults), each opening Settings on its page and pointing
+  // at the setting. Only with the Settings app there to open them.
+  readonly property bool settingsAppThere: {
+    var revision = DesktopEntries.applications.values
+    return !!DesktopEntries.byId("windows-like-settings")
+  }
+  property var settingsIndex: []
+  property FileView settingsIndexFile: FileView {
+    path: root.settings ? String(root.settings.defaultsPath).replace(/defaults\.json$/, "settings-index.json") : ""
+    watchChanges: true
+    printErrors: false
+    onLoaded: {
+      try {
+        root.settingsIndex = JSON.parse(text())
+      } catch (e) {
+        root.settingsIndex = []
+      }
+    }
+    onFileChanged: reload()
+  }
+  readonly property var settingResults: query === "" || !settingsAppThere ? [] : Model.settingsMatches(settingsIndex, query, 5)
+  // Apps first, then settings: what the arrows step through.
+  readonly property int resultCount: results.length + settingResults.length
+
+  function openSetting(row) {
+    if (!row)
+      return
+    root.close()
+    Quickshell.execDetached(["sh", "-c", "exec uwsm-app -- windows-like-settings --page \"$1\" --setting \"$2\"", "sh", String(row.page), String(row.setting || "")])
+  }
+
+  function activateResult(i) {
+    if (i < results.length)
+      root.launch(results[i])
+    else
+      root.openSetting(settingResults[i - results.length])
+  }
 
   // DesktopEntries.byId() is no binding dependency, and a rescan (any
   // .desktop file changing) replaces the object of an id that is in more than
@@ -556,6 +596,54 @@ KeyboardPanel {
     }
   }
 
+  // A setting found by search: Settings' gear, its name, and where it is
+  // ("System › Display").
+  component SettingTile: Rectangle {
+    id: setting
+    required property var row
+    property bool current: false
+    signal activated()
+
+    radius: Math.max(Style.cornerRadius, 6)
+    color: settingMouse.pressed ? Style.pressedFill : (settingMouse.containsMouse || current ? Style.hoverFill : "transparent")
+
+    Image {
+      id: settingIcon
+      width: Style.space(28)
+      height: width
+      sourceSize.width: width * 2
+      sourceSize.height: height * 2
+      x: Style.space(10)
+      anchors.verticalCenter: parent.verticalCenter
+      source: root.footerIcon({ act: "settings" })
+      asynchronous: String(source).indexOf("file:") === 0
+    }
+    Column {
+      anchors.left: settingIcon.right
+      anchors.leftMargin: Style.space(10)
+      anchors.right: parent.right
+      anchors.rightMargin: Style.space(8)
+      anchors.verticalCenter: parent.verticalCenter
+      Label {
+        width: parent.width
+        text: setting.row.title
+      }
+      Label {
+        width: parent.width
+        visible: text !== ""
+        text: (setting.row.path || []).join(" › ")
+        opacity: 0.6
+        font.pixelSize: Style.font.caption
+      }
+    }
+    MouseArea {
+      id: settingMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      onClicked: setting.activated()
+    }
+  }
+
   component SectionTitle: Item {
     property alias text: title.text
     property string action: ""
@@ -642,13 +730,13 @@ KeyboardPanel {
           root.close()
         event.accepted = true
       } else if (root.query !== "" && (event.key === Qt.Key_Down || event.key === Qt.Key_Up)) {
-        var n = root.results.length
+        var n = root.resultCount
         if (n > 0)
           root.selected = (root.selected + (event.key === Qt.Key_Down ? 1 : n - 1)) % n
         event.accepted = true
       } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-        if (root.query !== "" && root.results.length > 0)
-          root.launch(root.results[Math.min(root.selected, root.results.length - 1)])
+        if (root.query !== "" && root.resultCount > 0)
+          root.activateResult(Math.min(root.selected, root.resultCount - 1))
         event.accepted = true
       }
     }
@@ -668,7 +756,7 @@ KeyboardPanel {
         anchors.verticalCenter: parent.verticalCenter
         x: Style.space(14)
         visible: search.text === ""
-        text: "Search for apps"
+        text: root.settingsAppThere ? "Search for apps and settings" : "Search for apps"
         opacity: 0.55
       }
       FilterInput {
@@ -697,7 +785,8 @@ KeyboardPanel {
       spacing: Style.space(2)
       SectionTitle {
         width: parent.width
-        text: root.results.length ? "Best matches" : "No apps match"
+        visible: root.results.length > 0 || root.settingResults.length === 0
+        text: root.results.length ? "Best matches" : root.settingsAppThere ? "No apps or settings match" : "No apps match"
       }
       Repeater {
         model: root.results
@@ -710,6 +799,23 @@ KeyboardPanel {
           entry: modelData
           current: index === root.selected
           onActivated: root.launch(modelData)
+        }
+      }
+      SectionTitle {
+        width: parent.width
+        visible: root.settingResults.length > 0
+        text: "Settings"
+      }
+      Repeater {
+        model: root.settingResults
+        SettingTile {
+          required property var modelData
+          required property int index
+          width: parent.width
+          height: Style.space(42)
+          row: modelData
+          current: root.results.length + index === root.selected
+          onActivated: root.openSetting(modelData)
         }
       }
     }

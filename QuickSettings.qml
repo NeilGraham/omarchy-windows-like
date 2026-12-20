@@ -313,9 +313,16 @@ Item {
       root.display.previewBrightness(root.display.current.name, percent)
   }
 
-  function openSettings() {
+  // Settings, or (a tile right-clicked, as Windows' "Go to Settings") the
+  // page of Settings for that tile's widget.
+  function openSettings(page) {
     root.flyoutOpen = false
-    Quickshell.execDetached(["sh", "-c", "command -v windows-like-settings >/dev/null && exec uwsm-app -- windows-like-settings || exec omarchy-menu toggle setup"])
+    Quickshell.execDetached(["sh", "-c", "command -v windows-like-settings >/dev/null || exec omarchy-menu toggle setup; [ -n \"$1\" ] && exec uwsm-app -- windows-like-settings --page \"$1\"; exec uwsm-app -- windows-like-settings", "sh", page || ""])
+  }
+
+  function settingsPageFor(name) {
+    return ({ "omarchy.network": "network", "omarchy.bluetooth": "devices", "omarchy.audio": "system/sound",
+              "omarchy.monitor": "display", "omarchy.power": "system/power" })[name] || ""
   }
 
   QtObject {
@@ -479,6 +486,7 @@ Item {
         width: tile.split ? Math.round(parent.width / 2) : parent.width
         height: parent.height
         hoverInk: tile.tileInk
+        onSecondary: root.openSettings(root.settingsPageFor(tile.modelData))
         onPressed: {
           if (tile.split)
             tile.source[tile.about.toggle]()
@@ -527,6 +535,7 @@ Item {
         height: parent.height
         hoverInk: tile.tileInk
         onPressed: root.openPanel(tile.source)
+        onSecondary: root.openSettings(root.settingsPageFor(tile.modelData))
         Chevron {
           anchors.centerIn: parent
           color: tile.tileInk
@@ -560,6 +569,8 @@ Item {
     id: half
     property color hoverInk: root.ink
     signal pressed()
+    // Right-clicked: Settings on this tile's page.
+    signal secondary()
 
     Rectangle {
       anchors.fill: parent
@@ -572,7 +583,8 @@ Item {
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
-      onClicked: half.pressed()
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
+      onClicked: mouse => mouse.button === Qt.RightButton ? half.secondary() : half.pressed()
     }
   }
 

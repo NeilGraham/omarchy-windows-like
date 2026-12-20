@@ -51,6 +51,19 @@
         <file alias="TmServices.qml">TmServices.qml</file>
         <file alias="TmTable.qml">TmTable.qml</file>
         <file alias="WindowsPage.qml">WindowsPage.qml</file>
+        <file alias="Avatar.qml">Avatar.qml</file>
+        <file alias="ChoiceCard.qml">ChoiceCard.qml</file>
+        <file alias="DesktopPicture.qml">DesktopPicture.qml</file>
+        <file alias="ExpanderCard.qml">ExpanderCard.qml</file>
+        <file alias="HeroTile.qml">HeroTile.qml</file>
+        <file alias="HomePage.qml">HomePage.qml</file>
+        <file alias="InfoBar.qml">InfoBar.qml</file>
+        <file alias="PageHero.qml">PageHero.qml</file>
+        <file alias="Pages.js">Pages.js</file>
+        <file alias="PluginPage.qml">PluginPage.qml</file>
+        <file alias="SliderCard.qml">SliderCard.qml</file>
+        <file alias="SwitchCard.qml">SwitchCard.qml</file>
+        <file alias="settings-index.json">../../config/settings-index.json</file>
         <file alias="i18n/en.json">i18n/en.json</file>
     </qresource>
 </RCC>

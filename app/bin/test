@@ -9,6 +9,29 @@ qmake6 "$ROOT/tests/windows-like-settings_tests.pro"
 make -j"$(nproc)"
 QT_QPA_PLATFORM=offscreen ./windows-like-settings_tests
 
+# Each area of Settings: what its pages read and write, on scratch files.
+for area in system connect personal apps; do
+  [ -f "$ROOT/tests/${area}_tests.pro" ] || continue
+  mkdir -p "$ROOT/build/${area}-tests"
+  cd "$ROOT/build/${area}-tests"
+  qmake6 "$ROOT/tests/${area}_tests.pro"
+  make -j"$(nproc)"
+  QT_QPA_PLATFORM=offscreen "./${area}_tests"
+done
+
+# Search's index is current: every page can be made, and what it finds on
+# them is what config/settings-index.json says (app/bin/search-index writes it).
+"$ROOT/bin/build" >/dev/null
+fresh="$(mktemp)"
+QT_QPA_PLATFORM=offscreen "$ROOT/build/windows-like-settings" --search-index "$fresh"
+if ! cmp -s "$fresh" "$ROOT/../config/settings-index.json"; then
+  diff -u "$ROOT/../config/settings-index.json" "$fresh" | head -40
+  rm -f "$fresh"
+  echo "config/settings-index.json is out of date: run app/bin/search-index" >&2
+  exit 1
+fi
+rm -f "$fresh"
+
 # Task Manager: what it reads, how it groups, and that its window loads.
 mkdir -p "$ROOT/build/task-manager-tests"
 cd "$ROOT/build/task-manager-tests"

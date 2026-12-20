@@ -1,0 +1,4258 @@
+[
+    {
+        "category": "accessibility",
+        "description": "Text size, mouse pointer, visual effects, magnifier",
+        "keywords": "accessibility ease of access vision low vision",
+        "page": "accessibility",
+        "path": [
+        ],
+        "setting": "",
+        "title": "Accessibility"
+    },
+    {
+        "category": "accessibility",
+        "description": "Text size in the bar, apps and terminals",
+        "keywords": "text size bigger larger font scale zoom",
+        "page": "accessibility",
+        "path": [
+            "Accessibility"
+        ],
+        "setting": "Text size",
+        "title": "Text size"
+    },
+    {
+        "category": "accessibility",
+        "description": "Animations, transparency",
+        "keywords": "animation motion reduce blur shadows transparency",
+        "page": "accessibility",
+        "path": [
+            "Accessibility"
+        ],
+        "setting": "Visual effects",
+        "title": "Visual effects"
+    },
+    {
+        "category": "accessibility",
+        "description": "Mouse pointer size and style",
+        "keywords": "cursor mouse pointer size bigger arrow",
+        "page": "accessibility",
+        "path": [
+            "Accessibility"
+        ],
+        "setting": "Mouse pointer",
+        "title": "Mouse pointer"
+    },
+    {
+        "category": "accessibility",
+        "description": "Zoom in around the pointer, zoom level, shortcuts",
+        "keywords": "zoom magnify magnifier enlarge",
+        "page": "accessibility",
+        "path": [
+            "Accessibility"
+        ],
+        "setting": "Magnifier",
+        "title": "Magnifier"
+    },
+    {
+        "category": "accessibility",
+        "description": "Pick a light theme, or one with more contrast",
+        "keywords": "contrast high contrast light dark theme colors",
+        "page": "accessibility",
+        "path": [
+            "Accessibility"
+        ],
+        "setting": "Light and dark themes",
+        "title": "Light and dark themes"
+    },
+    {
+        "category": "accessibility",
+        "description": "Zoom in around the pointer",
+        "keywords": "magnifier zoom magnify enlarge magnifier zoom on off",
+        "page": "accessibility/magnifier",
+        "path": [
+            "Accessibility"
+        ],
+        "setting": "",
+        "title": "Magnifier"
+    },
+    {
+        "category": "accessibility",
+        "description": "How far the magnifier zooms in",
+        "keywords": "zoom level factor magnification",
+        "page": "accessibility/magnifier",
+        "path": [
+            "Accessibility",
+            "Magnifier"
+        ],
+        "setting": "Zoom level",
+        "title": "Zoom level"
+    },
+    {
+        "category": "accessibility",
+        "description": "The view moves with every move of the pointer. Off, it moves only when the pointer nears an edge.",
+        "keywords": "follow mouse pointer centered rigid",
+        "page": "accessibility/magnifier",
+        "path": [
+            "Accessibility",
+            "Magnifier"
+        ],
+        "setting": "Keep the pointer in the middle",
+        "title": "Keep the pointer in the middle"
+    },
+    {
+        "category": "accessibility",
+        "description": "Zoom in and out with the keyboard",
+        "keywords": "shortcut keys hotkey zoom",
+        "page": "accessibility/magnifier",
+        "path": [
+            "Accessibility",
+            "Magnifier"
+        ],
+        "setting": "Keyboard shortcuts",
+        "title": "Keyboard shortcuts"
+    },
+    {
+        "category": "accessibility",
+        "description": "Mouse pointer size and style",
+        "keywords": "cursor mouse pointer size bigger arrow style theme",
+        "page": "accessibility/pointer",
+        "path": [
+            "Accessibility"
+        ],
+        "setting": "",
+        "title": "Mouse pointer"
+    },
+    {
+        "category": "accessibility",
+        "description": "The pointer themes installed on this computer",
+        "keywords": "cursor theme style pointer",
+        "page": "accessibility/pointer",
+        "path": [
+            "Accessibility",
+            "Mouse pointer"
+        ],
+        "setting": "Mouse pointer style",
+        "title": "Mouse pointer style"
+    },
+    {
+        "category": "accessibility",
+        "description": "How big the mouse pointer is",
+        "keywords": "cursor size bigger larger pointer",
+        "page": "accessibility/pointer",
+        "path": [
+            "Accessibility",
+            "Mouse pointer"
+        ],
+        "setting": "Size",
+        "title": "Size"
+    },
+    {
+        "category": "accessibility",
+        "description": "Size 24, and the theme Omarchy uses",
+        "keywords": "reset default cursor",
+        "page": "accessibility/pointer",
+        "path": [
+            "Accessibility",
+            "Mouse pointer"
+        ],
+        "setting": "Back to Omarchy's pointer",
+        "title": "Back to Omarchy's pointer"
+    },
+    {
+        "category": "accessibility",
+        "description": "Make text bigger in the bar, apps and terminals",
+        "keywords": "text size bigger larger smaller font scale text size font bigger",
+        "page": "accessibility/textsize",
+        "path": [
+            "Accessibility"
+        ],
+        "setting": "",
+        "title": "Text size"
+    },
+    {
+        "category": "accessibility",
+        "description": "Omarchy's own text size, 100%",
+        "keywords": "reset default text size",
+        "page": "accessibility/textsize",
+        "path": [
+            "Accessibility",
+            "Text size"
+        ],
+        "setting": "Back to the normal size",
+        "title": "Back to the normal size"
+    },
+    {
+        "category": "accessibility",
+        "description": "Animations, transparency",
+        "keywords": "animations motion reduce blur shadows transparency effects",
+        "page": "accessibility/visual",
+        "path": [
+            "Accessibility"
+        ],
+        "setting": "",
+        "title": "Visual effects"
+    },
+    {
+        "category": "accessibility",
+        "description": "Windows, workspaces and menus move into place. Off also turns off blur and shadows, which helps a computer without a graphics card.",
+        "keywords": "animation motion reduce movement blur shadows",
+        "page": "accessibility/visual",
+        "path": [
+            "Accessibility",
+            "Visual effects"
+        ],
+        "setting": "Animation effects",
+        "title": "Animation effects"
+    },
+    {
+        "category": "accessibility",
+        "description": "How see-through windows are",
+        "keywords": "transparent translucent opacity glass blur",
+        "page": "accessibility/visual",
+        "path": [
+            "Accessibility",
+            "Visual effects"
+        ],
+        "setting": "Transparency effects",
+        "title": "Transparency effects"
+    },
+    {
+        "category": "accounts",
+        "description": "Your info, sign-in options, AI accounts, git",
+        "keywords": "account user profile",
+        "page": "accounts",
+        "path": [
+        ],
+        "setting": "",
+        "title": "Accounts"
+    },
+    {
+        "category": "accounts",
+        "description": "Your picture and your name",
+        "keywords": "picture photo avatar name full name profile",
+        "page": "accounts",
+        "path": [
+            "Accounts"
+        ],
+        "setting": "Your info",
+        "title": "Your info"
+    },
+    {
+        "category": "accounts",
+        "description": "Password, fingerprint, security key, passwordless login and sudo",
+        "keywords": "password fingerprint fido2 security key sudo passwordless login unlock",
+        "page": "accounts",
+        "path": [
+            "Accounts"
+        ],
+        "setting": "Sign-in options",
+        "title": "Sign-in options"
+    },
+    {
+        "category": "accounts",
+        "description": "Claude, Codex and Grok subscriptions: switch, usage and limits",
+        "keywords": "ai agent claude codex grok subscription account usage limits",
+        "page": "accounts",
+        "path": [
+            "Accounts"
+        ],
+        "setting": "AI accounts",
+        "title": "AI accounts"
+    },
+    {
+        "category": "accounts",
+        "description": "The name and email on your commits, and your GitHub sign-in",
+        "keywords": "git github name email commit gh sign in",
+        "page": "accounts",
+        "path": [
+            "Accounts"
+        ],
+        "setting": "Git and GitHub",
+        "title": "Git and GitHub"
+    },
+    {
+        "category": "accounts",
+        "description": "Claude, Codex and Grok subscriptions: switch, usage and limits",
+        "keywords": "ai agent claude codex grok subscription account usage limits tokens switch",
+        "page": "accounts/ai",
+        "path": [
+            "Accounts"
+        ],
+        "setting": "",
+        "title": "AI accounts"
+    },
+    {
+        "category": "accounts",
+        "description": "Gemini, Copilot, Cursor, or an API key for OpenRouter, DeepSeek and others. Their usage shows in the bar's agents panel.",
+        "keywords": "gemini copilot cursor openrouter deepseek api key provider sign in",
+        "page": "accounts/ai",
+        "path": [
+            "Accounts",
+            "AI accounts"
+        ],
+        "setting": "Sign in to another provider",
+        "title": "Sign in to another provider"
+    },
+    {
+        "category": "accounts",
+        "description": "The name and email on your commits, and your GitHub sign-in",
+        "keywords": "git github name email commit gh sign in ssh key",
+        "page": "accounts/git",
+        "path": [
+            "Accounts"
+        ],
+        "setting": "",
+        "title": "Git and GitHub"
+    },
+    {
+        "category": "accounts",
+        "description": "Who your commits say made them",
+        "keywords": "git user name author",
+        "page": "accounts/git",
+        "path": [
+            "Accounts",
+            "Git and GitHub"
+        ],
+        "setting": "Name",
+        "title": "Name"
+    },
+    {
+        "category": "accounts",
+        "description": "The email on your commits. GitHub links them to you by it.",
+        "keywords": "git user email author",
+        "page": "accounts/git",
+        "path": [
+            "Accounts",
+            "Git and GitHub"
+        ],
+        "setting": "Email",
+        "title": "Email"
+    },
+    {
+        "category": "accounts",
+        "description": "Sign in to GitHub for gh, pushing and pulling",
+        "keywords": "github gh sign in login logout token",
+        "page": "accounts/git",
+        "path": [
+            "Accounts",
+            "Git and GitHub"
+        ],
+        "setting": "GitHub account",
+        "title": "GitHub account"
+    },
+    {
+        "category": "accounts",
+        "description": "github.com",
+        "keywords": "github profile web",
+        "page": "accounts/git",
+        "path": [
+            "Accounts",
+            "Git and GitHub"
+        ],
+        "setting": "Your GitHub profile",
+        "title": "Your GitHub profile"
+    },
+    {
+        "category": "accounts",
+        "description": "The keys in ~/.ssh that sign you in to GitHub and servers",
+        "keywords": "ssh key public id_ed25519 id_rsa",
+        "page": "accounts/git",
+        "path": [
+            "Accounts",
+            "Git and GitHub"
+        ],
+        "setting": "Your SSH keys",
+        "title": "Your SSH keys"
+    },
+    {
+        "category": "accounts",
+        "description": "Your account picture and name",
+        "keywords": "picture photo avatar name full name profile",
+        "page": "accounts/info",
+        "path": [
+            "Accounts"
+        ],
+        "setting": "",
+        "title": "Your info"
+    },
+    {
+        "category": "accounts",
+        "description": "Copied to ~/.face, where the login screen and apps look for it",
+        "keywords": "picture photo avatar face image",
+        "page": "accounts/info",
+        "path": [
+            "Accounts",
+            "Your info"
+        ],
+        "setting": "Choose a file",
+        "title": "Choose a file"
+    },
+    {
+        "category": "accounts",
+        "description": "Changed with chfn in a terminal, which asks for your password",
+        "keywords": "name full name display name chfn",
+        "page": "accounts/info",
+        "path": [
+            "Accounts",
+            "Your info"
+        ],
+        "setting": "Full name",
+        "title": "Full name"
+    },
+    {
+        "category": "accounts",
+        "description": "The name you sign in with",
+        "keywords": "user name login",
+        "page": "accounts/info",
+        "path": [
+            "Accounts",
+            "Your info"
+        ],
+        "setting": "User name",
+        "title": "User name"
+    },
+    {
+        "category": "accounts",
+        "description": "What this account may do: wheel is administrator",
+        "keywords": "groups wheel administrator admin docker",
+        "page": "accounts/info",
+        "path": [
+            "Accounts",
+            "Your info"
+        ],
+        "setting": "Groups",
+        "title": "Groups"
+    },
+    {
+        "category": "accounts",
+        "description": "Password, fingerprint, security key, passwordless login and sudo",
+        "keywords": "password fingerprint fido2 security key yubikey sudo passwordless login unlock pam",
+        "page": "accounts/signin",
+        "path": [
+            "Accounts"
+        ],
+        "setting": "",
+        "title": "Sign-in options"
+    },
+    {
+        "category": "accounts",
+        "description": "Sign in, unlock, and confirm changes with your account's password",
+        "keywords": "password change passwd",
+        "page": "accounts/signin",
+        "path": [
+            "Accounts",
+            "Sign-in options"
+        ],
+        "setting": "Password",
+        "title": "Password"
+    },
+    {
+        "category": "accounts",
+        "description": "Sign in to sudo, polkit and the lock screen with your finger",
+        "keywords": "fingerprint fprintd biometric windows hello",
+        "page": "accounts/signin",
+        "path": [
+            "Accounts",
+            "Sign-in options"
+        ],
+        "setting": "Fingerprint",
+        "title": "Fingerprint"
+    },
+    {
+        "category": "accounts",
+        "description": "A FIDO2 key, like a YubiKey, for sudo and polkit",
+        "keywords": "security key fido2 yubikey u2f hardware key",
+        "page": "accounts/signin",
+        "path": [
+            "Accounts",
+            "Sign-in options"
+        ],
+        "setting": "Security key",
+        "title": "Security key"
+    },
+    {
+        "category": "accounts",
+        "description": "Unlock the encrypted disk at boot and wake without a password",
+        "keywords": "passwordless login auto unlock luks boot disk encryption tpm reboot",
+        "page": "accounts/signin",
+        "path": [
+            "Accounts",
+            "Sign-in options"
+        ],
+        "setting": "Passwordless login",
+        "title": "Passwordless login"
+    },
+    {
+        "category": "accounts",
+        "description": "Run administrator commands without typing your password",
+        "keywords": "sudo passwordless nopasswd administrator root",
+        "page": "accounts/signin",
+        "path": [
+            "Accounts",
+            "Sign-in options"
+        ],
+        "setting": "Passwordless sudo",
+        "title": "Passwordless sudo"
+    },
+    {
+        "category": "accounts",
+        "description": "Change the password that unlocks the encrypted disk at boot",
+        "keywords": "disk encryption password luks change",
+        "page": "accounts/signin",
+        "path": [
+            "Accounts",
+            "Sign-in options"
+        ],
+        "setting": "Disk encryption password",
+        "title": "Disk encryption password"
+    },
+    {
+        "category": "apps",
+        "description": "Installed apps, default apps, startup, web apps",
+        "keywords": "programs applications software",
+        "page": "apps",
+        "path": [
+        ],
+        "setting": "",
+        "title": "Apps"
+    },
+    {
+        "category": "apps",
+        "description": "Uninstall and manage the apps in your launcher",
+        "keywords": "uninstall remove programs list size",
+        "page": "apps",
+        "path": [
+            "Apps"
+        ],
+        "setting": "Installed apps",
+        "title": "Installed apps"
+    },
+    {
+        "category": "apps",
+        "description": "Browser, terminal, editor, and which app opens each kind of file",
+        "keywords": "default browser terminal editor open with file type mime",
+        "page": "apps",
+        "path": [
+            "Apps"
+        ],
+        "setting": "Default apps",
+        "title": "Default apps"
+    },
+    {
+        "category": "apps",
+        "description": "Apps that start automatically when you sign in",
+        "keywords": "autostart login boot startup apps",
+        "page": "apps",
+        "path": [
+            "Apps"
+        ],
+        "setting": "Startup",
+        "title": "Startup"
+    },
+    {
+        "category": "apps",
+        "description": "Web apps: websites that open in a window of their own",
+        "keywords": "web app webapp website pwa",
+        "page": "apps",
+        "path": [
+            "Apps"
+        ],
+        "setting": "Apps for websites",
+        "title": "Apps for websites"
+    },
+    {
+        "category": "apps",
+        "description": "Apps, tools and services Omarchy can install and set up for you",
+        "keywords": "install optional features extras steam docker editor browser",
+        "page": "apps",
+        "path": [
+            "Apps"
+        ],
+        "setting": "Optional features",
+        "title": "Optional features"
+    },
+    {
+        "category": "apps",
+        "description": "Programs installed in the Windows compatibility layer",
+        "keywords": "windows exe wine proton programs",
+        "page": "apps",
+        "path": [
+            "Apps"
+        ],
+        "setting": "Windows programs",
+        "title": "Windows programs"
+    },
+    {
+        "category": "apps",
+        "description": "Browser, terminal, editor, coding agent, and the apps that open your files",
+        "keywords": "default apps browser terminal editor agent open with file types mime",
+        "page": "apps/defaults",
+        "path": [
+            "Apps"
+        ],
+        "setting": "",
+        "title": "Default apps"
+    },
+    {
+        "category": "apps",
+        "description": "Opens links from every app. One that isn't installed yet is installed first.",
+        "keywords": "default browser chrome firefox brave chromium edge zen",
+        "page": "apps/defaults",
+        "path": [
+            "Apps",
+            "Default apps"
+        ],
+        "setting": "Web browser",
+        "title": "Web browser"
+    },
+    {
+        "category": "apps",
+        "description": "Super + Return and every app that opens a terminal",
+        "keywords": "default terminal foot alacritty ghostty kitty console",
+        "page": "apps/defaults",
+        "path": [
+            "Apps",
+            "Default apps"
+        ],
+        "setting": "Terminal",
+        "title": "Terminal"
+    },
+    {
+        "category": "apps",
+        "description": "Opens text files from every app, and is $EDITOR in the terminal",
+        "keywords": "default editor text code neovim vim vscode zed helix plain",
+        "page": "apps/defaults",
+        "path": [
+            "Apps",
+            "Default apps"
+        ],
+        "setting": "Text editor",
+        "title": "Text editor"
+    },
+    {
+        "category": "apps",
+        "description": "What Omarchy's Agent and the bar's agents panel open",
+        "keywords": "default agent ai claude codex pi opencode grok coding",
+        "page": "apps/defaults",
+        "path": [
+            "Apps",
+            "Default apps"
+        ],
+        "setting": "Coding agent",
+        "title": "Coding agent"
+    },
+    {
+        "category": "apps",
+        "description": "Search, sort and uninstall the apps in your launcher",
+        "keywords": "uninstall remove programs applications size installed",
+        "page": "apps/installed",
+        "path": [
+            "Apps"
+        ],
+        "setting": "",
+        "title": "Installed apps"
+    },
+    {
+        "category": "apps",
+        "description": "Apps, tools and services Omarchy installs and sets up for you",
+        "keywords": "optional features install remove steam docker editor browser ai dev environment",
+        "page": "apps/optional",
+        "path": [
+            "Apps"
+        ],
+        "setting": "",
+        "title": "Optional features"
+    },
+    {
+        "category": "apps",
+        "description": "Apps that start automatically when you sign in",
+        "keywords": "startup apps autostart login boot launch on start",
+        "page": "apps/startup",
+        "path": [
+            "Apps"
+        ],
+        "setting": "",
+        "title": "Startup"
+    },
+    {
+        "category": "apps",
+        "description": "~/.config/hypr/autostart.lua: add o.launch_on_start(\"app\") lines for more",
+        "keywords": "autostart.lua launch_on_start hyprland exec-once",
+        "page": "apps/startup",
+        "path": [
+            "Apps",
+            "Startup"
+        ],
+        "setting": "Edit Hyprland's autostart",
+        "title": "Edit Hyprland's autostart"
+    },
+    {
+        "category": "apps",
+        "description": "Web apps and terminal apps: add and remove them",
+        "keywords": "web app webapp website add install remove tui terminal app launcher",
+        "page": "apps/webapps",
+        "path": [
+            "Apps"
+        ],
+        "setting": "",
+        "title": "Apps for websites"
+    },
+    {
+        "category": "apps",
+        "description": "A website in a window of its own, with its own launcher and icon",
+        "keywords": "add web app install website pwa",
+        "page": "apps/webapps",
+        "path": [
+            "Apps",
+            "Apps for websites"
+        ],
+        "setting": "Add a web app",
+        "title": "Add a web app"
+    },
+    {
+        "category": "apps",
+        "description": "A terminal program (btop, lazydocker…) in a window of its own, with a launcher",
+        "keywords": "add tui terminal app launcher command",
+        "page": "apps/webapps",
+        "path": [
+            "Apps",
+            "Apps for websites"
+        ],
+        "setting": "Add a terminal app",
+        "title": "Add a terminal app"
+    },
+    {
+        "category": "plugin",
+        "description": "",
+        "keywords": "",
+        "page": "compatibility",
+        "path": [
+            "Plugin"
+        ],
+        "setting": "",
+        "title": "Compatibility"
+    },
+    {
+        "category": "plugin",
+        "description": "Off: Windows programs don't open from Files or Start, and their windows are treated like any other.",
+        "keywords": "windows programs exe wine proton enable disable",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Run Windows programs",
+        "title": "Run Windows programs"
+    },
+    {
+        "category": "plugin",
+        "description": "Whether Windows programs can run, with what, and which are running",
+        "keywords": "windows exe msi proton wine umu install ready status programs",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Windows programs status",
+        "title": "Windows programs status"
+    },
+    {
+        "category": "plugin",
+        "description": "What runs Windows programs: Proton, Proton-GE, Steam's own Proton, Wine, or a build of your own.",
+        "keywords": "proton ge glorious eggroll wine staging steam umu custom layer",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Compatibility layer",
+        "title": "Compatibility layer"
+    },
+    {
+        "category": "plugin",
+        "description": "Latest, kept up to date",
+        "keywords": "version latest pinned download remove update proton ge",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Version",
+        "title": "Version"
+    },
+    {
+        "category": "plugin",
+        "description": "Double-clicking an .exe, .msi or Windows shortcut runs it.",
+        "keywords": "exe msi lnk double click file association open with",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Open Windows programs from Files",
+        "title": "Open Windows programs from Files"
+    },
+    {
+        "category": "plugin",
+        "description": "The first time a file from outside your programs folder is run, say what it is and who made it.",
+        "keywords": "prompt confirm warning smartscreen safety download",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Ask before running something new",
+        "title": "Ask before running something new"
+    },
+    {
+        "category": "plugin",
+        "description": "What “Open folder” and “Show in folder” in a Windows program open: the real folder in Files, or the file explorer that comes with Proton and Wine. A program that is open already changes when it next starts.",
+        "keywords": "explorer open folder show in folder files location",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Open folders with",
+        "title": "Open folders with"
+    },
+    {
+        "category": "plugin",
+        "description": "A batch file or command-line program opened from Files gets a console window to read and type in, as on Windows.",
+        "keywords": "console terminal batch bat cmd command line tool decomp recomp",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Console programs in a window",
+        "title": "Console programs in a window"
+    },
+    {
+        "category": "plugin",
+        "description": "Opening an .exe in a Steam game's folder asks once whether it is the game, for Steam to start, or a tool, mod or recomp to run in place.",
+        "keywords": "steam games library launch recomp decomp mod",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Start Steam's games through Steam",
+        "title": "Start Steam's games through Steam"
+    },
+    {
+        "category": "plugin",
+        "description": "The display follows the game's frame rate (G-Sync, FreeSync), if it can. Off: as your own Hyprland settings have it.",
+        "keywords": "vrr gsync g-sync freesync adaptive sync variable refresh rate games",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Variable refresh rate in full screen",
+        "title": "Variable refresh rate in full screen"
+    },
+    {
+        "category": "plugin",
+        "description": "A full-screen Windows game may show frames without waiting for the display: less delay, with visible tearing. Off: as your own Hyprland settings have it.",
+        "keywords": "tearing vsync latency immediate games input lag",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Let games tear",
+        "title": "Let games tear"
+    },
+    {
+        "category": "plugin",
+        "description": "Programs, their data and saves go into folders of yours, not inside the Windows system. Change… moves what's there.",
+        "keywords": "folders programs program files appdata data saves games temp move location",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Where Windows programs put things",
+        "title": "Where Windows programs put things"
+    },
+    {
+        "category": "plugin",
+        "description": "Proton shows programs your home, /mnt, /media, /run/media, /opt and /tmp. Add others here, one to a line: ROMs or assets kept elsewhere.",
+        "keywords": "folders roms assets drive container see access path",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Other folders programs may see",
+        "title": "Other folders programs may see"
+    },
+    {
+        "category": "plugin",
+        "description": "No Windows programs yet",
+        "keywords": "installed programs apps uninstall remove files size leftovers undo",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Installed programs",
+        "title": "Installed programs"
+    },
+    {
+        "category": "plugin",
+        "description": "A Windows of its own for a program that doesn't get on with the rest",
+        "keywords": "separate windows environment prefix own isolated bottle",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Separate Windows",
+        "title": "Separate Windows"
+    },
+    {
+        "category": "plugin",
+        "description": "Windows' own files and registry. It's made the first time a Windows program runs.",
+        "keywords": "prefix wineprefix drive c registry windows system size",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Windows system",
+        "title": "Windows system"
+    },
+    {
+        "category": "plugin",
+        "description": "Copies of the Windows system, taken before each install and each change of layer. Going back to one undoes what happened to Windows since; your programs' folders and files aren't part of it.",
+        "keywords": "snapshot restore go back backup undo",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Snapshots",
+        "title": "Snapshots"
+    },
+    {
+        "category": "plugin",
+        "description": "Older ones are removed as new ones are taken.",
+        "keywords": "snapshots keep number",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Snapshots kept",
+        "title": "Snapshots kept"
+    },
+    {
+        "category": "plugin",
+        "description": "Starts again with a new Windows system. Programs' folders and your files are outside it and stay, but programs need installing again to be registered.",
+        "keywords": "reset new prefix start over broken repair",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Reset Windows",
+        "title": "Reset Windows"
+    },
+    {
+        "category": "plugin",
+        "description": "Run a program without Files, and Windows' own tools for the Windows system.",
+        "keywords": "run install separate own windows winecfg wine configuration control panel regedit registry editor task manager taskmgr winetricks kill close shortcuts sync",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Tools",
+        "title": "Tools"
+    },
+    {
+        "category": "plugin",
+        "description": "Windows programs draw at the size they're told. Automatic follows your display's scale.",
+        "keywords": "scale dpi size small tiny hidpi zoom",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Size of Windows programs",
+        "title": "Size of Windows programs"
+    },
+    {
+        "category": "plugin",
+        "description": "What Windows programs are told to look like. Automatic follows your Omarchy theme; a program that is open already changes when it next starts.",
+        "keywords": "dark mode light mode theme color scheme appearance",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Light or dark",
+        "title": "Light or dark"
+    },
+    {
+        "category": "plugin",
+        "description": "What Windows programs are told they run on. Some refuse to install on one they don't know.",
+        "keywords": "windows version 11 10 8.1 7 winver reported",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Windows version reported",
+        "title": "Windows version reported"
+    },
+    {
+        "category": "plugin",
+        "description": "Windows programs draw through Wine's Wayland driver, at the display's own scale. Newer and less tried than XWayland.",
+        "keywords": "wayland xwayland x11 driver native scaling",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Use Wayland instead of XWayland",
+        "title": "Use Wayland instead of XWayland"
+    },
+    {
+        "category": "plugin",
+        "description": "Microsoft's dxcompiler.dll and dxil.dll in Windows' own system folders, for DirectX 12 programs that otherwise open to an empty window. Downloaded once from Microsoft; a program that brings its own keeps using it.",
+        "keywords": "dxc dxcompiler dxil directx 12 d3d12 shader compiler blank black empty window draw",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "DirectX shader compiler",
+        "title": "DirectX shader compiler"
+    },
+    {
+        "category": "plugin",
+        "description": "With the Wine layers, DXVK and VKD3D-Proton draw Direct3D 8 to 12, as Proton does, instead of Wine's own: DirectX 12 games with ray tracing and shader model 6 need them. Downloaded once; Proton brings its own.",
+        "keywords": "dxvk vkd3d vkd3d-proton vulkan directx d3d9 d3d11 d3d12 wine raytracing",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "DirectX through Vulkan under Wine",
+        "title": "DirectX through Vulkan under Wine"
+    },
+    {
+        "category": "plugin",
+        "description": "A GOG or Epic game gets the fixes umu knows for it, as its Steam copy would. Its id is looked up in umu's database, the copy Proton carries or umu's server.",
+        "keywords": "protonfixes umu gog game fixes gameid workarounds",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Fixes for known games",
+        "title": "Fixes for known games"
+    },
+    {
+        "category": "plugin",
+        "description": "Write everything the compatibility layer says to the logs. Slower; for finding out why something doesn't run.",
+        "keywords": "log debug verbose",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Verbose logging",
+        "title": "Verbose logging"
+    },
+    {
+        "category": "plugin",
+        "description": "Set for every Windows program, one NAME=value to a line.",
+        "keywords": "environment variables env dxvk proton wine",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Environment variables",
+        "title": "Environment variables"
+    },
+    {
+        "category": "plugin",
+        "description": "What each Windows program said as it ran.",
+        "keywords": "logs errors",
+        "page": "compatibility",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "Open logs",
+        "title": "Open logs"
+    },
+    {
+        "category": "plugin",
+        "description": "",
+        "keywords": "",
+        "page": "compatibility/environments",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "",
+        "title": "Separate Windows"
+    },
+    {
+        "category": "plugin",
+        "description": "Most programs share one Windows. One that needs another layer, or changes that would upset the rest, can be installed into a Windows of its own, named after its installer.",
+        "keywords": "separate windows environment prefix own isolated install bottle",
+        "page": "compatibility/environments",
+        "path": [
+            "Plugin",
+            "Compatibility",
+            "Separate Windows"
+        ],
+        "setting": "A Windows of its own",
+        "title": "A Windows of its own"
+    },
+    {
+        "category": "plugin",
+        "description": "",
+        "keywords": "",
+        "page": "compatibility/files",
+        "path": [
+            "Plugin",
+            "Compatibility",
+            "Installed programs"
+        ],
+        "setting": "",
+        "title": "Files"
+    },
+    {
+        "category": "plugin",
+        "description": "Choose a program under Installed programs.",
+        "keywords": "files created folders registry record journal",
+        "page": "compatibility/files",
+        "path": [
+            "Plugin",
+            "Compatibility",
+            "Installed programs",
+            "Files"
+        ],
+        "setting": "What it created",
+        "title": "What it created"
+    },
+    {
+        "category": "plugin",
+        "description": "",
+        "keywords": "program options settings per program override",
+        "page": "compatibility/program",
+        "path": [
+            "Plugin",
+            "Compatibility",
+            "Installed programs"
+        ],
+        "setting": "",
+        "title": "Program"
+    },
+    {
+        "category": "plugin",
+        "description": "",
+        "keywords": "",
+        "page": "compatibility/programs",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "",
+        "title": "Installed programs"
+    },
+    {
+        "category": "plugin",
+        "description": "None yet. Double-click an installer in Files, and what it installs shows up here and in Start.",
+        "keywords": "installed programs uninstall remove leftovers undo files size options",
+        "page": "compatibility/programs",
+        "path": [
+            "Plugin",
+            "Compatibility",
+            "Installed programs"
+        ],
+        "setting": "Windows programs",
+        "title": "Windows programs"
+    },
+    {
+        "category": "plugin",
+        "description": "",
+        "keywords": "",
+        "page": "compatibility/versions",
+        "path": [
+            "Plugin",
+            "Compatibility"
+        ],
+        "setting": "",
+        "title": "Versions"
+    },
+    {
+        "category": "plugin",
+        "description": "Latest follows new releases by itself. A version you pick stays until you change it.",
+        "keywords": "version latest pin pinned stay update",
+        "page": "compatibility/versions",
+        "path": [
+            "Plugin",
+            "Compatibility",
+            "Versions"
+        ],
+        "setting": "Version to use",
+        "title": "Version to use"
+    },
+    {
+        "category": "plugin",
+        "description": "Looks for versions released since the list was last fetched.",
+        "keywords": "update check new release",
+        "page": "compatibility/versions",
+        "path": [
+            "Plugin",
+            "Compatibility",
+            "Versions"
+        ],
+        "setting": "Check for updates",
+        "title": "Check for updates"
+    },
+    {
+        "category": "devices",
+        "description": "Bluetooth, mouse, touchpad, keyboard, printers",
+        "keywords": "bluetooth devices peripherals headphones mouse keyboard printer",
+        "page": "devices",
+        "path": [
+        ],
+        "setting": "",
+        "title": "Bluetooth & devices"
+    },
+    {
+        "category": "devices",
+        "description": "Turn Bluetooth on or off",
+        "keywords": "bluetooth wireless on off radio",
+        "page": "devices",
+        "path": [
+            "Bluetooth & devices"
+        ],
+        "setting": "Bluetooth",
+        "title": "Bluetooth"
+    },
+    {
+        "category": "devices",
+        "description": "Mouse, keyboard, headphones, speakers, controllers and other Bluetooth devices",
+        "keywords": "bluetooth pair connect disconnect forget remove add device",
+        "page": "devices",
+        "path": [
+            "Bluetooth & devices"
+        ],
+        "setting": "Devices",
+        "title": "Devices"
+    },
+    {
+        "category": "devices",
+        "description": "Add printers, the default printer, print queues",
+        "keywords": "printer print cups scanner queue default",
+        "page": "devices",
+        "path": [
+            "Bluetooth & devices"
+        ],
+        "setting": "Printers & scanners",
+        "title": "Printers & scanners"
+    },
+    {
+        "category": "devices",
+        "description": "Buttons, pointer speed, scrolling",
+        "keywords": "mouse pointer cursor speed sensitivity acceleration scroll left handed",
+        "page": "devices",
+        "path": [
+            "Bluetooth & devices"
+        ],
+        "setting": "Mouse",
+        "title": "Mouse"
+    },
+    {
+        "category": "devices",
+        "description": "Taps, gestures, scrolling",
+        "keywords": "touchpad trackpad tap click gestures scroll natural",
+        "page": "devices",
+        "path": [
+            "Bluetooth & devices"
+        ],
+        "setting": "Touchpad",
+        "title": "Touchpad"
+    },
+    {
+        "category": "devices",
+        "description": "Repeat delay and rate, Num Lock, the top row of keys",
+        "keywords": "keyboard repeat delay rate numlock function keys fn media keys",
+        "page": "devices",
+        "path": [
+            "Bluetooth & devices"
+        ],
+        "setting": "Keyboard",
+        "title": "Keyboard"
+    },
+    {
+        "category": "devices",
+        "description": "Pair, connect and remove Bluetooth devices",
+        "keywords": "bluetooth pair connect disconnect forget remove add device headphones mouse keyboard controller speaker trust",
+        "page": "devices/bluetooth",
+        "path": [
+            "Bluetooth & devices"
+        ],
+        "setting": "",
+        "title": "Devices"
+    },
+    {
+        "category": "devices",
+        "description": "Turn Bluetooth on or off",
+        "keywords": "bluetooth wireless on off radio",
+        "page": "devices/bluetooth",
+        "path": [
+            "Bluetooth & devices",
+            "Devices"
+        ],
+        "setting": "Bluetooth",
+        "title": "Bluetooth"
+    },
+    {
+        "category": "devices",
+        "description": "Pair headphones, a mouse, a keyboard or a controller",
+        "keywords": "pair add new device scan search discover pairing mode",
+        "page": "devices/bluetooth",
+        "path": [
+            "Bluetooth & devices",
+            "Devices"
+        ],
+        "setting": "Add a device",
+        "title": "Add a device"
+    },
+    {
+        "category": "devices",
+        "description": "Choose where sound plays, and the microphone",
+        "keywords": "sound audio output headphones speakers",
+        "page": "devices/bluetooth",
+        "path": [
+            "Bluetooth & devices",
+            "Devices"
+        ],
+        "setting": "Sound",
+        "title": "Sound"
+    },
+    {
+        "category": "devices",
+        "description": "Repeat delay and rate, Num Lock, the top row of keys",
+        "keywords": "keyboard repeat delay rate numlock function keys fn media keys top row",
+        "page": "devices/keyboard",
+        "path": [
+            "Bluetooth & devices"
+        ],
+        "setting": "",
+        "title": "Keyboard"
+    },
+    {
+        "category": "devices",
+        "description": "How long a key is held before it starts repeating",
+        "keywords": "repeat delay key hold",
+        "page": "devices/keyboard",
+        "path": [
+            "Bluetooth & devices",
+            "Keyboard"
+        ],
+        "setting": "Repeat delay",
+        "title": "Repeat delay"
+    },
+    {
+        "category": "devices",
+        "description": "How fast a held key repeats",
+        "keywords": "repeat rate speed key hold",
+        "page": "devices/keyboard",
+        "path": [
+            "Bluetooth & devices",
+            "Keyboard"
+        ],
+        "setting": "Repeat rate",
+        "title": "Repeat rate"
+    },
+    {
+        "category": "devices",
+        "description": "",
+        "keywords": "numlock num lock number pad",
+        "page": "devices/keyboard",
+        "path": [
+            "Bluetooth & devices",
+            "Keyboard"
+        ],
+        "setting": "Num Lock on at sign-in",
+        "title": "Num Lock on at sign-in"
+    },
+    {
+        "category": "devices",
+        "description": "What F1 to F12 do without Fn. Asks for your password, and some keyboards take it from the next start.",
+        "keywords": "function keys fn lock media keys f1 f12 top row",
+        "page": "devices/keyboard",
+        "path": [
+            "Bluetooth & devices",
+            "Keyboard"
+        ],
+        "setting": "Top row of keys",
+        "title": "Top row of keys"
+    },
+    {
+        "category": "devices",
+        "description": "Time & language > Typing",
+        "keywords": "layout language input method",
+        "page": "devices/keyboard",
+        "path": [
+            "Bluetooth & devices",
+            "Keyboard"
+        ],
+        "setting": "Keyboard layouts and input methods",
+        "title": "Keyboard layouts and input methods"
+    },
+    {
+        "category": "devices",
+        "description": "Buttons, pointer speed, scrolling",
+        "keywords": "mouse pointer cursor speed sensitivity acceleration precision scroll wheel left handed primary button",
+        "page": "devices/mouse",
+        "path": [
+            "Bluetooth & devices"
+        ],
+        "setting": "",
+        "title": "Mouse"
+    },
+    {
+        "category": "devices",
+        "description": "",
+        "keywords": "left handed right handed swap buttons primary",
+        "page": "devices/mouse",
+        "path": [
+            "Bluetooth & devices",
+            "Mouse"
+        ],
+        "setting": "Primary mouse button",
+        "title": "Primary mouse button"
+    },
+    {
+        "category": "devices",
+        "description": "The touchpad's pointer speed too",
+        "keywords": "pointer cursor speed sensitivity fast slow",
+        "page": "devices/mouse",
+        "path": [
+            "Bluetooth & devices",
+            "Mouse"
+        ],
+        "setting": "Mouse pointer speed",
+        "title": "Mouse pointer speed"
+    },
+    {
+        "category": "devices",
+        "description": "The pointer goes further the faster the mouse moves. Off, it moves exactly as far as the mouse does, which many gamers prefer.",
+        "keywords": "acceleration accel profile flat adaptive precision raw input gaming",
+        "page": "devices/mouse",
+        "path": [
+            "Bluetooth & devices",
+            "Mouse"
+        ],
+        "setting": "Enhance pointer precision",
+        "title": "Enhance pointer precision"
+    },
+    {
+        "category": "devices",
+        "description": "Which way the page moves when the wheel rolls down",
+        "keywords": "scroll direction natural reverse invert wheel",
+        "page": "devices/mouse",
+        "path": [
+            "Bluetooth & devices",
+            "Mouse"
+        ],
+        "setting": "Scrolling direction",
+        "title": "Scrolling direction"
+    },
+    {
+        "category": "devices",
+        "description": "How far one turn of the wheel scrolls",
+        "keywords": "scroll speed lines wheel factor",
+        "page": "devices/mouse",
+        "path": [
+            "Bluetooth & devices",
+            "Mouse"
+        ],
+        "setting": "Scroll speed",
+        "title": "Scroll speed"
+    },
+    {
+        "category": "devices",
+        "description": "Add printers, the default printer, print queues",
+        "keywords": "printer print cups scanner queue default add printer lpstat",
+        "page": "devices/printers",
+        "path": [
+            "Bluetooth & devices"
+        ],
+        "setting": "",
+        "title": "Printers & scanners"
+    },
+    {
+        "category": "devices",
+        "description": "Find a printer on the network or plugged in, and set it up",
+        "keywords": "add printer new network usb setup driver",
+        "page": "devices/printers",
+        "path": [
+            "Bluetooth & devices",
+            "Printers & scanners"
+        ],
+        "setting": "Add a printer or scanner",
+        "title": "Add a printer or scanner"
+    },
+    {
+        "category": "devices",
+        "description": "CUPS' own page in the browser: every printer, queue and option",
+        "keywords": "cups web interface localhost 631 server",
+        "page": "devices/printers",
+        "path": [
+            "Bluetooth & devices",
+            "Printers & scanners"
+        ],
+        "setting": "Print server",
+        "title": "Print server"
+    },
+    {
+        "category": "devices",
+        "description": "Taps, gestures, scrolling",
+        "keywords": "touchpad trackpad tap click right click two finger natural scroll gestures typing palm touchpad on off disable enable",
+        "page": "devices/touchpad",
+        "path": [
+            "Bluetooth & devices"
+        ],
+        "setting": "",
+        "title": "Touchpad"
+    },
+    {
+        "category": "devices",
+        "description": "The mouse's pointer speed too",
+        "keywords": "cursor pointer speed sensitivity",
+        "page": "devices/touchpad",
+        "path": [
+            "Bluetooth & devices",
+            "Touchpad"
+        ],
+        "setting": "Cursor speed",
+        "title": "Cursor speed"
+    },
+    {
+        "category": "devices",
+        "description": "",
+        "keywords": "tap to click touch",
+        "page": "devices/touchpad",
+        "path": [
+            "Bluetooth & devices",
+            "Touchpad"
+        ],
+        "setting": "Tap with a single finger to single-click",
+        "title": "Tap with a single finger to single-click"
+    },
+    {
+        "category": "devices",
+        "description": "Off, a tap only ever clicks",
+        "keywords": "tap drag select double tap",
+        "page": "devices/touchpad",
+        "path": [
+            "Bluetooth & devices",
+            "Touchpad"
+        ],
+        "setting": "Tap twice and drag to select",
+        "title": "Tap twice and drag to select"
+    },
+    {
+        "category": "devices",
+        "description": "",
+        "keywords": "right click secondary two finger corner clickfinger",
+        "page": "devices/touchpad",
+        "path": [
+            "Bluetooth & devices",
+            "Touchpad"
+        ],
+        "setting": "Right-click",
+        "title": "Right-click"
+    },
+    {
+        "category": "devices",
+        "description": "So a palm on it doesn't move the pointer",
+        "keywords": "disable while typing palm rejection",
+        "page": "devices/touchpad",
+        "path": [
+            "Bluetooth & devices",
+            "Touchpad"
+        ],
+        "setting": "Turn the touchpad off while typing",
+        "title": "Turn the touchpad off while typing"
+    },
+    {
+        "category": "devices",
+        "description": "Which way the page moves when two fingers move down",
+        "keywords": "scroll direction natural reverse invert two finger",
+        "page": "devices/touchpad",
+        "path": [
+            "Bluetooth & devices",
+            "Touchpad"
+        ],
+        "setting": "Scrolling direction",
+        "title": "Scrolling direction"
+    },
+    {
+        "category": "devices",
+        "description": "",
+        "keywords": "scroll speed factor",
+        "page": "devices/touchpad",
+        "path": [
+            "Bluetooth & devices",
+            "Touchpad"
+        ],
+        "setting": "Scroll speed",
+        "title": "Scroll speed"
+    },
+    {
+        "category": "devices",
+        "description": "Swipe between workspaces, open the menu, move windows",
+        "keywords": "gestures swipe three finger four finger workspace",
+        "page": "devices/touchpad",
+        "path": [
+            "Bluetooth & devices",
+            "Touchpad"
+        ],
+        "setting": "Three- and four-finger gestures",
+        "title": "Three- and four-finger gestures"
+    },
+    {
+        "category": "system",
+        "description": "Monitors, brightness, night light, scale",
+        "keywords": "monitor screen display brightness night light resolution scale",
+        "page": "display",
+        "path": [
+            "System"
+        ],
+        "setting": "",
+        "title": "Display"
+    },
+    {
+        "category": "system",
+        "description": "Adjust the brightness of this display",
+        "keywords": "brightness dim bright backlight ddc",
+        "page": "display",
+        "path": [
+            "System",
+            "Display"
+        ],
+        "setting": "Brightness",
+        "title": "Brightness"
+    },
+    {
+        "category": "system",
+        "description": "Use warmer colors to help block blue light",
+        "keywords": "night light blue light warm hyprsunset color temperature evening",
+        "page": "display",
+        "path": [
+            "System",
+            "Display"
+        ],
+        "setting": "Night light",
+        "title": "Night light"
+    },
+    {
+        "category": "system",
+        "description": "Strength, and turning it on by itself in the evening",
+        "keywords": "night light strength schedule sunset times warmth",
+        "page": "display",
+        "path": [
+            "System",
+            "Display"
+        ],
+        "setting": "Night light settings",
+        "title": "Night light settings"
+    },
+    {
+        "category": "system",
+        "description": "Change the size of text, apps, and other items",
+        "keywords": "zoom size dpi text bigger smaller",
+        "page": "display",
+        "path": [
+            "System",
+            "Display"
+        ],
+        "setting": "Scale",
+        "title": "Scale"
+    },
+    {
+        "category": "system",
+        "description": "Adjust the resolution to fit your connected display",
+        "keywords": "resolution size pixels mode",
+        "page": "display",
+        "path": [
+            "System",
+            "Display"
+        ],
+        "setting": "Display resolution",
+        "title": "Display resolution"
+    },
+    {
+        "category": "system",
+        "description": "",
+        "keywords": "rotate rotation portrait landscape flipped turn",
+        "page": "display",
+        "path": [
+            "System",
+            "Display"
+        ],
+        "setting": "Display orientation",
+        "title": "Display orientation"
+    },
+    {
+        "category": "system",
+        "description": "A higher rate looks smoother, but also uses more power",
+        "keywords": "hz hertz fps frequency",
+        "page": "display",
+        "path": [
+            "System",
+            "Display"
+        ],
+        "setting": "Choose a refresh rate",
+        "title": "Choose a refresh rate"
+    },
+    {
+        "category": "system",
+        "description": "Matches the refresh rate to what's on screen, for smoother games and video. Some displays flicker with it on.",
+        "keywords": "vrr freesync g-sync adaptive sync dynamic",
+        "page": "display",
+        "path": [
+            "System",
+            "Display"
+        ],
+        "setting": "Variable refresh rate",
+        "title": "Variable refresh rate"
+    },
+    {
+        "category": "system",
+        "description": "Brighter, more vivid picture on a display that supports it",
+        "keywords": "hdr high dynamic range color brightness",
+        "page": "display",
+        "path": [
+            "System",
+            "Display"
+        ],
+        "setting": "Use HDR",
+        "title": "Use HDR"
+    },
+    {
+        "category": "system",
+        "description": "Smoother gradients on a display and cable that support it",
+        "keywords": "bit depth 10bit color banding",
+        "page": "display",
+        "path": [
+            "System",
+            "Display"
+        ],
+        "setting": "10-bit color",
+        "title": "10-bit color"
+    },
+    {
+        "category": "gaming",
+        "description": "Game launchers, cloud gaming, Game Mode, controllers",
+        "keywords": "games gaming steam launcher controller gamepad game mode",
+        "page": "gaming",
+        "path": [
+        ],
+        "setting": "",
+        "title": "Gaming"
+    },
+    {
+        "category": "gaming",
+        "description": "Install Steam, Heroic, Epic, Lutris, Battle.net, RetroArch or Minecraft",
+        "keywords": "steam heroic epic gog lutris battle.net blizzard retroarch emulator minecraft install",
+        "page": "gaming",
+        "path": [
+            "Gaming"
+        ],
+        "setting": "Game launchers",
+        "title": "Game launchers"
+    },
+    {
+        "category": "gaming",
+        "description": "GeForce NOW, Xbox Cloud Gaming, Moonlight",
+        "keywords": "cloud streaming geforce now xbox game pass moonlight sunshine",
+        "page": "gaming",
+        "path": [
+            "Gaming"
+        ],
+        "setting": "Cloud gaming",
+        "title": "Cloud gaming"
+    },
+    {
+        "category": "gaming",
+        "description": "GameMode, MangoHud and Gamescope: more speed while you play, an overlay with the frame rate, and a compositor of a game's own",
+        "keywords": "game mode gamemode performance mangohud fps overlay gamescope",
+        "page": "gaming",
+        "path": [
+            "Gaming"
+        ],
+        "setting": "Game Mode",
+        "title": "Game Mode"
+    },
+    {
+        "category": "gaming",
+        "description": "The driver for Xbox controllers over Bluetooth",
+        "keywords": "xbox controller gamepad joystick bluetooth xpadneo",
+        "page": "gaming",
+        "path": [
+            "Gaming"
+        ],
+        "setting": "Xbox controllers",
+        "title": "Xbox controllers"
+    },
+    {
+        "category": "gaming",
+        "description": "Omarchy's own little games, and the ones you make with a coding agent in ~/Games/vibes",
+        "keywords": "game vibes games three.js arcade browser",
+        "page": "gaming",
+        "path": [
+            "Gaming"
+        ],
+        "setting": "Game Vibes",
+        "title": "Game Vibes"
+    },
+    {
+        "category": "gaming",
+        "description": "Run a Windows game that isn't in a launcher",
+        "keywords": "windows wine proton exe compatibility",
+        "page": "gaming",
+        "path": [
+            "Gaming"
+        ],
+        "setting": "Windows games and programs",
+        "title": "Windows games and programs"
+    },
+    {
+        "category": "home",
+        "description": "",
+        "keywords": "start overview",
+        "page": "home",
+        "path": [
+        ],
+        "setting": "",
+        "title": "Home"
+    },
+    {
+        "category": "network",
+        "description": "Wi-Fi, Ethernet, VPN, DNS",
+        "keywords": "network internet wifi wireless ethernet wired vpn airplane connection online",
+        "page": "network",
+        "path": [
+        ],
+        "setting": "",
+        "title": "Network & internet"
+    },
+    {
+        "category": "network",
+        "description": "Connect, manage known networks, band",
+        "keywords": "wifi wi-fi wireless wlan ssid hotspot network password",
+        "page": "network",
+        "path": [
+            "Network & internet"
+        ],
+        "setting": "Wi-Fi",
+        "title": "Wi-Fi"
+    },
+    {
+        "category": "network",
+        "description": "IP assignment, DNS, connection details",
+        "keywords": "ethernet wired lan cable ip address static dhcp",
+        "page": "network",
+        "path": [
+            "Network & internet"
+        ],
+        "setting": "Ethernet",
+        "title": "Ethernet"
+    },
+    {
+        "category": "network",
+        "description": "Tailscale, VPN connections",
+        "keywords": "vpn tailscale wireguard openvpn private network tunnel",
+        "page": "network",
+        "path": [
+            "Network & internet"
+        ],
+        "setting": "VPN",
+        "title": "VPN"
+    },
+    {
+        "category": "network",
+        "description": "Stop wireless communication: Wi-Fi and Bluetooth off",
+        "keywords": "airplane flight mode radio wireless off rfkill",
+        "page": "network",
+        "path": [
+            "Network & internet"
+        ],
+        "setting": "Airplane mode",
+        "title": "Airplane mode"
+    },
+    {
+        "category": "network",
+        "description": "Network adapters, DNS servers, speed test",
+        "keywords": "advanced adapters dns speed test hostname",
+        "page": "network",
+        "path": [
+            "Network & internet"
+        ],
+        "setting": "Advanced network settings",
+        "title": "Advanced network settings"
+    },
+    {
+        "category": "network",
+        "description": "Network adapters, DNS servers, speed test",
+        "keywords": "advanced network adapters dns servers cloudflare google dhcp speed test hostname computer name restart wifi",
+        "page": "network/advanced",
+        "path": [
+            "Network & internet"
+        ],
+        "setting": "",
+        "title": "Advanced network settings"
+    },
+    {
+        "category": "network",
+        "description": "Who looks up website names, for every connection. Asks for your password.",
+        "keywords": "dns server cloudflare google dhcp custom resolver 1.1.1.1 8.8.8.8 dot",
+        "page": "network/advanced",
+        "path": [
+            "Network & internet",
+            "Advanced network settings"
+        ],
+        "setting": "DNS servers",
+        "title": "DNS servers"
+    },
+    {
+        "category": "network",
+        "description": "How fast this connection downloads and uploads right now",
+        "keywords": "speed test bandwidth download upload internet fast",
+        "page": "network/advanced",
+        "path": [
+            "Network & internet",
+            "Advanced network settings"
+        ],
+        "setting": "Speed test",
+        "title": "Speed test"
+    },
+    {
+        "category": "network",
+        "description": "When Wi-Fi is stuck: unblocks it, turns it back on and looks for networks again",
+        "keywords": "restart reset wifi stuck unblock troubleshoot",
+        "page": "network/advanced",
+        "path": [
+            "Network & internet",
+            "Advanced network settings"
+        ],
+        "setting": "Restart Wi-Fi",
+        "title": "Restart Wi-Fi"
+    },
+    {
+        "category": "network",
+        "description": "How this PC shows up on the network",
+        "keywords": "hostname computer name rename pc name",
+        "page": "network/advanced",
+        "path": [
+            "Network & internet",
+            "Advanced network settings"
+        ],
+        "setting": "Computer name",
+        "title": "Computer name"
+    },
+    {
+        "category": "network",
+        "description": "IP assignment, DNS, connection details",
+        "keywords": "ethernet wired lan cable ip address static manual dhcp automatic gateway dns mac",
+        "page": "network/ethernet",
+        "path": [
+            "Network & internet"
+        ],
+        "setting": "",
+        "title": "Ethernet"
+    },
+    {
+        "category": "network",
+        "description": "Tailscale, VPN connections",
+        "keywords": "vpn tailscale tailnet wireguard openvpn private network tunnel exit node",
+        "page": "network/vpn",
+        "path": [
+            "Network & internet"
+        ],
+        "setting": "",
+        "title": "VPN"
+    },
+    {
+        "category": "network",
+        "description": "Install Tailscale, Omarchy's VPN",
+        "keywords": "tailscale install vpn mesh tailnet",
+        "page": "network/vpn",
+        "path": [
+            "Network & internet",
+            "VPN"
+        ],
+        "setting": "Tailscale",
+        "title": "Tailscale"
+    },
+    {
+        "category": "network",
+        "description": "Connect to your tailnet",
+        "keywords": "tailscale connect disconnect up down tailnet",
+        "page": "network/vpn",
+        "path": [
+            "Network & internet",
+            "VPN"
+        ],
+        "setting": "Tailscale",
+        "title": "Tailscale"
+    },
+    {
+        "category": "network",
+        "description": "Your devices, who can reach them, exit nodes",
+        "keywords": "tailscale admin console machines web",
+        "page": "network/vpn",
+        "path": [
+            "Network & internet",
+            "VPN"
+        ],
+        "setting": "Tailscale admin console",
+        "title": "Tailscale admin console"
+    },
+    {
+        "category": "network",
+        "description": "Disconnects, and removes it and its bar icon",
+        "keywords": "tailscale remove uninstall",
+        "page": "network/vpn",
+        "path": [
+            "Network & internet",
+            "VPN"
+        ],
+        "setting": "Remove Tailscale",
+        "title": "Remove Tailscale"
+    },
+    {
+        "category": "network",
+        "description": "WireGuard, OpenVPN and others, in NetworkManager's editor",
+        "keywords": "add vpn wireguard openvpn nmtui connection",
+        "page": "network/vpn",
+        "path": [
+            "Network & internet",
+            "VPN"
+        ],
+        "setting": "Add a VPN connection",
+        "title": "Add a VPN connection"
+    },
+    {
+        "category": "network",
+        "description": "Connect, manage known networks, band",
+        "keywords": "wifi wi-fi wireless wlan ssid network password connect disconnect forget known networks band 5 ghz hidden qr share wifi on off radio wireless",
+        "page": "network/wifi",
+        "path": [
+            "Network & internet"
+        ],
+        "setting": "",
+        "title": "Wi-Fi"
+    },
+    {
+        "category": "network",
+        "description": "Keep to one band of this network, or let it choose",
+        "keywords": "band 2.4 5 6 ghz frequency",
+        "page": "network/wifi",
+        "path": [
+            "Network & internet",
+            "Wi-Fi"
+        ],
+        "setting": "Network band",
+        "title": "Network band"
+    },
+    {
+        "category": "network",
+        "description": "Connect to a Wi-Fi network",
+        "keywords": "available networks nearby connect join ssid password scan",
+        "page": "network/wifi",
+        "path": [
+            "Network & internet",
+            "Wi-Fi"
+        ],
+        "setting": "Show available networks",
+        "title": "Show available networks"
+    },
+    {
+        "category": "network",
+        "description": "A network that doesn't show its name",
+        "keywords": "hidden network ssid add manual",
+        "page": "network/wifi",
+        "path": [
+            "Network & internet",
+            "Wi-Fi"
+        ],
+        "setting": "Add a hidden network",
+        "title": "Add a hidden network"
+    },
+    {
+        "category": "network",
+        "description": "Saved networks and their passwords",
+        "keywords": "known networks saved forget remove profile",
+        "page": "network/wifi",
+        "path": [
+            "Network & internet",
+            "Wi-Fi"
+        ],
+        "setting": "Manage known networks",
+        "title": "Manage known networks"
+    },
+    {
+        "category": "plugin",
+        "description": "Taskbar and Start, snapping, windows and tabs",
+        "keywords": "",
+        "page": "package",
+        "path": [
+            "Plugin"
+        ],
+        "setting": "",
+        "title": "Configuration"
+    },
+    {
+        "category": "plugin",
+        "description": "Every change is saved and applied as you make it.",
+        "keywords": "reset defaults status",
+        "page": "package",
+        "path": [
+            "Plugin",
+            "Configuration"
+        ],
+        "setting": "omarchy-windows-like",
+        "title": "omarchy-windows-like"
+    },
+    {
+        "category": "plugin",
+        "description": "",
+        "keywords": "",
+        "page": "package/snapping",
+        "path": [
+            "Plugin",
+            "Configuration"
+        ],
+        "setting": "",
+        "title": "Snapping"
+    },
+    {
+        "category": "plugin",
+        "description": "Drag a window to the left or right edge of the screen.",
+        "keywords": "",
+        "page": "package/snapping",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Snapping"
+        ],
+        "setting": "Snap to the left or right half",
+        "title": "Snap to the left or right half"
+    },
+    {
+        "category": "plugin",
+        "description": "Drag a window into a corner.",
+        "keywords": "",
+        "page": "package/snapping",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Snapping"
+        ],
+        "setting": "Snap to a quarter",
+        "title": "Snap to a quarter"
+    },
+    {
+        "category": "plugin",
+        "description": "Drag a window to the top edge of the screen.",
+        "keywords": "",
+        "page": "package/snapping",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Snapping"
+        ],
+        "setting": "Maximize at the top",
+        "title": "Maximize at the top"
+    },
+    {
+        "category": "plugin",
+        "description": "Snapped next to a window that stands the full height (snapped, or stretched top to bottom), a window fills the room beside it instead of exactly half.",
+        "keywords": "",
+        "page": "package/snapping",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Snapping"
+        ],
+        "setting": "Fill the space beside other windows",
+        "title": "Fill the space beside other windows"
+    },
+    {
+        "category": "plugin",
+        "description": "Drag a window's top or bottom border to the edge of the screen.",
+        "keywords": "",
+        "page": "package/snapping",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Snapping"
+        ],
+        "setting": "Stretch to full height",
+        "title": "Stretch to full height"
+    },
+    {
+        "category": "plugin",
+        "description": "Off, snapped windows meet each other and the edges of the screen, as on Windows. On, they keep the gaps set in Hyprland.",
+        "keywords": "",
+        "page": "package/snapping",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Snapping"
+        ],
+        "setting": "Leave gaps between snapped windows",
+        "title": "Leave gaps between snapped windows"
+    },
+    {
+        "category": "plugin",
+        "description": "A snapped window dragged off its spot gets its old size back.",
+        "keywords": "",
+        "page": "package/snapping",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Snapping"
+        ],
+        "setting": "Restore the size when dragged away",
+        "title": "Restore the size when dragged away"
+    },
+    {
+        "category": "plugin",
+        "description": "Drag a window to the top to pick a layout: halves, thirds, quarters and more.",
+        "keywords": "",
+        "page": "package/snapping",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Snapping"
+        ],
+        "setting": "Snap layouts",
+        "title": "Snap layouts"
+    },
+    {
+        "category": "plugin",
+        "description": "",
+        "keywords": "",
+        "page": "package/snapping",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Snapping"
+        ],
+        "setting": "Super + Z opens snap layouts",
+        "title": "Super + Z opens snap layouts"
+    },
+    {
+        "category": "plugin",
+        "description": "After a window snaps, pick windows for the rest of the layout.",
+        "keywords": "",
+        "page": "package/snapping",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Snapping"
+        ],
+        "setting": "Snap assist",
+        "title": "Snap assist"
+    },
+    {
+        "category": "plugin",
+        "description": "",
+        "keywords": "",
+        "page": "package/taskbar",
+        "path": [
+            "Plugin",
+            "Configuration"
+        ],
+        "setting": "",
+        "title": "Taskbar & Start"
+    },
+    {
+        "category": "plugin",
+        "description": "Omarchy's bar becomes a taskbar with a Start button and your apps. Off brings the original bar and the dock back.",
+        "keywords": "",
+        "page": "package/taskbar",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Taskbar & Start"
+        ],
+        "setting": "Windows-style taskbar",
+        "title": "Windows-style taskbar"
+    },
+    {
+        "category": "plugin",
+        "description": "Windows 11 centers the apps; classic keeps them at the left.",
+        "keywords": "",
+        "page": "package/taskbar",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Taskbar & Start"
+        ],
+        "setting": "Style",
+        "title": "Style"
+    },
+    {
+        "category": "plugin",
+        "description": "",
+        "keywords": "",
+        "page": "package/taskbar",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Taskbar & Start"
+        ],
+        "setting": "Position",
+        "title": "Position"
+    },
+    {
+        "category": "plugin",
+        "description": "",
+        "keywords": "",
+        "page": "package/taskbar",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Taskbar & Start"
+        ],
+        "setting": "Height",
+        "title": "Height"
+    },
+    {
+        "category": "plugin",
+        "description": "Next to Start: the number of the workspace you're on, like Windows' Task View. Rest the pointer on it, or click it, to switch workspaces, add or rename one, or drag windows between them.",
+        "keywords": "",
+        "page": "package/taskbar",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Taskbar & Start"
+        ],
+        "setting": "Show workspaces",
+        "title": "Show workspaces"
+    },
+    {
+        "category": "plugin",
+        "description": "Omarchy's row of workspace numbers, at the left of the taskbar. Workspaces, next to Start, does the same job.",
+        "keywords": "",
+        "page": "package/taskbar",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Taskbar & Start"
+        ],
+        "setting": "Show Omarchy's workspace row",
+        "title": "Show Omarchy's workspace row"
+    },
+    {
+        "category": "plugin",
+        "description": "",
+        "keywords": "",
+        "page": "package/taskbar",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Taskbar & Start"
+        ],
+        "setting": "Show window titles on taskbar buttons",
+        "title": "Show window titles on taskbar buttons"
+    },
+    {
+        "category": "plugin",
+        "description": "The network, volume and battery as one button beside the clock, as on Windows 11. It opens Bluetooth, Display, Agents and the rest of Omarchy's icons. Off puts each icon on the taskbar.",
+        "keywords": "wifi wi-fi internet network sound volume audio bluetooth display agents tray icons",
+        "page": "package/taskbar",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Taskbar & Start"
+        ],
+        "setting": "Quick settings button",
+        "title": "Quick settings button"
+    },
+    {
+        "category": "plugin",
+        "description": "A red highlight and the number of new messages on an app that got a notification or unread messages since you last used it. Clicking the app clears them. An app on another workspace shows on the taskbar too: click it to go there.",
+        "keywords": "badge unread count notifications messages teams slack",
+        "page": "package/taskbar",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Taskbar & Start"
+        ],
+        "setting": "Show badges on taskbar apps",
+        "title": "Show badges on taskbar apps"
+    },
+    {
+        "category": "plugin",
+        "description": "Tap Super on its own. Super with another key still does what it always did.",
+        "keywords": "",
+        "page": "package/taskbar",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Taskbar & Start"
+        ],
+        "setting": "Super opens Start",
+        "title": "Super opens Start"
+    },
+    {
+        "category": "plugin",
+        "description": "",
+        "keywords": "",
+        "page": "package/taskbar",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Taskbar & Start"
+        ],
+        "setting": "Show recently used apps",
+        "title": "Show recently used apps"
+    },
+    {
+        "category": "plugin",
+        "description": "",
+        "keywords": "",
+        "page": "package/taskbar",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Taskbar & Start"
+        ],
+        "setting": "Show recently installed apps",
+        "title": "Show recently installed apps"
+    },
+    {
+        "category": "plugin",
+        "description": "Right-click an app in Start or on the taskbar to pin it.",
+        "keywords": "",
+        "page": "package/taskbar",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Taskbar & Start"
+        ],
+        "setting": "Taskbar",
+        "title": "Taskbar"
+    },
+    {
+        "category": "plugin",
+        "description": "Right-click an app in Start or on the taskbar to pin it.",
+        "keywords": "",
+        "page": "package/taskbar",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Taskbar & Start"
+        ],
+        "setting": "Start",
+        "title": "Start"
+    },
+    {
+        "category": "plugin",
+        "description": "",
+        "keywords": "",
+        "page": "package/windows",
+        "path": [
+            "Plugin",
+            "Configuration"
+        ],
+        "setting": "",
+        "title": "Windows & tabs"
+    },
+    {
+        "category": "plugin",
+        "description": "For workspaces without one of their own. Windows has the taskbar and Start; the others are Omarchy's, with its bar and dock. Super + L switches one workspace.",
+        "keywords": "layout workspace windows tiling floating scrolling default super l mode",
+        "page": "package/windows",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Windows & tabs"
+        ],
+        "setting": "Default workspace layout",
+        "title": "Default workspace layout"
+    },
+    {
+        "category": "plugin",
+        "description": "Dragging a side resizes in that direction only, and the top edge above the title bar resizes too.",
+        "keywords": "",
+        "page": "package/windows",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Windows & tabs"
+        ],
+        "setting": "Resize from any side",
+        "title": "Resize from any side"
+    },
+    {
+        "category": "plugin",
+        "description": "Windows side by side (or one above another) share the edge between them: drag it and both resize. The cursor shows a split arrow there.",
+        "keywords": "",
+        "page": "package/windows",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Windows & tabs"
+        ],
+        "setting": "Resize snapped windows together",
+        "title": "Resize snapped windows together"
+    },
+    {
+        "category": "plugin",
+        "description": "As on Windows: what is running, and how busy the processor, memory, disks, network and graphics cards are.",
+        "keywords": "task manager processes performance activity monitor shortcut key",
+        "page": "package/windows",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Windows & tabs"
+        ],
+        "setting": "Ctrl + Shift + Esc opens Task Manager",
+        "title": "Ctrl + Shift + Esc opens Task Manager"
+    },
+    {
+        "category": "plugin",
+        "description": "File Explorer, laid out like Windows', or Omarchy's Files. Folders opened from other apps, their Show in folder, and Super + E all go to the one picked.",
+        "keywords": "file explorer files folio file manager folders default open show in folder super e",
+        "page": "package/windows",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Windows & tabs"
+        ],
+        "setting": "Open folders with",
+        "title": "Open folders with"
+    },
+    {
+        "category": "plugin",
+        "description": "Tabs in the title bar for any window, with close buttons, + and scrolling.",
+        "keywords": "",
+        "page": "package/windows",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Windows & tabs"
+        ],
+        "setting": "Tabs",
+        "title": "Tabs"
+    },
+    {
+        "category": "plugin",
+        "description": "Ctrl + T, Ctrl + W, Ctrl + 1 to 9 and Ctrl + Tab. Other apps keep these keys.",
+        "keywords": "",
+        "page": "package/windows",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Windows & tabs"
+        ],
+        "setting": "Mac Terminal shortcuts in foot",
+        "title": "Mac Terminal shortcuts in foot"
+    },
+    {
+        "category": "plugin",
+        "description": "The folder, or the program running, instead of the window title.",
+        "keywords": "",
+        "page": "package/windows",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Windows & tabs"
+        ],
+        "setting": "Name terminal tabs after what runs in them",
+        "title": "Name terminal tabs after what runs in them"
+    },
+    {
+        "category": "plugin",
+        "description": "Snapped windows glide into place, the snap preview and layouts fade in and out, and Start slides up from the taskbar. Off, they appear at once.",
+        "keywords": "animations motion movement fade slide reduce visual effects",
+        "page": "package/windows",
+        "path": [
+            "Plugin",
+            "Configuration",
+            "Windows & tabs"
+        ],
+        "setting": "Animation effects",
+        "title": "Animation effects"
+    },
+    {
+        "category": "personalization",
+        "description": "Theme, background, colors, lock screen, fonts",
+        "keywords": "theme appearance look customize desktop wallpaper",
+        "page": "personalization",
+        "path": [
+        ],
+        "setting": "",
+        "title": "Personalization"
+    },
+    {
+        "category": "personalization",
+        "description": "Your theme's pictures, your own picture, intros",
+        "keywords": "wallpaper desktop picture image photo slideshow",
+        "page": "personalization",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "Background",
+        "title": "Background"
+    },
+    {
+        "category": "personalization",
+        "description": "Light or dark, accent color, transparency effects, window corners",
+        "keywords": "accent dark mode light mode transparency glass blur corners rounded",
+        "page": "personalization",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "Colors",
+        "title": "Colors"
+    },
+    {
+        "category": "personalization",
+        "description": "All themes, install from git, remove",
+        "keywords": "theme install download remove delete update git",
+        "page": "personalization",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "Themes",
+        "title": "Themes"
+    },
+    {
+        "category": "personalization",
+        "description": "Screensaver, its text or picture, when the screen locks",
+        "keywords": "lock screen screensaver idle branding logo",
+        "page": "personalization",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "Lock screen",
+        "title": "Lock screen"
+    },
+    {
+        "category": "personalization",
+        "description": "Monospace font, Chinese, Japanese and Korean text",
+        "keywords": "font typeface monospace terminal nerd font cjk",
+        "page": "personalization",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "Fonts",
+        "title": "Fonts"
+    },
+    {
+        "category": "personalization",
+        "description": "The icon set for apps in the launcher and dock",
+        "keywords": "icons icon set papercraft arcade",
+        "page": "personalization",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "App icons",
+        "title": "App icons"
+    },
+    {
+        "category": "personalization",
+        "description": "Pinned apps, recently used and installed apps",
+        "keywords": "start menu pinned recent",
+        "page": "personalization",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "Start",
+        "title": "Start"
+    },
+    {
+        "category": "personalization",
+        "description": "Style, position, items, badges",
+        "keywords": "taskbar bar panel",
+        "page": "personalization",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "Taskbar",
+        "title": "Taskbar"
+    },
+    {
+        "category": "personalization",
+        "description": "Desktop background picture, theme backgrounds, intros",
+        "keywords": "wallpaper desktop picture image photo background",
+        "page": "personalization/background",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "",
+        "title": "Background"
+    },
+    {
+        "category": "personalization",
+        "description": "Each theme comes with its own pictures. A picture you choose yourself stays until you change the theme.",
+        "keywords": "wallpaper picture theme backgrounds",
+        "page": "personalization/background",
+        "path": [
+            "Personalization",
+            "Background"
+        ],
+        "setting": "Personalize your background",
+        "title": "Personalize your background"
+    },
+    {
+        "category": "personalization",
+        "description": "Go on to the theme's next picture",
+        "keywords": "wallpaper cycle change rotate",
+        "page": "personalization/background",
+        "path": [
+            "Personalization",
+            "Background"
+        ],
+        "setting": "Next background",
+        "title": "Next background"
+    },
+    {
+        "category": "personalization",
+        "description": "Play a background's short clip when it is chosen",
+        "keywords": "intro video animation clip",
+        "page": "personalization/background",
+        "path": [
+            "Personalization",
+            "Background"
+        ],
+        "setting": "Background intros",
+        "title": "Background intros"
+    },
+    {
+        "category": "personalization",
+        "description": "Light or dark, accent color, transparency effects, window corners",
+        "keywords": "color colour dark light mode accent transparency",
+        "page": "personalization/colors",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "",
+        "title": "Colors"
+    },
+    {
+        "category": "personalization",
+        "description": "Each Omarchy theme is light or dark. To switch, pick a theme of the other kind.",
+        "keywords": "dark mode light mode night theme",
+        "page": "personalization/colors",
+        "path": [
+            "Personalization",
+            "Colors"
+        ],
+        "setting": "Choose your mode",
+        "title": "Choose your mode"
+    },
+    {
+        "category": "personalization",
+        "description": "Opaque windows, Omarchy's see-through terminals and apps, or glass behind every window",
+        "keywords": "transparent translucent opacity glass glassy blur acrylic mica",
+        "page": "personalization/colors",
+        "path": [
+            "Personalization",
+            "Colors"
+        ],
+        "setting": "Transparency effects",
+        "title": "Transparency effects"
+    },
+    {
+        "category": "personalization",
+        "description": "The theme's accent and palette",
+        "keywords": "accent colour palette highlight",
+        "page": "personalization/colors",
+        "path": [
+            "Personalization",
+            "Colors"
+        ],
+        "setting": "Accent color",
+        "title": "Accent color"
+    },
+    {
+        "category": "personalization",
+        "description": "Rounded or square corners on windows, or what the theme has",
+        "keywords": "rounded square sharp corners radius rounding",
+        "page": "personalization/colors",
+        "path": [
+            "Personalization",
+            "Colors"
+        ],
+        "setting": "Window corners",
+        "title": "Window corners"
+    },
+    {
+        "category": "personalization",
+        "description": "Behind Omarchy's bar, which is also the taskbar",
+        "keywords": "bar taskbar panel background transparent glassy opaque",
+        "page": "personalization/colors",
+        "path": [
+            "Personalization",
+            "Colors"
+        ],
+        "setting": "Bar background",
+        "title": "Bar background"
+    },
+    {
+        "category": "personalization",
+        "description": "Monospace font, Chinese, Japanese and Korean text",
+        "keywords": "font fonts typeface monospace terminal nerd font cjk",
+        "page": "personalization/fonts",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "",
+        "title": "Fonts"
+    },
+    {
+        "category": "personalization",
+        "description": "The font for terminals, the bar and code",
+        "keywords": "font terminal monospace nerd font jetbrains",
+        "page": "personalization/fonts",
+        "path": [
+            "Personalization",
+            "Fonts"
+        ],
+        "setting": "Monospace font",
+        "title": "Monospace font"
+    },
+    {
+        "category": "personalization",
+        "description": "The same characters are drawn a little differently in each language. Pick whose forms to use; apps show it once restarted.",
+        "keywords": "cjk chinese japanese korean han kanji hanzi glyph",
+        "page": "personalization/fonts",
+        "path": [
+            "Personalization",
+            "Fonts"
+        ],
+        "setting": "Chinese, Japanese and Korean text",
+        "title": "Chinese, Japanese and Korean text"
+    },
+    {
+        "category": "personalization",
+        "description": "The icon set for apps in the launcher and dock",
+        "keywords": "icons icon set papercraft arcade original app icons",
+        "page": "personalization/icons",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "",
+        "title": "App icons"
+    },
+    {
+        "category": "personalization",
+        "description": "Icons for apps, drawn in your theme's colors",
+        "keywords": "icon set theme icons dock launcher",
+        "page": "personalization/icons",
+        "path": [
+            "Personalization",
+            "App icons"
+        ],
+        "setting": "Icon set",
+        "title": "Icon set"
+    },
+    {
+        "category": "personalization",
+        "description": "The address of an icon set's repository. It is downloaded in a terminal and applied when it's done.",
+        "keywords": "install icons git github repository url download",
+        "page": "personalization/icons",
+        "path": [
+            "Personalization",
+            "App icons"
+        ],
+        "setting": "Install an icon set from git",
+        "title": "Install an icon set from git"
+    },
+    {
+        "category": "personalization",
+        "description": "Downloads what changed in the icon sets you installed from git",
+        "keywords": "update pull icons git",
+        "page": "personalization/icons",
+        "path": [
+            "Personalization",
+            "App icons"
+        ],
+        "setting": "Update icon sets from git",
+        "title": "Update icon sets from git"
+    },
+    {
+        "category": "personalization",
+        "description": "Screensaver, its text or picture, when the screen locks",
+        "keywords": "lock screen screensaver idle branding logo ascii",
+        "page": "personalization/lockscreen",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "",
+        "title": "Lock screen"
+    },
+    {
+        "category": "personalization",
+        "description": "Show the screensaver when the computer is idle",
+        "keywords": "screen saver idle animation",
+        "page": "personalization/lockscreen",
+        "path": [
+            "Personalization",
+            "Lock screen"
+        ],
+        "setting": "Screensaver",
+        "title": "Screensaver"
+    },
+    {
+        "category": "personalization",
+        "description": "What the screensaver draws: Omarchy's logo, your own text, or a picture turned into text",
+        "keywords": "branding logo ascii art screensaver text picture image",
+        "page": "personalization/lockscreen",
+        "path": [
+            "Personalization",
+            "Lock screen"
+        ],
+        "setting": "Screensaver text",
+        "title": "Screensaver text"
+    },
+    {
+        "category": "personalization",
+        "description": "When the screensaver starts and the screen locks",
+        "keywords": "idle timeout lock after sleep",
+        "page": "personalization/lockscreen",
+        "path": [
+            "Personalization",
+            "Lock screen"
+        ],
+        "setting": "Screen timeout",
+        "title": "Screen timeout"
+    },
+    {
+        "category": "personalization",
+        "description": "Apply, install and remove themes",
+        "keywords": "theme themes install download remove delete git colors look",
+        "page": "personalization/themes",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "",
+        "title": "Themes"
+    },
+    {
+        "category": "personalization",
+        "description": "The address of a theme's repository. It is downloaded in a terminal and applied when it's done.",
+        "keywords": "install theme git github repository url download clone",
+        "page": "personalization/themes",
+        "path": [
+            "Personalization",
+            "Themes"
+        ],
+        "setting": "Install a theme from git",
+        "title": "Install a theme from git"
+    },
+    {
+        "category": "personalization",
+        "description": "Themes people have made for Omarchy, on omarchy.org",
+        "keywords": "browse gallery community themes",
+        "page": "personalization/themes",
+        "path": [
+            "Personalization",
+            "Themes"
+        ],
+        "setting": "Find themes",
+        "title": "Find themes"
+    },
+    {
+        "category": "personalization",
+        "description": "Downloads what changed in the themes you installed from git",
+        "keywords": "update pull themes git",
+        "page": "personalization/themes",
+        "path": [
+            "Personalization",
+            "Themes"
+        ],
+        "setting": "Update themes from git",
+        "title": "Update themes from git"
+    },
+    {
+        "category": "plugin",
+        "description": "omarchy-windows-like: configuration and Windows programs",
+        "keywords": "omarchy-windows-like windows-like package",
+        "page": "plugin",
+        "path": [
+        ],
+        "setting": "",
+        "title": "Plugin"
+    },
+    {
+        "category": "privacy",
+        "description": "Firewall, open ports, SSH, device security",
+        "keywords": "security privacy protection",
+        "page": "privacy",
+        "path": [
+        ],
+        "setting": "",
+        "title": "Privacy & security"
+    },
+    {
+        "category": "privacy",
+        "description": "The firewall and the rules that let connections in",
+        "keywords": "firewall ufw network protection rules block allow",
+        "page": "privacy",
+        "path": [
+            "Privacy & security"
+        ],
+        "setting": "Firewall & network protection",
+        "title": "Firewall & network protection"
+    },
+    {
+        "category": "privacy",
+        "description": "Programs listening for connections from the network",
+        "keywords": "ports listening open ss netstat network server",
+        "page": "privacy",
+        "path": [
+            "Privacy & security"
+        ],
+        "setting": "Open ports",
+        "title": "Open ports"
+    },
+    {
+        "category": "privacy",
+        "description": "Signing in to this computer from another one",
+        "keywords": "ssh sshd remote login server openssh",
+        "page": "privacy",
+        "path": [
+            "Privacy & security"
+        ],
+        "setting": "SSH server",
+        "title": "SSH server"
+    },
+    {
+        "category": "privacy",
+        "description": "Secure Boot, disk encryption, Docker access",
+        "keywords": "secure boot tpm disk encryption luks docker device security",
+        "page": "privacy",
+        "path": [
+            "Privacy & security"
+        ],
+        "setting": "Device security",
+        "title": "Device security"
+    },
+    {
+        "category": "privacy",
+        "description": "Password, fingerprint and security key",
+        "keywords": "account protection password fingerprint fido2 security key",
+        "page": "privacy",
+        "path": [
+            "Privacy & security"
+        ],
+        "setting": "Account protection",
+        "title": "Account protection"
+    },
+    {
+        "category": "privacy",
+        "description": "Which apps are using the camera now",
+        "keywords": "camera webcam privacy in use",
+        "page": "privacy",
+        "path": [
+            "Privacy & security"
+        ],
+        "setting": "Camera",
+        "title": "Camera"
+    },
+    {
+        "category": "privacy",
+        "description": "Which apps are listening to the microphone now",
+        "keywords": "microphone mic privacy recording in use",
+        "page": "privacy",
+        "path": [
+            "Privacy & security"
+        ],
+        "setting": "Microphone",
+        "title": "Microphone"
+    },
+    {
+        "category": "privacy",
+        "description": "The firewall, what it blocks, and the rules that let connections in",
+        "keywords": "firewall ufw network protection rules block allow port",
+        "page": "privacy/firewall",
+        "path": [
+            "Privacy & security"
+        ],
+        "setting": "",
+        "title": "Firewall & network protection"
+    },
+    {
+        "category": "privacy",
+        "description": "Block connections from the network that no rule lets in",
+        "keywords": "firewall ufw on off enable disable",
+        "page": "privacy/firewall",
+        "path": [
+            "Privacy & security",
+            "Firewall & network protection"
+        ],
+        "setting": "Firewall",
+        "title": "Firewall"
+    },
+    {
+        "category": "privacy",
+        "description": "What happens to a connection no rule mentions",
+        "keywords": "incoming default policy deny",
+        "page": "privacy/firewall",
+        "path": [
+            "Privacy & security",
+            "Firewall & network protection"
+        ],
+        "setting": "Incoming connections",
+        "title": "Incoming connections"
+    },
+    {
+        "category": "privacy",
+        "description": "Whether programs here can connect out",
+        "keywords": "outgoing default policy allow",
+        "page": "privacy/firewall",
+        "path": [
+            "Privacy & security",
+            "Firewall & network protection"
+        ],
+        "setting": "Outgoing connections",
+        "title": "Outgoing connections"
+    },
+    {
+        "category": "privacy",
+        "description": "Let connections in to a port, for a server or a game you run",
+        "keywords": "allow port open firewall rule add",
+        "page": "privacy/firewall",
+        "path": [
+            "Privacy & security",
+            "Firewall & network protection"
+        ],
+        "setting": "Allow a port",
+        "title": "Allow a port"
+    },
+    {
+        "category": "privacy",
+        "description": "Shows the rules numbered in a terminal, and removes the one you pick",
+        "keywords": "remove delete rule firewall close port",
+        "page": "privacy/firewall",
+        "path": [
+            "Privacy & security",
+            "Firewall & network protection"
+        ],
+        "setting": "Remove a rule",
+        "title": "Remove a rule"
+    },
+    {
+        "category": "privacy",
+        "description": "sudo ufw status verbose, in a terminal",
+        "keywords": "ufw status verbose terminal",
+        "page": "privacy/firewall",
+        "path": [
+            "Privacy & security",
+            "Firewall & network protection"
+        ],
+        "setting": "Show the full firewall status",
+        "title": "Show the full firewall status"
+    },
+    {
+        "category": "privacy",
+        "description": "Programs listening for connections, and whether the network can reach them",
+        "keywords": "ports listening open ss netstat network server socket",
+        "page": "privacy/ports",
+        "path": [
+            "Privacy & security"
+        ],
+        "setting": "",
+        "title": "Open ports"
+    },
+    {
+        "category": "privacy",
+        "description": "Secure Boot, disk encryption and Docker access",
+        "keywords": "device security secure boot tpm disk encryption luks docker firmware",
+        "page": "privacy/security",
+        "path": [
+            "Privacy & security"
+        ],
+        "setting": "",
+        "title": "Device security"
+    },
+    {
+        "category": "privacy",
+        "description": "Only signed boot loaders and kernels start the computer",
+        "keywords": "secure boot uefi signed boot loader",
+        "page": "privacy/security",
+        "path": [
+            "Privacy & security",
+            "Device security"
+        ],
+        "setting": "Secure Boot",
+        "title": "Secure Boot"
+    },
+    {
+        "category": "privacy",
+        "description": "The TPM, which keeps keys safe in hardware",
+        "keywords": "tpm security processor tpm2 firmware uefi",
+        "page": "privacy/security",
+        "path": [
+            "Privacy & security",
+            "Device security"
+        ],
+        "setting": "Security processor",
+        "title": "Security processor"
+    },
+    {
+        "category": "privacy",
+        "description": "Whether the system disk can be read without your password",
+        "keywords": "disk encryption luks bitlocker encrypted drive",
+        "page": "privacy/security",
+        "path": [
+            "Privacy & security",
+            "Device security"
+        ],
+        "setting": "Disk encryption",
+        "title": "Disk encryption"
+    },
+    {
+        "category": "privacy",
+        "description": "Use Docker without sudo. Anything you run could then act as root.",
+        "keywords": "docker sudoless sudo group root",
+        "page": "privacy/security",
+        "path": [
+            "Privacy & security",
+            "Device security"
+        ],
+        "setting": "Docker without a password",
+        "title": "Docker without a password"
+    },
+    {
+        "category": "privacy",
+        "description": "Let others sign in to this computer over SSH, with a key",
+        "keywords": "ssh sshd server remote login openssh authorized keys agent ssh server sshd on off enable disable",
+        "page": "privacy/ssh",
+        "path": [
+            "Privacy & security"
+        ],
+        "setting": "",
+        "title": "SSH server"
+    },
+    {
+        "category": "privacy",
+        "description": "Whether the firewall lets SSH in",
+        "keywords": "ssh port 22 firewall",
+        "page": "privacy/ssh",
+        "path": [
+            "Privacy & security",
+            "SSH server"
+        ],
+        "setting": "Firewall",
+        "title": "Firewall"
+    },
+    {
+        "category": "privacy",
+        "description": "Authorizes the public keys on someone's GitHub profile, and turns the server on",
+        "keywords": "github keys authorize ssh add",
+        "page": "privacy/ssh",
+        "path": [
+            "Privacy & security",
+            "SSH server"
+        ],
+        "setting": "Add the keys of a GitHub account",
+        "title": "Add the keys of a GitHub account"
+    },
+    {
+        "category": "privacy",
+        "description": "The file listing the keys that can sign in",
+        "keywords": "authorized_keys edit",
+        "page": "privacy/ssh",
+        "path": [
+            "Privacy & security",
+            "SSH server"
+        ],
+        "setting": "Edit authorized keys",
+        "title": "Edit authorized keys"
+    },
+    {
+        "category": "privacy",
+        "description": "Asks for a key's passphrase in a window once, and remembers it while you're signed in",
+        "keywords": "ssh agent gcr passphrase keyring",
+        "page": "privacy/ssh",
+        "path": [
+            "Privacy & security",
+            "SSH server"
+        ],
+        "setting": "SSH agent",
+        "title": "SSH agent"
+    },
+    {
+        "category": "system",
+        "description": "Display, sound, notifications, power, storage",
+        "keywords": "pc computer device settings",
+        "page": "system",
+        "path": [
+        ],
+        "setting": "",
+        "title": "System"
+    },
+    {
+        "category": "system",
+        "description": "Device specifications, rename PC, Omarchy specifications",
+        "keywords": "about pc specs specifications computer name hostname rename version processor ram memory graphics",
+        "page": "system/about",
+        "path": [
+            "System"
+        ],
+        "setting": "",
+        "title": "About"
+    },
+    {
+        "category": "system",
+        "description": "Processor, memory, graphics, storage",
+        "keywords": "specs processor cpu ram memory graphics gpu storage model system type",
+        "page": "system/about",
+        "path": [
+            "System",
+            "About"
+        ],
+        "setting": "Device specifications",
+        "title": "Device specifications"
+    },
+    {
+        "category": "system",
+        "description": "Version, channel, kernel, Hyprland",
+        "keywords": "omarchy version channel kernel linux hyprland build edition",
+        "page": "system/about",
+        "path": [
+            "System",
+            "About"
+        ],
+        "setting": "Omarchy specifications",
+        "title": "Omarchy specifications"
+    },
+    {
+        "category": "system",
+        "description": "Omarchy's About, with everything fastfetch knows about this PC",
+        "keywords": "fastfetch neofetch system information about omarchy",
+        "page": "system/about",
+        "path": [
+            "System",
+            "About"
+        ],
+        "setting": "System information",
+        "title": "System information"
+    },
+    {
+        "category": "system",
+        "description": "How to use Omarchy, in your language",
+        "keywords": "manual help documentation guide",
+        "page": "system/about",
+        "path": [
+            "System",
+            "About"
+        ],
+        "setting": "Omarchy manual",
+        "title": "Omarchy manual"
+    },
+    {
+        "category": "system",
+        "description": "Cut and copy history, clear",
+        "keywords": "clipboard copy paste history clear cut",
+        "page": "system/clipboard",
+        "path": [
+            "System"
+        ],
+        "setting": "",
+        "title": "Clipboard"
+    },
+    {
+        "category": "system",
+        "description": "Everything you copy is kept to paste again later",
+        "keywords": "clipboard history paste previous win v super ctrl v",
+        "page": "system/clipboard",
+        "path": [
+            "System",
+            "Clipboard"
+        ],
+        "setting": "Clipboard history",
+        "title": "Clipboard history"
+    },
+    {
+        "category": "system",
+        "description": "So it can't be pasted anywhere",
+        "keywords": "clear clipboard empty copied password",
+        "page": "system/clipboard",
+        "path": [
+            "System",
+            "Clipboard"
+        ],
+        "setting": "Clear what's copied now",
+        "title": "Clear what's copied now"
+    },
+    {
+        "category": "system",
+        "description": "Open the history and use its delete button, at the top right, to remove everything in it.",
+        "keywords": "clear delete clipboard history everything",
+        "page": "system/clipboard",
+        "path": [
+            "System",
+            "Clipboard"
+        ],
+        "setting": "Clear clipboard history",
+        "title": "Clear clipboard history"
+    },
+    {
+        "category": "system",
+        "description": "The same keys in every app, the terminal too",
+        "keywords": "copy paste keys shortcuts super c super v universal terminal",
+        "page": "system/clipboard",
+        "path": [
+            "System",
+            "Clipboard"
+        ],
+        "setting": "Keyboard shortcuts",
+        "title": "Keyboard shortcuts"
+    },
+    {
+        "category": "system",
+        "description": "Snap windows, desktops, task switching",
+        "keywords": "multitasking snap desktops workspaces alt tab task view switch windows",
+        "page": "system/multitasking",
+        "path": [
+            "System"
+        ],
+        "setting": "",
+        "title": "Multitasking"
+    },
+    {
+        "category": "system",
+        "description": "Drag a window to an edge or corner, snap layouts, snap assist",
+        "keywords": "snap layouts assist edges corners maximize drag",
+        "page": "system/multitasking",
+        "path": [
+            "System",
+            "Multitasking"
+        ],
+        "setting": "Snap windows",
+        "title": "Snap windows"
+    },
+    {
+        "category": "system",
+        "description": "Each of Omarchy's workspaces is a desktop with its own windows",
+        "keywords": "virtual desktops workspaces task view",
+        "page": "system/multitasking",
+        "path": [
+            "System",
+            "Multitasking"
+        ],
+        "setting": "Desktops",
+        "title": "Desktops"
+    },
+    {
+        "category": "system",
+        "description": "The desktop button beside Start, to see, add and switch desktops",
+        "keywords": "task view button taskbar workspaces desktops",
+        "page": "system/multitasking",
+        "path": [
+            "System",
+            "Multitasking"
+        ],
+        "setting": "Desktops on the taskbar",
+        "title": "Desktops on the taskbar"
+    },
+    {
+        "category": "system",
+        "description": "Windows, tiling, floating or scrolling, for desktops without their own (Super + L changes one)",
+        "keywords": "layout tiling floating scrolling dwindle default workspace layout",
+        "page": "system/multitasking",
+        "path": [
+            "System",
+            "Multitasking"
+        ],
+        "setting": "How windows are arranged on a desktop",
+        "title": "How windows are arranged on a desktop"
+    },
+    {
+        "category": "system",
+        "description": "On a Windows desktop, a picture of each open window to pick from. On Omarchy's layouts, the next window.",
+        "keywords": "alt tab switcher switch windows task switching",
+        "page": "system/multitasking",
+        "path": [
+            "System",
+            "Multitasking"
+        ],
+        "setting": "Alt + Tab",
+        "title": "Alt + Tab"
+    },
+    {
+        "category": "system",
+        "description": "Move between desktops and windows",
+        "keywords": "keys shortcuts workspace switch move window super number tab",
+        "page": "system/multitasking",
+        "path": [
+            "System",
+            "Multitasking"
+        ],
+        "setting": "Keyboard shortcuts",
+        "title": "Keyboard shortcuts"
+    },
+    {
+        "category": "system",
+        "description": "Alerts from apps and system, do not disturb",
+        "keywords": "notification alerts toasts banners dnd quiet",
+        "page": "system/notifications",
+        "path": [
+            "System"
+        ],
+        "setting": "",
+        "title": "Notifications"
+    },
+    {
+        "category": "system",
+        "description": "Notifications go straight to the history instead of showing. Urgent ones still show.",
+        "keywords": "dnd silence quiet focus mute notifications super ctrl alt comma",
+        "page": "system/notifications",
+        "path": [
+            "System",
+            "Notifications"
+        ],
+        "setting": "Do not disturb",
+        "title": "Do not disturb"
+    },
+    {
+        "category": "system",
+        "description": "Show the last few notifications again (Super + Shift + Alt + ,)",
+        "keywords": "history missed recent notifications center",
+        "page": "system/notifications",
+        "path": [
+            "System",
+            "Notifications"
+        ],
+        "setting": "Notification history",
+        "title": "Notification history"
+    },
+    {
+        "category": "system",
+        "description": "Clear every notification on screen (Super + Shift + ,)",
+        "keywords": "clear dismiss close notifications",
+        "page": "system/notifications",
+        "path": [
+            "System",
+            "Notifications"
+        ],
+        "setting": "Dismiss all notifications",
+        "title": "Dismiss all notifications"
+    },
+    {
+        "category": "system",
+        "description": "A notification for each crash, with a way to find out why",
+        "keywords": "crash capture core dump segfault notification diagnose",
+        "page": "system/notifications",
+        "path": [
+            "System",
+            "Notifications"
+        ],
+        "setting": "Tell me when a program crashes",
+        "title": "Tell me when a program crashes"
+    },
+    {
+        "category": "system",
+        "description": "Work the notifications without the mouse",
+        "keywords": "keys shortcuts keyboard notifications",
+        "page": "system/notifications",
+        "path": [
+            "System",
+            "Notifications"
+        ],
+        "setting": "Keyboard shortcuts",
+        "title": "Keyboard shortcuts"
+    },
+    {
+        "category": "system",
+        "description": "Screen and sleep, power mode, battery",
+        "keywords": "power battery sleep idle lock screensaver energy profile performance suspend hibernate",
+        "page": "system/power",
+        "path": [
+            "System"
+        ],
+        "setting": "",
+        "title": "Power"
+    },
+    {
+        "category": "system",
+        "description": "When the screensaver starts and the screen locks and turns off",
+        "keywords": "screen timeout idle lock turn off display screensaver sleep after minutes",
+        "page": "system/power",
+        "path": [
+            "System",
+            "Power"
+        ],
+        "setting": "Screen and sleep",
+        "title": "Screen and sleep"
+    },
+    {
+        "category": "system",
+        "description": "No screensaver and no locking while it's on, for a presentation or a long download (Super + Ctrl + I)",
+        "keywords": "caffeine keep awake inhibit idle presentation stay on",
+        "page": "system/power",
+        "path": [
+            "System",
+            "Power"
+        ],
+        "setting": "Stay awake",
+        "title": "Stay awake"
+    },
+    {
+        "category": "system",
+        "description": "Optimize your device based on power use and performance",
+        "keywords": "power mode profile performance balanced saver efficiency",
+        "page": "system/power",
+        "path": [
+            "System",
+            "Power"
+        ],
+        "setting": "Power mode",
+        "title": "Power mode"
+    },
+    {
+        "category": "system",
+        "description": "Suspend keeps your work in memory and uses a little power",
+        "keywords": "suspend sleep standby menu",
+        "page": "system/power",
+        "path": [
+            "System",
+            "Power"
+        ],
+        "setting": "Show Suspend in the power menu",
+        "title": "Show Suspend in the power menu"
+    },
+    {
+        "category": "system",
+        "description": "Save your work to the disk and turn the PC off",
+        "keywords": "hibernate hibernation swap resume",
+        "page": "system/power",
+        "path": [
+            "System",
+            "Power"
+        ],
+        "setting": "Hibernate",
+        "title": "Hibernate"
+    },
+    {
+        "category": "system",
+        "description": "Snapshots, advanced startup, reset",
+        "keywords": "recovery restore snapshot rollback undo update firmware bios uefi reset factory",
+        "page": "system/recovery",
+        "path": [
+            "System"
+        ],
+        "setting": "",
+        "title": "Recovery"
+    },
+    {
+        "category": "system",
+        "description": "Omarchy saves the system before every update. Your home folder isn't in them, so going back keeps your files.",
+        "keywords": "snapshot snapper btrfs backup list create",
+        "page": "system/recovery",
+        "path": [
+            "System",
+            "Recovery"
+        ],
+        "setting": "System snapshots",
+        "title": "System snapshots"
+    },
+    {
+        "category": "system",
+        "description": "Put the system back as it was before an update",
+        "keywords": "go back rollback restore snapshot previous version undo update",
+        "page": "system/recovery",
+        "path": [
+            "System",
+            "Recovery"
+        ],
+        "setting": "Go back",
+        "title": "Go back"
+    },
+    {
+        "category": "system",
+        "description": "Restart into the firmware settings (UEFI/BIOS)",
+        "keywords": "advanced startup uefi bios firmware setup boot restart secure boot",
+        "page": "system/recovery",
+        "path": [
+            "System",
+            "Recovery"
+        ],
+        "setting": "Advanced startup",
+        "title": "Advanced startup"
+    },
+    {
+        "category": "system",
+        "description": "Erase everything and return to a fresh Omarchy, as installed, before handing the PC on. Only for a PC installed from the Omarchy ISO.",
+        "keywords": "reset factory erase wipe reinstall fresh start sell",
+        "page": "system/recovery",
+        "path": [
+            "System",
+            "Recovery"
+        ],
+        "setting": "Reset this PC",
+        "title": "Reset this PC"
+    },
+    {
+        "category": "system",
+        "description": "Volume levels, output, input, sound devices",
+        "keywords": "audio speakers headphones volume microphone mic pipewire",
+        "page": "system/sound",
+        "path": [
+            "System"
+        ],
+        "setting": "",
+        "title": "Sound"
+    },
+    {
+        "category": "system",
+        "description": "Speakers, headphones, display audio",
+        "keywords": "output device default speakers headphones hdmi playback switch",
+        "page": "system/sound",
+        "path": [
+            "System",
+            "Sound"
+        ],
+        "setting": "Choose where to play sound",
+        "title": "Choose where to play sound"
+    },
+    {
+        "category": "system",
+        "description": "How loud sound plays",
+        "keywords": "volume loud quiet mute sound level",
+        "page": "system/sound",
+        "path": [
+            "System",
+            "Sound"
+        ],
+        "setting": "Volume",
+        "title": "Volume"
+    },
+    {
+        "category": "system",
+        "description": "Microphones and cameras",
+        "keywords": "input microphone mic recording default",
+        "page": "system/sound",
+        "path": [
+            "System",
+            "Sound"
+        ],
+        "setting": "Choose a device for speaking or recording",
+        "title": "Choose a device for speaking or recording"
+    },
+    {
+        "category": "system",
+        "description": "How loud the microphone records",
+        "keywords": "microphone volume mute mic level gain",
+        "page": "system/sound",
+        "path": [
+            "System",
+            "Sound"
+        ],
+        "setting": "Input volume",
+        "title": "Input volume"
+    },
+    {
+        "category": "system",
+        "description": "Each output's and input's own volume and mute",
+        "keywords": "devices properties levels per device",
+        "page": "system/sound",
+        "path": [
+            "System",
+            "Sound"
+        ],
+        "setting": "All sound devices",
+        "title": "All sound devices"
+    },
+    {
+        "category": "system",
+        "description": "Each app's volume, in Omarchy's audio panel (Super + Ctrl + A)",
+        "keywords": "mixer apps per app volume panel",
+        "page": "system/sound",
+        "path": [
+            "System",
+            "Sound"
+        ],
+        "setting": "Volume mixer",
+        "title": "Volume mixer"
+    },
+    {
+        "category": "system",
+        "description": "When sound stops or a USB device stops answering. Playing sound stops for a moment.",
+        "keywords": "troubleshoot fix sound not working pipewire wireplumber reset",
+        "page": "system/sound",
+        "path": [
+            "System",
+            "Sound"
+        ],
+        "setting": "Restart audio",
+        "title": "Restart audio"
+    },
+    {
+        "category": "system",
+        "description": "Storage space, drives, cleanup",
+        "keywords": "disk space drive free full cleanup storage sense du",
+        "page": "system/storage",
+        "path": [
+            "System"
+        ],
+        "setting": "",
+        "title": "Storage"
+    },
+    {
+        "category": "system",
+        "description": "How full the drive Omarchy is on is",
+        "keywords": "c drive system disk used free capacity",
+        "page": "system/storage",
+        "path": [
+            "System",
+            "Storage"
+        ],
+        "setting": "System drive",
+        "title": "System drive"
+    },
+    {
+        "category": "system",
+        "description": "Old package downloads that updates leave behind",
+        "keywords": "pacman cache paccache prune clean packages downloads updates free space",
+        "page": "system/storage",
+        "path": [
+            "System",
+            "Storage"
+        ],
+        "setting": "Package cache",
+        "title": "Package cache"
+    },
+    {
+        "category": "system",
+        "description": "Files you deleted, kept until you empty it",
+        "keywords": "trash recycle bin empty deleted files",
+        "page": "system/storage",
+        "path": [
+            "System",
+            "Storage"
+        ],
+        "setting": "Trash",
+        "title": "Trash"
+    },
+    {
+        "category": "system",
+        "description": "Snapshots taken before each update, on the system drive",
+        "keywords": "snapshots snapper btrfs restore",
+        "page": "system/storage",
+        "path": [
+            "System",
+            "Storage"
+        ],
+        "setting": "System snapshots",
+        "title": "System snapshots"
+    },
+    {
+        "category": "time",
+        "description": "Date and time, language, region, typing",
+        "keywords": "time date clock timezone language region format keyboard typing",
+        "page": "time",
+        "path": [
+        ],
+        "setting": "",
+        "title": "Time & language"
+    },
+    {
+        "category": "time",
+        "description": "Time zone, setting the clock automatically, the taskbar clock",
+        "keywords": "date time clock timezone ntp sync 24 hour",
+        "page": "time",
+        "path": [
+            "Time & language"
+        ],
+        "setting": "Date & time",
+        "title": "Date & time"
+    },
+    {
+        "category": "time",
+        "description": "Omarchy's language, and how dates, times and numbers are written",
+        "keywords": "language region format locale display language",
+        "page": "time",
+        "path": [
+            "Time & language"
+        ],
+        "setting": "Language & region",
+        "title": "Language & region"
+    },
+    {
+        "category": "time",
+        "description": "Keyboard layouts, input methods, the compose key",
+        "keywords": "typing keyboard layout input method compose",
+        "page": "time",
+        "path": [
+            "Time & language"
+        ],
+        "setting": "Typing",
+        "title": "Typing"
+    },
+    {
+        "category": "time",
+        "description": "Time zone, setting the clock automatically, the taskbar clock",
+        "keywords": "date time clock timezone time zone ntp network time sync automatic manual 24 hour 12 hour seconds taskbar clock",
+        "page": "time/datetime",
+        "path": [
+            "Time & language"
+        ],
+        "setting": "",
+        "title": "Date & time"
+    },
+    {
+        "category": "time",
+        "description": "Keep the clock right with network time",
+        "keywords": "ntp network time automatic sync timesyncd",
+        "page": "time/datetime",
+        "path": [
+            "Time & language",
+            "Date & time"
+        ],
+        "setting": "Set time automatically",
+        "title": "Set time automatically"
+    },
+    {
+        "category": "time",
+        "description": "",
+        "keywords": "time zone timezone city region utc offset",
+        "page": "time/datetime",
+        "path": [
+            "Time & language",
+            "Date & time"
+        ],
+        "setting": "Time zone",
+        "title": "Time zone"
+    },
+    {
+        "category": "time",
+        "description": "Change the clock by hand",
+        "keywords": "set date time manually change clock",
+        "page": "time/datetime",
+        "path": [
+            "Time & language",
+            "Date & time"
+        ],
+        "setting": "Set the date and time manually",
+        "title": "Set the date and time manually"
+    },
+    {
+        "category": "time",
+        "description": "Sync the clock with the time server",
+        "keywords": "sync time now server ntp",
+        "page": "time/datetime",
+        "path": [
+            "Time & language",
+            "Date & time"
+        ],
+        "setting": "Sync now",
+        "title": "Sync now"
+    },
+    {
+        "category": "time",
+        "description": "How the clock beside the system tray shows the time",
+        "keywords": "24 hour 12 hour am pm clock format military",
+        "page": "time/datetime",
+        "path": [
+            "Time & language",
+            "Date & time"
+        ],
+        "setting": "Time format",
+        "title": "Time format"
+    },
+    {
+        "category": "time",
+        "description": "",
+        "keywords": "seconds clock taskbar",
+        "page": "time/datetime",
+        "path": [
+            "Time & language",
+            "Date & time"
+        ],
+        "setting": "Show seconds in the taskbar clock",
+        "title": "Show seconds in the taskbar clock"
+    },
+    {
+        "category": "time",
+        "description": "Omarchy's language, and how dates, times and numbers are written",
+        "keywords": "language display language locale region regional format date format number format translation",
+        "page": "time/language",
+        "path": [
+            "Time & language"
+        ],
+        "setting": "",
+        "title": "Language & region"
+    },
+    {
+        "category": "time",
+        "description": "Menus, the bar, notifications and Omarchy's apps appear in this language",
+        "keywords": "display language translation interface",
+        "page": "time/language",
+        "path": [
+            "Time & language",
+            "Language & region"
+        ],
+        "setting": "Omarchy display language",
+        "title": "Omarchy display language"
+    },
+    {
+        "category": "time",
+        "description": "How dates, times, numbers and units are written",
+        "keywords": "region format date time number currency units measurement locale",
+        "page": "time/language",
+        "path": [
+            "Time & language",
+            "Language & region"
+        ],
+        "setting": "Regional format",
+        "title": "Regional format"
+    },
+    {
+        "category": "time",
+        "description": "Keyboard layouts, input methods, the compose key",
+        "keywords": "typing keyboard layout language input method ime japanese korean chinese compose key switch layout",
+        "page": "time/typing",
+        "path": [
+            "Time & language"
+        ],
+        "setting": "",
+        "title": "Typing"
+    },
+    {
+        "category": "time",
+        "description": "Another language's keys, or Dvorak or Colemak",
+        "keywords": "add keyboard layout language dvorak colemak azerty qwertz",
+        "page": "time/typing",
+        "path": [
+            "Time & language",
+            "Typing"
+        ],
+        "setting": "Add a keyboard layout",
+        "title": "Add a keyboard layout"
+    },
+    {
+        "category": "time",
+        "description": "Type Japanese, Korean or Chinese",
+        "keywords": "input method ime fcitx japanese korean chinese mozc hangul pinyin",
+        "page": "time/typing",
+        "path": [
+            "Time & language",
+            "Typing"
+        ],
+        "setting": "Input methods",
+        "title": "Input methods"
+    },
+    {
+        "category": "time",
+        "description": "Installs it and adds it, in a terminal that asks for your password",
+        "keywords": "add input method japanese korean chinese taiwan hong kong install",
+        "page": "time/typing",
+        "path": [
+            "Time & language",
+            "Typing"
+        ],
+        "setting": "Add an input method",
+        "title": "Add an input method"
+    },
+    {
+        "category": "time",
+        "description": "Type accented letters and symbols",
+        "keywords": "compose key accents special characters symbols",
+        "page": "time/typing",
+        "path": [
+            "Time & language",
+            "Typing"
+        ],
+        "setting": "Compose key",
+        "title": "Compose key"
+    },
+    {
+        "category": "updates",
+        "description": "Omarchy, packages, firmware",
+        "keywords": "update upgrade windows update omarchy packages pacman",
+        "page": "updates",
+        "path": [
+        ],
+        "setting": "",
+        "title": "Updates"
+    },
+    {
+        "category": "updates",
+        "description": "The version of Omarchy installed",
+        "keywords": "version omarchy release about",
+        "page": "updates",
+        "path": [
+            "Updates"
+        ],
+        "setting": "Omarchy version",
+        "title": "Omarchy version"
+    },
+    {
+        "category": "updates",
+        "description": "Stable gets tested releases; release candidates and edge get new things first",
+        "keywords": "channel stable rc edge insider preview beta release",
+        "page": "updates",
+        "path": [
+            "Updates"
+        ],
+        "setting": "Release channel",
+        "title": "Release channel"
+    },
+    {
+        "category": "updates",
+        "description": "What was installed, updated and removed, and when",
+        "keywords": "update history log pacman installed removed upgraded",
+        "page": "updates",
+        "path": [
+            "Updates"
+        ],
+        "setting": "Update history",
+        "title": "Update history"
+    },
+    {
+        "category": "updates",
+        "description": "AUR, firmware, dev tools, plugins, snapshots, cleaning up",
+        "keywords": "advanced aur firmware mise plugins orphans cache snapshot",
+        "page": "updates",
+        "path": [
+            "Updates"
+        ],
+        "setting": "Advanced options",
+        "title": "Advanced options"
+    },
+    {
+        "category": "updates",
+        "description": "The release notes",
+        "keywords": "release notes changelog what's new",
+        "page": "updates",
+        "path": [
+            "Updates"
+        ],
+        "setting": "What's new in Omarchy",
+        "title": "What's new in Omarchy"
+    },
+    {
+        "category": "updates",
+        "description": "AUR, firmware, dev tools, plugins, snapshots, cleaning up",
+        "keywords": "advanced update aur firmware fwupd mise plugins orphans cache snapshot",
+        "page": "updates/advanced",
+        "path": [
+            "Updates"
+        ],
+        "setting": "",
+        "title": "Advanced options"
+    },
+    {
+        "category": "updates",
+        "description": "Packages from the Arch User Repository, built on this computer",
+        "keywords": "aur yay arch user repository update",
+        "page": "updates/advanced",
+        "path": [
+            "Updates",
+            "Advanced options"
+        ],
+        "setting": "AUR packages",
+        "title": "AUR packages"
+    },
+    {
+        "category": "updates",
+        "description": "Updates for the computer's own firmware and devices, from fwupd",
+        "keywords": "firmware bios uefi fwupd lvfs",
+        "page": "updates/advanced",
+        "path": [
+            "Updates",
+            "Advanced options"
+        ],
+        "setting": "Firmware",
+        "title": "Firmware"
+    },
+    {
+        "category": "updates",
+        "description": "Languages and tools installed with mise: Node, Ruby, Python…",
+        "keywords": "mise dev tools node ruby python go update",
+        "page": "updates/advanced",
+        "path": [
+            "Updates",
+            "Advanced options"
+        ],
+        "setting": "Development tools",
+        "title": "Development tools"
+    },
+    {
+        "category": "updates",
+        "description": "Bar widgets and panels added from git",
+        "keywords": "plugins shell bar widgets update git",
+        "page": "updates/advanced",
+        "path": [
+            "Updates",
+            "Advanced options"
+        ],
+        "setting": "Shell plugins",
+        "title": "Shell plugins"
+    },
+    {
+        "category": "updates",
+        "description": "omarchy update takes one before it changes anything, to go back to",
+        "keywords": "snapshot snapper restore rollback btrfs backup",
+        "page": "updates/advanced",
+        "path": [
+            "Updates",
+            "Advanced options"
+        ],
+        "setting": "System snapshots",
+        "title": "System snapshots"
+    },
+    {
+        "category": "updates",
+        "description": "Packages installed for something since removed",
+        "keywords": "orphans unused packages remove clean",
+        "page": "updates/advanced",
+        "path": [
+            "Updates",
+            "Advanced options"
+        ],
+        "setting": "Packages nothing needs",
+        "title": "Packages nothing needs"
+    },
+    {
+        "category": "updates",
+        "description": "Old versions of packages kept to go back to",
+        "keywords": "package cache pacman clean prune disk space paccache",
+        "page": "updates/advanced",
+        "path": [
+            "Updates",
+            "Advanced options"
+        ],
+        "setting": "Package cache",
+        "title": "Package cache"
+    },
+    {
+        "category": "updates",
+        "description": "What was installed, updated and removed, and when",
+        "keywords": "update history log pacman installed removed upgraded versions",
+        "page": "updates/history",
+        "path": [
+            "Updates"
+        ],
+        "setting": "",
+        "title": "Update history"
+    }
+]

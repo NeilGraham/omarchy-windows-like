@@ -12,6 +12,8 @@ ItemDelegate {
     property string title
     property string description: ""
     property string iconPath: ""
+    // The lighter part of a two-tone icon (Icon.duo).
+    property string iconDuo: ""
     property string keywords: ""
     property bool clickable: false
     // The control at the end of the row.
@@ -21,6 +23,11 @@ ItemDelegate {
 
     // Search skips a card that's hidden for good (not just on another page).
     property bool searchable: true
+    // What search finds it by, when the title or description changes with
+    // what's there ("Checking…", "3 devices"): the index is written once,
+    // from a machine with nothing in it, so it must not depend on either.
+    property string searchTitle: title
+    property string searchDescription: description
     readonly property color tint: Material.foreground
 
     // Points a search result at this card.
@@ -61,13 +68,16 @@ ItemDelegate {
     }
 
     contentItem: ColumnLayout {
-        spacing: 10
+        // No gap for what's under the title while nothing is (a list
+        // folded away, or not filled yet).
+        spacing: belowColumn.implicitHeight > 0 ? 10 : 0
         RowLayout {
             Layout.fillWidth: true
             spacing: 16
             Icon {
                 visible: card.iconPath !== ""
                 path: card.iconPath
+                duo: card.iconDuo
                 color: theme.accent
                 size: 22
             }
@@ -94,12 +104,12 @@ ItemDelegate {
                 spacing: 12
             }
         }
+        // Always there (a hidden layout would never see what's put in it
+        // later); with nothing showing it is no height.
         ColumnLayout {
             id: belowColumn
             Layout.fillWidth: true
-            // Nothing under the title, or nothing showing (a list folded away),
-            // takes no room.
-            visible: children.length > 0 && implicitHeight > 0
+            visible: children.length > 0
         }
     }
 }

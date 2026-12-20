@@ -39,6 +39,13 @@ QString Backend::findDefaults() {
     return {};
 }
 
+QString Backend::pluginDirectory() const {
+    for (const QString &root : {qEnvironmentVariable("OMARCHY_WINDOWS_LIKE_ROOT"), QDir::homePath() + PluginDir})
+        if (!root.isEmpty() && QFileInfo::exists(root + "/manifest.json"))
+            return root;
+    return {};
+}
+
 // `omarchy-windows-like` is linked into ~/.local/bin by setup, which a
 // launcher's PATH may not include, so look there and in the plugin too.
 QString Backend::findApplyCommand() {
