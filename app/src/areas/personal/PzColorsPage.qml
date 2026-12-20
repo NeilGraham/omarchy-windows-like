@@ -6,9 +6,10 @@ import "Icons.js" as Icons
 import "PersonalIcons.js" as PIcons
 
 // Personalization > Colors. In Omarchy the colors are the theme's: whether
-// it is light or dark and its accent come with it, so those are shown as
-// they are, with the themes of the other kind a click away. What Omarchy
-// lets you set over any theme is here as well: how see-through windows are
+// it is light or dark and its accent come with it. Apps are told light or
+// dark apart from that, so the mode can be the theme's or one of your own
+// (personalization.mode, kept by omarchy-windows-like apply and its
+// theme-set hook). What Omarchy lets you set over any theme is here as well: how see-through windows are
 // (omarchy hyprland window transparency), their corners (omarchy hyprland
 // corners) and the bar's background (omarchy bar background).
 SettingsPage {
@@ -19,7 +20,6 @@ SettingsPage {
     description: qsTr("Light or dark, accent color, transparency effects, window corners")
     keywords: "color colour dark light mode accent transparency"
 
-    property var themes: []
     property string current: ""
     property bool light: false
     property var colorList: []
@@ -30,8 +30,6 @@ SettingsPage {
     property string error: ""
 
     readonly property string themeName: personal.nameOf(page.current)
-    readonly property var lightThemes: themes.filter(t => t.light)
-    readonly property var darkThemes: themes.filter(t => !t.light)
     // The palette's colors (not its mode), accent first.
     readonly property var swatches: colorList.filter(p => /^#[0-9a-fA-F]{6,8}$/.test(p.color))
 
@@ -40,10 +38,6 @@ SettingsPage {
         page.light = personal.currentThemeLight()
         page.colorList = personal.palette()
         desktop.reload()
-        sys.run(["omarchy", "theme", "list", "--folders"], (code, out) => {
-            if (code === 0)
-                page.themes = personal.describeThemes(out.split("\n"))
-        })
         read(["omarchy", "hyprland", "window", "transparency"], v => page.transparency = v)
         read(["omarchy", "hyprland", "corners"], v => page.corners = v)
         read(["omarchy", "bar", "background"], v => page.barBackground = v)
@@ -80,29 +74,18 @@ SettingsPage {
         onClosed: page.error = ""
     }
 
-    PzExpanderCard {
+    SettingChoice {
+        path: "personalization.mode"
         iconPath: PIcons.mode
         iconDuo: PIcons.modeDuo
         title: qsTr("Choose your mode")
-        description: qsTr("Each Omarchy theme is light or dark. To switch, pick a theme of the other kind.")
-        keywords: "dark mode light mode night theme"
-
-        trailingItems: Label {
-            text: page.light ? qsTr("Light") : qsTr("Dark")
-            opacity: 0.8
-        }
-
-        Label {
-            Layout.fillWidth: true
-            text: page.light ? qsTr("Dark themes") : qsTr("Light themes")
-            opacity: 0.8
-        }
-        PzThemeGrid {
-            themes: page.light ? page.darkThemes : page.lightThemes
-            current: page.current
-            minimumTileWidth: 130
-            onApplied: page.refresh()
-        }
+        description: qsTr("Light or dark for your apps and the websites in them. The desktop, bar and terminals keep the theme's colors.")
+        keywords: "dark mode light mode night theme apps websites"
+        options: [
+            { value: "theme", label: page.current === "" ? qsTr("The theme's") : page.light ? qsTr("The theme's (light)") : qsTr("The theme's (dark)") },
+            { value: "light", label: qsTr("Light") },
+            { value: "dark", label: qsTr("Dark") }
+        ]
     }
 
     ChoiceCard {

@@ -5,7 +5,9 @@ opens Accounts), a search box, and the categories down the left; the current
 page on the right under a large title (with the pages above it before it,
 each a link back), its settings in cards, a picture of what it's about at the
 top of each category. Every icon is drawn in two tones of the Omarchy theme's
-accent, and the window follows the theme live, light themes too.
+accent, and the window follows the theme live, light themes too. It fits half
+of a small screen: the categories get slimmer, then go behind a menu button
+(☰) as on Windows, and wide controls go under their words.
 
 Each setting does what Omarchy itself does: the `omarchy` commands where there
 is one (`omarchy bluetooth`, `omarchy network wifi`, `omarchy powerprofiles`,
@@ -44,10 +46,14 @@ backlight, Bluetooth) isn't offered.
   password and its QR code, the band), **Ethernet** (automatic or manual
   addresses), **VPN** (Tailscale and NetworkManager's), airplane mode and
   **Advanced** (adapters, DNS servers, a speed test).
-- **Personalization**: the themes as pictures to pick from, **Background**
-  (the theme's pictures, or your own), **Colors** (light or dark, the accent,
-  transparency, window corners, the bar's background), **Themes** (install
-  from git, remove, update), **Lock screen** (the screensaver and its text or
+- **Personalization**: the themes you use most as pictures to pick from (by
+  how long each has been on, which the shell plugin keeps in
+  `~/.local/state/omarchy-windows-like/theme-usage.json`), **Themes** (every
+  one; install from git, remove, update), **Background** (the theme's
+  pictures, or your own), **Colors** (light or dark for apps and websites,
+  the theme's or your own choice, kept through theme changes by a
+  `theme-set` hook; the accent, transparency, window corners, the bar's
+  background), **Lock screen** (the screensaver and its text or
   picture), **Fonts**, **App icons**, and Start and the taskbar (the plugin's
   page).
 - **Apps**: **Installed apps** (every app in the launcher with its size,
@@ -433,7 +439,8 @@ reply waits for the dialog. `omarchy-windows-like apply` puts it first in
 `~/.config/xdg-desktop-portal/hyprland-portals.conf`
 (`org.freedesktop.impl.portal.FileChooser=windowslike;…`, what was there
 before kept after it and put back when Files is picked) and restarts the
-portal when that changed. GTK 3 apps, Firefox and Electron apps only ask the
+portal when that changed. The portal waits for the service as it starts, so
+the service asks the portal nothing then (no Qt platform theme). GTK 3 apps, Firefox and Electron apps only ask the
 portal with `GTK_USE_PORTAL=1`, and GTK 4 apps with `GDK_DEBUG=portals`:
 apply sets both for the session (`systemctl --user set-environment`) and
 from the next login (`~/.config/uwsm/env.d/50-windows-like-file-chooser`).

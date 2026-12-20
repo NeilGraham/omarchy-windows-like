@@ -27,7 +27,9 @@ Item {
         if (grid.limit <= 0)
             return list
         const now = list.filter(t => t.id === grid.current)
-        return now.concat(list.filter(t => t.id !== grid.current)).slice(0, grid.limit)
+        // Whole rows of them.
+        const count = Math.max(grid.columns, Math.floor(grid.limit / grid.columns) * grid.columns)
+        return now.concat(list.filter(t => t.id !== grid.current)).slice(0, count)
     }
     readonly property int columns: Math.max(2, Math.floor((width + spacing) / (minimumTileWidth + spacing)))
     readonly property real tileWidth: (width - (columns - 1) * spacing) / columns

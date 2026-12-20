@@ -161,6 +161,24 @@ QVariantList Personal::describeThemes(const QStringList &slugs) const {
     return out;
 }
 
+QStringList Personal::favoriteThemes(const QStringList &ids) const {
+    static const QStringList recommended = {"tokyo-night", "catppuccin", "everforest", "gruvbox", "rose-pine", "nord", "kanagawa"};
+    const QJsonObject usage = QJsonDocument::fromJson(
+        readText(m_home + "/.local/state/omarchy-windows-like/theme-usage.json").toUtf8()).object();
+    const auto rank = [&](const QString &id) {
+        if (QFileInfo::exists(state("theme-backgrounds/" + id)))
+            return -1;
+        const qsizetype at = recommended.indexOf(id);
+        return int(at < 0 ? recommended.size() : at);
+    };
+    QStringList out = ids;
+    std::stable_sort(out.begin(), out.end(), [&](const QString &a, const QString &b) {
+        const double ua = usage.value(a).toDouble(), ub = usage.value(b).toDouble();
+        return ua != ub ? ua > ub : rank(a) < rank(b);
+    });
+    return out;
+}
+
 QString Personal::currentTheme() const {
     return readText(state("current/theme.name")).trimmed();
 }

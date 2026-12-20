@@ -2272,6 +2272,17 @@
     },
     {
         "category": "personalization",
+        "description": "All themes, install from git, remove",
+        "keywords": "theme install download remove delete update git",
+        "page": "personalization",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "Themes",
+        "title": "Themes"
+    },
+    {
+        "category": "personalization",
         "description": "Your theme's pictures, your own picture, intros",
         "keywords": "wallpaper desktop picture image photo slideshow",
         "page": "personalization",
@@ -2291,17 +2302,6 @@
         ],
         "setting": "Colors",
         "title": "Colors"
-    },
-    {
-        "category": "personalization",
-        "description": "All themes, install from git, remove",
-        "keywords": "theme install download remove delete update git",
-        "page": "personalization",
-        "path": [
-            "Personalization"
-        ],
-        "setting": "Themes",
-        "title": "Themes"
     },
     {
         "category": "personalization",
@@ -2418,8 +2418,8 @@
     },
     {
         "category": "personalization",
-        "description": "Each Omarchy theme is light or dark. To switch, pick a theme of the other kind.",
-        "keywords": "dark mode light mode night theme",
+        "description": "Light or dark for your apps and the websites in them. The desktop, bar and terminals keep the theme's colors.",
+        "keywords": "dark mode light mode night theme apps websites",
         "page": "personalization/colors",
         "path": [
             "Personalization",

@@ -1491,6 +1491,43 @@ Item {
     readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy-windows-like"
     property string look: ""
 
+    // How long each theme has been on, in five minutes each, for Settings'
+    // themes used most (theme-usage.json; Omarchy keeps no count). By time
+    // rather than by switches, so trying a few on doesn't count for much.
+    property var themeUsage: null
+    FileView {
+        id: themeUsageFile
+        path: root.stateDir + "/theme-usage.json"
+        printErrors: false
+        atomicWrites: true
+        onLoaded: {
+            try {
+                root.themeUsage = JSON.parse(text()) || {};
+            } catch (e) {
+                root.themeUsage = {};
+            }
+        }
+        onLoadFailed: root.themeUsage = {}
+    }
+    FileView {
+        id: themeNameFile
+        path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy/current/theme.name"
+        printErrors: false
+        onLoaded: {
+            var name = text().trim();
+            if (name === "" || root.themeUsage === null)
+                return;
+            root.themeUsage = Model.countUse(root.themeUsage, name);
+            themeUsageFile.setText(JSON.stringify(root.themeUsage) + "\n");
+        }
+    }
+    Timer {
+        interval: 5 * 60 * 1000
+        repeat: true
+        running: true
+        onTriggered: themeNameFile.reload()
+    }
+
     FileView {
         id: shellTomlFile
         path: root.omarchyConfigDir + "/shell.toml"

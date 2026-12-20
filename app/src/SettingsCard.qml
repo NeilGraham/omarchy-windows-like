@@ -29,6 +29,9 @@ ItemDelegate {
     property string searchTitle: title
     property string searchDescription: description
     readonly property color tint: Material.foreground
+    // On a narrow card a wide control (a drop-down, a slider) goes under the
+    // words, which would be squeezed beside it.
+    readonly property bool stacked: trailingRow.implicitWidth > 170 && width - trailingRow.implicitWidth < 290
 
     // Points a search result at this card.
     function flash() { flashAnimation.restart() }
@@ -71,10 +74,13 @@ ItemDelegate {
         // No gap for what's under the title while nothing is (a list
         // folded away, or not filled yet).
         spacing: belowColumn.implicitHeight > 0 ? 10 : 0
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
-            spacing: 16
+            columnSpacing: 16
+            rowSpacing: 10
             Icon {
+                Layout.row: 0
+                Layout.column: 0
                 visible: card.iconPath !== ""
                 path: card.iconPath
                 duo: card.iconDuo
@@ -82,6 +88,8 @@ ItemDelegate {
                 size: 22
             }
             ColumnLayout {
+                Layout.row: 0
+                Layout.column: 1
                 Layout.fillWidth: true
                 spacing: 2
                 Label {
@@ -101,6 +109,9 @@ ItemDelegate {
             }
             RowLayout {
                 id: trailingRow
+                Layout.row: card.stacked ? 1 : 0
+                Layout.column: card.stacked ? 1 : 2
+                Layout.alignment: card.stacked ? Qt.AlignLeft : Qt.AlignRight | Qt.AlignVCenter
                 spacing: 12
             }
         }

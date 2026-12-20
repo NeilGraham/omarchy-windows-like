@@ -235,13 +235,13 @@ BarWidget {
 
   function iconFor(entry, appId) {
     var name = entry && entry.icon ? entry.icon : String(appId || "") || "application-x-executable"
-    if (name === "windows-like-settings" && root.settingsIcon !== "")
+    if (name === "windows-like-settings")
       return root.settingsIcon
-    if (name === "windows-like-task-manager" && root.taskManagerIcon !== "")
+    if (name === "windows-like-task-manager")
       return root.taskManagerIcon
-    if (name === "windows-like-file-explorer" && root.fileExplorerIcon !== "")
+    if (name === "windows-like-file-explorer")
       return root.fileExplorerIcon
-    if (name === "windows-like-this-pc" && root.thisPcIcon !== "")
+    if (name === "windows-like-this-pc")
       return root.thisPcIcon
     if (root.appLibrary)
       return root.appLibrary.iconSource(name)
@@ -533,7 +533,7 @@ BarWidget {
   }
 
   Component.onCompleted: {
-    root.writeSettingsIcon()
+    root.writeLauncherIcons()
     root.widgetHost = root.findWidgetHost()
     root.shownItems = root.arranged
     if (root.part === "apps")
@@ -996,8 +996,8 @@ BarWidget {
 
   // ---------- The Settings app's icon, in the theme's colors ----------
   //
-  // A flat gear in the Omarchy theme's accent color (Glyphs.js), written
-  // again whenever the theme changes: for the taskbar and Start, and over the
+  // A flat gear in the Omarchy theme's accent color (Glyphs.js), drawn again
+  // whenever the theme changes: for the taskbar and Start, and over the
   // package's own icon in the user's icon folder, for the app launcher and
   // everything else that shows the app.
 
@@ -1013,7 +1013,6 @@ BarWidget {
   readonly property string themeAccent: root.hexOf(Commons.Color.accent)
   readonly property string themeText: root.hexOf(Commons.Color.foreground)
   readonly property string iconColors: root.themeAccent.slice(1) + root.themeText.slice(1)
-  property string settingsIcon: ""
   // What apps opened lately, for the jump lists on the buttons' menus
   // (Model.recentFiles).
   property string recentText: ""
@@ -1025,92 +1024,62 @@ BarWidget {
     onFileChanged: reload()
   }
 
-  readonly property string settingsIconPath: Quickshell.env("HOME") + "/.local/state/omarchy-windows-like/settings-icon.svg"
-
-  FileView {
-    id: settingsIconFile
-    path: root.writesIcons ? root.settingsIconPath : ""
-    printErrors: false
-    atomicWrites: true
-    // A query that changes with the color, so the image is read again.
-    onSaved: root.settingsIcon = "file://" + root.settingsIconPath + "?" + root.iconColors
+  // The drawing itself, not a file of it: several taskbars wrote the same
+  // file, and when themes changed quickly a picture in the old colors could
+  // be read, and kept, as the new one.
+  function drawn(svg) {
+    return "data:image/svg+xml," + encodeURIComponent(svg)
   }
+  readonly property string settingsIcon: root.drawn(Glyphs.settingsSvg(root.themeAccent, root.themeText))
+  // Task Manager's, File Explorer's and This PC's, the same way.
+  readonly property string taskManagerIcon: root.drawn(Glyphs.taskManagerSvg(root.themeAccent, root.themeText))
+  readonly property string fileExplorerIcon: root.drawn(Glyphs.fileExplorerSvg(root.themeAccent, root.themeText))
+  readonly property string thisPcIcon: root.drawn(Glyphs.thisPcSvg(root.themeAccent, root.themeText))
 
+  // The launcher's, in the icon folder: written once the colors have settled.
+  readonly property string iconFolder: (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/icons/hicolor/scalable/apps/"
   FileView {
     id: launcherIconFile
-    path: root.writesIcons ? (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/icons/hicolor/scalable/apps/windows-like-settings.svg" : ""
+    path: root.writesIcons ? root.iconFolder + "windows-like-settings.svg" : ""
     printErrors: false
     atomicWrites: true
   }
-
-  // Task Manager's icon, the same way.
-  property string taskManagerIcon: ""
-  readonly property string taskManagerIconPath: Quickshell.env("HOME") + "/.local/state/omarchy-windows-like/task-manager-icon.svg"
-
-  FileView {
-    id: taskManagerIconFile
-    path: root.writesIcons ? root.taskManagerIconPath : ""
-    printErrors: false
-    atomicWrites: true
-    onSaved: root.taskManagerIcon = "file://" + root.taskManagerIconPath + "?" + root.iconColors
-  }
-
   FileView {
     id: taskManagerLauncherIconFile
-    path: root.writesIcons ? (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/icons/hicolor/scalable/apps/windows-like-task-manager.svg" : ""
+    path: root.writesIcons ? root.iconFolder + "windows-like-task-manager.svg" : ""
     printErrors: false
     atomicWrites: true
-  }
-
-  // File Explorer's and This PC's, the same way.
-  property string fileExplorerIcon: ""
-  readonly property string fileExplorerIconPath: Quickshell.env("HOME") + "/.local/state/omarchy-windows-like/file-explorer-icon.svg"
-  FileView {
-    id: fileExplorerIconFile
-    path: root.writesIcons ? root.fileExplorerIconPath : ""
-    printErrors: false
-    atomicWrites: true
-    onSaved: root.fileExplorerIcon = "file://" + root.fileExplorerIconPath + "?" + root.iconColors
   }
   FileView {
     id: fileExplorerLauncherIconFile
-    path: root.writesIcons ? (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/icons/hicolor/scalable/apps/windows-like-file-explorer.svg" : ""
+    path: root.writesIcons ? root.iconFolder + "windows-like-file-explorer.svg" : ""
     printErrors: false
     atomicWrites: true
-  }
-  property string thisPcIcon: ""
-  readonly property string thisPcIconPath: Quickshell.env("HOME") + "/.local/state/omarchy-windows-like/this-pc-icon.svg"
-  FileView {
-    id: thisPcIconFile
-    path: root.writesIcons ? root.thisPcIconPath : ""
-    printErrors: false
-    atomicWrites: true
-    onSaved: root.thisPcIcon = "file://" + root.thisPcIconPath + "?" + root.iconColors
   }
   FileView {
     id: thisPcLauncherIconFile
-    path: root.writesIcons ? (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/icons/hicolor/scalable/apps/windows-like-this-pc.svg" : ""
+    path: root.writesIcons ? root.iconFolder + "windows-like-this-pc.svg" : ""
     printErrors: false
     atomicWrites: true
   }
 
-  function writeSettingsIcon() {
-    if (!root.writesIcons)
-      return
-    var svg = Glyphs.settingsSvg(root.themeAccent, root.themeText)
-    settingsIconFile.setText(svg)
-    launcherIconFile.setText(svg)
-    var taskManager = Glyphs.taskManagerSvg(root.themeAccent, root.themeText)
-    taskManagerIconFile.setText(taskManager)
-    taskManagerLauncherIconFile.setText(taskManager)
-    var explorer = Glyphs.fileExplorerSvg(root.themeAccent, root.themeText)
-    fileExplorerIconFile.setText(explorer)
-    fileExplorerLauncherIconFile.setText(explorer)
-    var thisPc = Glyphs.thisPcSvg(root.themeAccent, root.themeText)
-    thisPcIconFile.setText(thisPc)
-    thisPcLauncherIconFile.setText(thisPc)
+  Timer {
+    id: launcherIcons
+    interval: 400
+    onTriggered: {
+      if (!root.writesIcons)
+        return
+      launcherIconFile.setText(Glyphs.settingsSvg(root.themeAccent, root.themeText))
+      taskManagerLauncherIconFile.setText(Glyphs.taskManagerSvg(root.themeAccent, root.themeText))
+      fileExplorerLauncherIconFile.setText(Glyphs.fileExplorerSvg(root.themeAccent, root.themeText))
+      thisPcLauncherIconFile.setText(Glyphs.thisPcSvg(root.themeAccent, root.themeText))
+    }
   }
-  onIconColorsChanged: root.writeSettingsIcon()
+  function writeLauncherIcons() {
+    if (root.writesIcons)
+      launcherIcons.restart()
+  }
+  onIconColorsChanged: root.writeLauncherIcons()
 
   // ---------- Right-click on the taskbar ----------
   //

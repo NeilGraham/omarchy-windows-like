@@ -50,7 +50,11 @@ SettingsPage {
         themes.light = personal.currentThemeLight()
         sys.run(["omarchy", "theme", "list", "--folders"], (code, out) => {
             if (code === 0)
-                themes.list = personal.describeThemes(out.split("\n"))
+{
+                const list = personal.describeThemes(out.split("\n"))
+                // The ones used most first.
+                themes.list = personal.favoriteThemes(list.map(t => t.id)).map(id => list.find(t => t.id === id))
+            }
         })
         sys.run(["omarchy", "theme", "bg", "current"], (code, out) => page.wallpaper = code === 0 ? out.trim() : "")
         sys.run(["df", "-B1", "--output=used,size", "/"], (code, out) => {

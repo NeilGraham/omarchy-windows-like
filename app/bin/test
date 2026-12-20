@@ -22,6 +22,11 @@ done
 # Search's index is current: every page can be made, and what it finds on
 # them is what config/settings-index.json says (app/bin/search-index writes it).
 "$ROOT/bin/build" >/dev/null
+# File Explorer's dialogs for other apps, on buses of their own: asked as the
+# portal asks, and started while the portal answers nobody.
+dbus-run-session -- python3 -I "$ROOT/tests/file_chooser_service.py" "$ROOT/build/windows-like-settings"
+dbus-run-session -- python3 "$ROOT/tests/file_chooser_startup.py" "$ROOT/build/windows-like-settings"
+
 fresh="$(mktemp)"
 QT_QPA_PLATFORM=offscreen "$ROOT/build/windows-like-settings" --search-index "$fresh"
 if ! cmp -s "$fresh" "$ROOT/../config/settings-index.json"; then

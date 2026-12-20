@@ -45,6 +45,8 @@ HYPR_STUB="$HYPR_DIR/windows-like.lua"
 REQUIRE_LINE='require("hypr.windows-like")'
 HOOK_NAME="omarchy-windows-like-rebuild"
 HOOK_FILE="$HOME/.config/omarchy/hooks/post-update.d/$HOOK_NAME"
+# Puts the chosen light or dark mode back after a theme change (apply_mode).
+MODE_HOOK="$HOME/.config/omarchy/hooks/theme-set.d/omarchy-windows-like-mode"
 BIN_LINK="$HOME/.local/bin/omarchy-windows-like"
 BASHRC="$HOME/.bashrc"
 # Ctrl + T opens a tab in foot, so fzf's file picker also gets Alt + T.
@@ -838,6 +840,38 @@ migrate_settings() {
     "$SETTINGS" >"$tmp" && mv -f "$tmp" "$SETTINGS" || rm -f "$tmp"
 }
 
+# Light or dark for apps and websites (personalization.mode): what GTK apps
+# read, and browsers through the portal. Omarchy sets both to the theme's at
+# every theme change and then runs its theme-set hooks, so a mode of one's own
+# has a hook that sets it again.
+tell_mode() {
+  command -v gsettings >/dev/null || return 0
+  local gtk=Adwaita
+  [[ $1 == dark ]] && gtk=Adwaita-dark
+  gsettings set org.gnome.desktop.interface color-scheme "prefer-$1" 2>/dev/null || true
+  gsettings set org.gnome.desktop.interface gtk-theme "$gtk" 2>/dev/null || true
+}
+
+apply_mode() {
+  local mode
+  mode=$(setting '.personalization.mode // "theme"')
+  if [[ $mode == light || $mode == dark ]]; then
+    mkdir -p "$(dirname "$MODE_HOOK")"
+    printf '#!/bin/bash\n# Apps stay in the mode chosen in Settings > Personalization > Colors.\nexec "%s/bin/omarchy-windows-like" mode\n' "$REPO" >"$MODE_HOOK"
+    chmod 755 "$MODE_HOOK"
+    tell_mode "$mode"
+  else
+    restore_mode
+  fi
+}
+
+# Back to the theme's own, when it was ever changed.
+restore_mode() {
+  [[ -e $MODE_HOOK ]] || return 0
+  rm -f "$MODE_HOOK"
+  omarchy-theme-set-gnome 2>/dev/null || true
+}
+
 cmd_apply() {
   command -v jq >/dev/null || fail "jq is required"
   seed_settings
@@ -848,6 +882,7 @@ cmd_apply() {
   apply_compatibility
   apply_open
   apply_file_manager
+  apply_mode
   if command -v hyprctl >/dev/null && hyprctl version >/dev/null 2>&1; then
     hyprctl reload >/dev/null
   fi
@@ -1087,6 +1122,7 @@ cmd_uninstall() {
   "$COMPAT" compat associate remove 2>/dev/null || true
   "$REPO/bin/windows-like-open" associate off 2>/dev/null || true
   restore_file_manager
+  restore_mode
   remove_require
   remove_fzf_binding
   rm -f "$HYPR_STUB" "$HOOK_FILE"
@@ -1112,6 +1148,8 @@ case ${1:-} in
   run | compat) exec "$COMPAT" "$@" ;;
   status) cmd_status ;;
   uninstall) cmd_uninstall ;;
+  # From the theme-set hook.
+  mode) apply_mode ;;
   layout-changed) shift; cmd_layout_changed "$@" ;;
   minimize) shift; cmd_minimize "$@" ;;
   open) shift; exec "$REPO/bin/windows-like-open" "$@" ;;

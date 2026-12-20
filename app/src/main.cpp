@@ -213,6 +213,14 @@ int main(int argc, char *argv[]) {
             return fileManagerService(argc, argv);
     }
 
+    // The portal starts the file dialogs' service and waits for it, answering
+    // nobody meanwhile. Qt's platform themes ask the portal things as the app
+    // starts, so each would wait for the other until the portal gave up (25 s)
+    // and had no file dialogs at all. The dialog has its own theme: no other.
+    for (int i = 1; i < argc; ++i)
+        if (qstrcmp(argv[i], "--file-chooser-service") == 0)
+            qputenv("QT_QPA_PLATFORMTHEME", "none");
+
     QGuiApplication app(argc, argv);
     app.setApplicationName("windows-like-settings");
     app.setApplicationVersion("0.4.0");

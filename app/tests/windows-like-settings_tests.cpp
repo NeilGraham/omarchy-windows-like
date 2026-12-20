@@ -629,6 +629,20 @@ hl.monitor({ output = "desc:LG 27GP850", mode = "2560x1440@60.00", position = "2
 
         QCOMPARE(window->property("title").toString(), QString("Settings"));
         QCOMPARE(window->property("categoryId").toString(), QString("home"));
+        // The navigation by the window's width: whole, slimmer, then behind
+        // its button, which a page opened puts away again.
+        window->setProperty("width", 1100);
+        QTRY_VERIFY(!eval("navSlim || navHidden").toBool());
+        window->setProperty("width", 756);
+        QTRY_VERIFY(eval("navSlim && !navHidden").toBool());
+        window->setProperty("width", 500);
+        QTRY_VERIFY(eval("navHidden && !navOpen").toBool());
+        eval("focusSearch()");
+        QVERIFY(eval("navOpen").toBool());
+        eval("go('system')");
+        QVERIFY(!eval("navOpen").toBool());
+        window->setProperty("width", 1100);
+        eval("go('home')");
         // Each category, and each page under Package, opens.
         for (const QString page : {"package", "package/windows", "personalization/taskbar", "personalization/start", "system/multitasking", "display"}) {
             eval("go('" + page + "')");

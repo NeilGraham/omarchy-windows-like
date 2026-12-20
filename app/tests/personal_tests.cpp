@@ -136,6 +136,26 @@ private slots:
         QVERIFY(user[1].toMap().value("overlay").toBool());
     }
 
+    void mostUsedThemesFirst() {
+        QTemporaryDir home;
+        const auto put = [&](const QString &path, const QByteArray &text) {
+            QDir().mkpath(QFileInfo(home.filePath(path)).path());
+            QFile file(home.filePath(path));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+        };
+        const Personal personal(home.path(), home.path());
+        const QStringList ids{"aether", "nord", "starship", "tokyo-night", "white"};
+        // Nothing kept yet: recommended ones, then the rest in order.
+        QCOMPARE(personal.favoriteThemes(ids), QStringList({"tokyo-night", "nord", "aether", "starship", "white"}));
+        // Used before it was kept: Omarchy remembers a background for it.
+        put(".local/state/omarchy/theme-backgrounds/starship", "x");
+        QCOMPARE(personal.favoriteThemes(ids).first(), QString("starship"));
+        // Then by how long each was on.
+        put(".local/state/omarchy-windows-like/theme-usage.json", "{\"white\": 12, \"aether\": 40, \"gone\": 99}");
+        QCOMPARE(personal.favoriteThemes(ids), QStringList({"aether", "white", "starship", "tokyo-night", "nord"}));
+    }
+
     void backgroundsInCycleOrder() {
         QTemporaryDir root;
         const QString home = root.path();

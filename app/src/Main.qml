@@ -22,8 +22,9 @@ ApplicationWindow {
     id: win
     width: 1100
     height: 760
-    minimumWidth: 780
-    minimumHeight: 520
+    // Narrow enough for half of a small screen, or a third of a wide one.
+    minimumWidth: 480
+    minimumHeight: 420
     visible: true
     title: qsTr("Settings")
     color: theme.window
@@ -33,6 +34,33 @@ ApplicationWindow {
     Material.background: theme.card
     Material.foreground: theme.foreground
     Material.roundedScale: theme.radius
+
+    // The navigation by the room there is, as Windows' does it: whole; then
+    // slimmer, its picture smaller; then put away behind a menu button (☰),
+    // which opens it over the page.
+    readonly property bool navSlim: width < 920
+    readonly property bool navHidden: width < 660
+    property bool navOpen: false
+    onNavHiddenChanged: navOpen = false
+    readonly property int titleSize: navSlim ? 24 : 28
+    // ☰: the navigation, over the page.
+    component MenuButton: ToolButton {
+        focusPolicy: Qt.NoFocus
+        implicitWidth: 40
+        implicitHeight: 36
+        Accessible.name: qsTr("Navigation")
+        ToolTip.visible: hovered
+        ToolTip.text: win.navOpen ? qsTr("Close navigation") : qsTr("Open navigation")
+        onClicked: win.navOpen = !win.navOpen
+        contentItem: Item {
+            Icon { anchors.centerIn: parent; path: Icons.menu; color: Material.foreground; size: 18 }
+        }
+    }
+    function focusSearch() {
+        if (navHidden)
+            navOpen = true
+        searchField.forceActiveFocus()
+    }
 
     property bool helpVisible: false
     property string pageId: "home"
@@ -191,6 +219,7 @@ ApplicationWindow {
     }
 
     onPageIdChanged: {
+        navOpen = false
         showCurrent()
         remember(pageId)
     }
@@ -331,6 +360,7 @@ ApplicationWindow {
     function openResult(result) {
         searchField.text = ""
         searchField.focus = false
+        navOpen = false
         openFromOutside(result.page, result.setting)
     }
 
@@ -345,10 +375,12 @@ ApplicationWindow {
             else if (searchField.activeFocus || searchField.text !== "") {
                 searchField.text = ""
                 searchField.focus = false
+            } else {
+                win.navOpen = false
             }
         }
     }
-    Shortcut { sequences: ["Ctrl+F", "Ctrl+E"]; context: Qt.ApplicationShortcut; onActivated: searchField.forceActiveFocus() }
+    Shortcut { sequences: ["Ctrl+F", "Ctrl+E"]; context: Qt.ApplicationShortcut; onActivated: win.focusSearch() }
     Shortcut { sequences: [StandardKey.Back]; context: Qt.ApplicationShortcut; onActivated: win.back() }
     Shortcut { sequence: "Ctrl+Tab"; context: Qt.ApplicationShortcut; onActivated: win.stepCategory(1) }
     Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+Shift+Backtab"]; context: Qt.ApplicationShortcut; onActivated: win.stepCategory(-1) }
@@ -405,15 +437,177 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 0
 
-            // Navigation
-            ColumnLayout {
-                // Wide enough for the names; a longer one (in another
-                // language) wraps to a second line.
-                Layout.preferredWidth: 272
-                Layout.maximumWidth: 272
+            // The navigation's place beside the page, while it has one.
+            Item {
+                visible: !win.navHidden
+                Layout.preferredWidth: navPane.width
                 Layout.fillHeight: true
-                Layout.margins: 12
-                Layout.rightMargin: 4
+            }
+
+            // The current page
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.topMargin: win.navHidden ? 12 : 28
+                Layout.leftMargin: win.navHidden ? 20 : win.navSlim ? 20 : 28
+                Layout.rightMargin: win.navSlim ? 4 : 12
+                spacing: 0
+
+                // Back and the menu, while the navigation is put away.
+                RowLayout {
+                    visible: win.navHidden
+                    Layout.fillWidth: true
+                    Layout.leftMargin: -8
+                    Layout.bottomMargin: 8
+                    spacing: 4
+                    ToolButton {
+                        enabled: win.canGoBack
+                        opacity: enabled ? 1 : 0.35
+                        focusPolicy: Qt.NoFocus
+                        implicitWidth: 40
+                        implicitHeight: 36
+                        Accessible.name: qsTr("Back")
+                        onClicked: win.back()
+                        contentItem: Item {
+                            Icon { anchors.centerIn: parent; path: Icons.back; color: Material.foreground; size: 16; mirrorable: true }
+                        }
+                    }
+                    MenuButton {}
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 4
+                        text: qsTr("Settings")
+                        font.pixelSize: 13
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.rightMargin: 16
+                    Layout.bottomMargin: 20
+                    spacing: 12
+
+                    // "System  ›  Display": the pages above are links back.
+                    Repeater {
+                        model: win.ancestors
+                        RowLayout {
+                            id: crumb
+                            required property var modelData
+                            spacing: 12
+                            Label {
+                                text: crumb.modelData.title
+                                Layout.maximumWidth: pageHost.width * 0.4
+                                elide: Text.ElideRight
+                                font.pixelSize: win.titleSize
+                                font.weight: Font.DemiBold
+                                opacity: parentLink.containsMouse ? 0.85 : 0.6
+                                MouseArea {
+                                    id: parentLink
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: win.go(crumb.modelData.pageId)
+                                }
+                            }
+                            Icon {
+                                path: Icons.chevron
+                                color: Material.foreground
+                                opacity: 0.6
+                                size: 20
+                                mirrorable: true
+                            }
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: win.currentPage ? win.currentPage.title : ""
+                        font.pixelSize: win.titleSize
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+
+                    // The package's changes apply in the background.
+                    BusyIndicator {
+                        visible: (win.under("package") && backend.applying)
+                                 || (win.under("compatibility") && compat.busy)
+                        running: visible
+                        implicitWidth: 24
+                        implicitHeight: 24
+                    }
+                    Label {
+                        visible: win.under("package") && backend.error === "" && backend.status !== ""
+                        text: backend.status
+                        opacity: 0.6
+                    }
+                    // What Compatibility is doing: a download, an uninstall.
+                    Label {
+                        visible: win.under("compatibility") && compat.busy
+                        text: compat.doing
+                        opacity: 0.6
+                    }
+                }
+
+                // An error from saving or applying, like Windows' info bar.
+                InfoBar {
+                    id: errorBar
+                    Layout.rightMargin: 16
+                    Layout.bottomMargin: 12
+                    readonly property bool compatError: win.under("compatibility") && compat.error !== ""
+                    visible: (win.under("package") && backend.error !== "") || compatError
+                    severity: "error"
+                    text: compatError ? compat.error : backend.error
+                    // Something that failed once stays said until dismissed.
+                    closable: compatError
+                    onClosed: compat.clearError()
+                }
+
+                Item {
+                    id: pageHost
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                }
+            }
+        }
+
+        // Under the navigation while it's open over the page: a click puts it away.
+        Rectangle {
+            anchors.fill: parent
+            visible: opacity > 0
+            opacity: win.navHidden && win.navOpen ? 1 : 0
+            color: "#66000000"
+            Behavior on opacity { NumberAnimation { duration: 150 } }
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: win.navOpen = false
+                onWheel: wheel => wheel.accepted = true
+            }
+        }
+
+        // Navigation
+        Rectangle {
+            id: navPane
+            readonly property bool away: win.navHidden && !win.navOpen
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.leftMargin: away ? -width : 0
+            // Wide enough for the names; a longer one (in another
+            // language) wraps to a second line.
+            width: win.navSlim && !win.navHidden ? 220 : 288
+            visible: !win.navHidden || anchors.leftMargin > -width
+            color: win.navHidden ? theme.window : "transparent"
+            Behavior on anchors.leftMargin {
+                enabled: win.navHidden
+                NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+            }
+            // Clicks between its items stay in it.
+            MouseArea { anchors.fill: parent; enabled: win.navHidden; hoverEnabled: true }
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 12
+                anchors.rightMargin: 4
                 spacing: 2
 
                 RowLayout {
@@ -440,6 +634,7 @@ ApplicationWindow {
                             }
                         }
                     }
+                    MenuButton { visible: win.navHidden }
                     Label {
                         Layout.fillWidth: true
                         text: qsTr("Settings")
@@ -462,9 +657,9 @@ ApplicationWindow {
                         color: profile.hovered ? Qt.rgba(Material.foreground.r, Material.foreground.g, Material.foreground.b, 0.05) : "transparent"
                     }
                     contentItem: RowLayout {
-                        spacing: 14
+                        spacing: win.navSlim ? 10 : 14
                         Avatar {
-                            size: 60
+                            size: win.navSlim ? 44 : 60
                             source: sys.avatar
                             name: sys.fullName
                         }
@@ -480,7 +675,7 @@ ApplicationWindow {
                             }
                             Label {
                                 Layout.fillWidth: true
-                                text: qsTr("Local account") + " · " + sys.hostName
+                                text: win.navSlim && !win.navHidden ? qsTr("Local account") : qsTr("Local account") + " · " + sys.hostName
                                 font.pixelSize: 12
                                 opacity: 0.65
                                 elide: Text.ElideRight
@@ -645,99 +840,6 @@ ApplicationWindow {
                 }
             }
 
-            // The current page
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.topMargin: 28
-                Layout.leftMargin: 28
-                Layout.rightMargin: 12
-                spacing: 0
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.rightMargin: 16
-                    Layout.bottomMargin: 20
-                    spacing: 12
-
-                    // "System  ›  Display": the pages above are links back.
-                    Repeater {
-                        model: win.ancestors
-                        RowLayout {
-                            id: crumb
-                            required property var modelData
-                            spacing: 12
-                            Label {
-                                text: crumb.modelData.title
-                                font.pixelSize: 28
-                                font.weight: Font.DemiBold
-                                opacity: parentLink.containsMouse ? 0.85 : 0.6
-                                MouseArea {
-                                    id: parentLink
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: win.go(crumb.modelData.pageId)
-                                }
-                            }
-                            Icon {
-                                path: Icons.chevron
-                                color: Material.foreground
-                                opacity: 0.6
-                                size: 20
-                                mirrorable: true
-                            }
-                        }
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: win.currentPage ? win.currentPage.title : ""
-                        font.pixelSize: 28
-                        font.weight: Font.DemiBold
-                        elide: Text.ElideRight
-                    }
-
-                    // The package's changes apply in the background.
-                    BusyIndicator {
-                        visible: (win.under("package") && backend.applying)
-                                 || (win.under("compatibility") && compat.busy)
-                        running: visible
-                        implicitWidth: 24
-                        implicitHeight: 24
-                    }
-                    Label {
-                        visible: win.under("package") && backend.error === "" && backend.status !== ""
-                        text: backend.status
-                        opacity: 0.6
-                    }
-                    // What Compatibility is doing: a download, an uninstall.
-                    Label {
-                        visible: win.under("compatibility") && compat.busy
-                        text: compat.doing
-                        opacity: 0.6
-                    }
-                }
-
-                // An error from saving or applying, like Windows' info bar.
-                InfoBar {
-                    id: errorBar
-                    Layout.rightMargin: 16
-                    Layout.bottomMargin: 12
-                    readonly property bool compatError: win.under("compatibility") && compat.error !== ""
-                    visible: (win.under("package") && backend.error !== "") || compatError
-                    severity: "error"
-                    text: compatError ? compat.error : backend.error
-                    // Something that failed once stays said until dismissed.
-                    closable: compatError
-                    onClosed: compat.clearError()
-                }
-
-                Item {
-                    id: pageHost
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                }
-            }
         }
 
         // Shortcuts

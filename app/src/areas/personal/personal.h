@@ -25,6 +25,11 @@ public:
     // leaves out themes made for other hardware). Each is
     // { id, name, preview, user, git, light, background, accent }.
     Q_INVOKABLE QVariantList describeThemes(const QStringList &slugs) const;
+    // The same themes, the ones used most first: by how long each has been on
+    // (theme-usage.json, kept by the shell plugin), then the ones used before
+    // that was kept (Omarchy remembers a background for each), then a few to
+    // recommend, then the rest in their order.
+    Q_INVOKABLE QStringList favoriteThemes(const QStringList &ids) const;
     // The theme in use, by its folder name ("tokyo-night"); "" when unknown.
     Q_INVOKABLE QString currentTheme() const;
     // The user's own themes in ~/.config/omarchy/themes: { id, name, git, overlay }

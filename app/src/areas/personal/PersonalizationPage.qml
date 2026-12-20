@@ -6,8 +6,8 @@ import "Icons.js" as Icons
 import "PersonalIcons.js" as PIcons
 
 // Personalization, as Windows 11 opens it: this desktop as it looks now
-// beside a few themes to apply with a click, then a page for each part of
-// the look. Omarchy's theme is the whole look at once (colors, background,
+// with the themes used most to apply with a click, then a page for each part
+// of the look, Themes first. Omarchy's theme is the whole look at once (colors, background,
 // bar, terminals, light or dark), so it comes first.
 SettingsPage {
     id: page
@@ -18,6 +18,8 @@ SettingsPage {
 
     property var themes: []
     property string current: ""
+    // The ones used most first (Personal::favoriteThemes).
+    readonly property var favorites: personal.favoriteThemes(themes.map(t => t.id)).map(id => themes.find(t => t.id === id))
 
     function refresh() {
         page.current = personal.currentTheme()
@@ -37,15 +39,20 @@ SettingsPage {
         onTriggered: desktop.reload()
     }
 
-    RowLayout {
+    // Side by side, or the themes under the desktop when there isn't room.
+    GridLayout {
+        id: top
+        readonly property bool wide: page.availableWidth >= 640
         Layout.fillWidth: true
         Layout.bottomMargin: 16
-        spacing: 24
+        columns: wide ? 2 : 1
+        columnSpacing: 24
+        rowSpacing: 16
 
         DesktopPicture {
             id: desktop
             Layout.alignment: Qt.AlignTop
-            Layout.preferredWidth: Math.min(300, page.availableWidth * 0.36)
+            Layout.preferredWidth: top.wide ? Math.min(300, page.availableWidth * 0.36) : 240
             Layout.preferredHeight: Layout.preferredWidth * 0.68
         }
         ColumnLayout {
@@ -59,10 +66,11 @@ SettingsPage {
             }
             PzThemeGrid {
                 id: grid
-                themes: page.themes
+                themes: page.favorites
                 current: page.current
-                limit: 6
-                minimumTileWidth: 128
+                // Two rows beside the desktop, one under it.
+                limit: top.wide ? 6 : columns
+                minimumTileWidth: top.wide ? 128 : 116
                 onApplied: {
                     page.refresh()
                     settle.restart()
@@ -76,6 +84,16 @@ SettingsPage {
         }
     }
 
+    LinkCard {
+        iconPath: PIcons.themes
+        iconDuo: PIcons.themesDuo
+        title: qsTr("Themes")
+        description: page.themes.length > 0 ? qsTr("All %1 themes, install from git, remove").arg(page.themes.length)
+                                            : qsTr("All themes, install from git, remove")
+        searchDescription: qsTr("All themes, install from git, remove")
+        keywords: "theme install download remove delete update git"
+        onClicked: page.navigate("personalization/themes")
+    }
     LinkCard {
         iconPath: PIcons.background
         iconDuo: PIcons.backgroundDuo
@@ -91,14 +109,6 @@ SettingsPage {
         description: qsTr("Light or dark, accent color, transparency effects, window corners")
         keywords: "accent dark mode light mode transparency glass blur corners rounded"
         onClicked: page.navigate("personalization/colors")
-    }
-    LinkCard {
-        iconPath: PIcons.themes
-        iconDuo: PIcons.themesDuo
-        title: qsTr("Themes")
-        description: qsTr("All themes, install from git, remove")
-        keywords: "theme install download remove delete update git"
-        onClicked: page.navigate("personalization/themes")
     }
     LinkCard {
         iconPath: PIcons.lockscreen
