@@ -7,12 +7,15 @@ import QtQuick
 Canvas {
     id: graph
     property var series: []
+    // Drawn filled and darker under the first line: the kernel's part (Show kernel times).
+    property var shade: []
     property color color: "white"
     property int samples: 60
     // The small ones in the list: no grid.
     property bool small: false
 
     onSeriesChanged: requestPaint()
+    onShadeChanged: requestPaint()
     onColorChanged: requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
@@ -42,6 +45,21 @@ Canvas {
                 ctx.lineTo(w, y)
             }
             ctx.stroke()
+        }
+
+        const kernel = shade || []
+        if (kernel.length > 0) {
+            const n = kernel.length, step = w / (samples - 1)
+            const x = i => w - (n - 1 - i) * step
+            const y = v => h - 1 - Math.max(0, Math.min(1, v)) * (h - 2)
+            ctx.beginPath()
+            ctx.moveTo(x(0), h)
+            for (let i = 0; i < n; ++i)
+                ctx.lineTo(x(i), y(kernel[i]))
+            ctx.lineTo(x(n - 1), h)
+            ctx.closePath()
+            ctx.fillStyle = tone(0.4)
+            ctx.fill()
         }
 
         const all = series || []

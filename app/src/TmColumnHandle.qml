@@ -6,6 +6,8 @@ MouseArea {
     id: handle
     property var columns  // a TmColumns
     property var column
+    // The width it has now (a column that shares the room has none of its own).
+    property var startWidthOf: () => columns.widthOf(column)
     property real startX: 0
     property real startWidth: 0
     readonly property bool mirrored: Qt.application.layoutDirection === Qt.RightToLeft
@@ -20,7 +22,7 @@ MouseArea {
     cursorShape: Qt.SplitHCursor
     onPressed: mouse => {
         startX = mapToGlobal(mouse.x, 0).x
-        startWidth = columns.widthOf(column)
+        startWidth = startWidthOf()
     }
     onPositionChanged: mouse => {
         if (!pressed)

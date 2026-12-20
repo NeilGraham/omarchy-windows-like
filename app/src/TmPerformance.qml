@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import "TmIcons.js" as TmIcons
 
 // Performance, as Windows 11 lays it out: each device down the left with a
 // small graph of its last minute, and the one picked on the right: its
@@ -11,6 +12,11 @@ Item {
     property string selectedId: "cpu"
     // The processor's graph: each logical processor, or all as one.
     property bool perProcessor: true
+    // Show kernel times: the part in the kernel, shaded darker under the line.
+    property bool kernelTimes: false
+    // Graph summary view: the graphs alone, the window around them too.
+    property bool summary: false
+    function setSummary(on) { summary = on }
     readonly property var devices: perf.devices
     readonly property var current: {
         for (const device of devices)
@@ -43,8 +49,106 @@ Item {
         selectedId = ids[Math.max(0, Math.min(ids.length - 1, at + by))]
     }
 
-    RowLayout {
+    // Everything a device shows, as text: Copy (Ctrl + C), as Windows copies it.
+    function copyText() {
+        const d = current
+        if (!d)
+            return ""
+        const lines = [d.title, "", "\t" + (d.name || "")]
+        for (const f of (d.facts || []))
+            lines.push("\t" + f.label + "\t" + f.value)
+        lines.push("")
+        for (const s of (d.stats || []))
+            lines.push("\t" + s.label + "\t" + s.value)
+        return lines.join("\n")
+    }
+    function copy() {
+        clipboard.text = copyText()
+        clipboard.selectAll()
+        clipboard.copy()
+    }
+    TextEdit { id: clipboard; visible: false }
+    Shortcut { sequences: [StandardKey.Copy]; enabled: page.visible; onActivated: page.copy() }
+    Shortcut { sequence: "Esc"; enabled: page.visible && page.summary; onActivated: page.summary = false }
+
+    // A right-click on a graph, as Windows has it.
+    Menu {
+        id: graphMenu
+        Menu {
+            id: changeGraph
+            title: qsTr("Change graph to")
+            enabled: page.current !== null && page.current.kind === "cpu" && (page.current.cores || []).length > 1
+            MenuItem {
+                text: qsTr("Overall utilization")
+                checkable: true
+                checked: !page.perProcessor
+                onTriggered: page.perProcessor = false
+            }
+            MenuItem {
+                text: qsTr("Logical processors")
+                checkable: true
+                checked: page.perProcessor
+                onTriggered: page.perProcessor = true
+            }
+        }
+        MenuItem {
+            text: qsTr("Show kernel times")
+            checkable: true
+            enabled: page.current !== null && page.current.kind === "cpu"
+            checked: page.kernelTimes
+            onTriggered: page.kernelTimes = !page.kernelTimes
+        }
+        MenuSeparator {}
+        MenuItem {
+            text: qsTr("Graph summary view")
+            checkable: true
+            checked: page.summary
+            onTriggered: page.summary = !page.summary
+        }
+        Menu {
+            id: viewMenu
+            title: qsTr("View")
+            Instantiator {
+                model: page.devices
+                delegate: MenuItem {
+                    required property var modelData
+                    text: modelData.title
+                    checkable: true
+                    checked: page.current !== null && page.current.id === modelData.id
+                    onTriggered: page.selectedId = modelData.id
+                }
+                onObjectAdded: (index, object) => viewMenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => viewMenu.removeItem(object)
+            }
+        }
+        MenuSeparator {}
+        MenuItem {
+            text: qsTr("Copy")
+            onTriggered: page.copy()
+        }
+    }
+
+    ColumnLayout {
         anchors.fill: parent
+        spacing: 0
+
+    TmPageHeader {
+        Layout.fillWidth: true
+        visible: !page.summary
+        title: qsTr("Performance")
+        actions: [
+            { text: qsTr("Run new task"), icon: TmIcons.run, run: () => win.runNewTask() }
+        ]
+        more: [
+            { text: qsTr("Graph summary view"), checked: page.summary, run: () => page.summary = !page.summary },
+            { text: qsTr("Copy"), run: () => page.copy() }
+        ]
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.topMargin: page.summary ? 0 : 8
         spacing: 0
 
         // The devices
@@ -55,8 +159,8 @@ Item {
             Layout.leftMargin: 8
             clip: true
             activeFocusOnTab: true
-            boundsBehavior: Flickable.StopAtBounds
             model: page.devices.length
+            visible: !page.summary
             spacing: 2
             ScrollBar.vertical: ScrollBar {}
             Keys.onUpPressed: page.step(-1)
@@ -141,31 +245,6 @@ Item {
                     elide: Text.ElideRight
                 }
             }
-            // The processor: one graph, or one for each.
-            RowLayout {
-                Layout.fillWidth: true
-                visible: page.current !== null && page.current.kind === "cpu" && (page.current.cores || []).length > 1
-                spacing: 4
-                Item { Layout.fillWidth: true }
-                Label {
-                    text: qsTr("Show:")
-                    font.pixelSize: 12
-                    opacity: 0.7
-                }
-                TmCommand {
-                    text: qsTr("Overall utilization")
-                    implicitHeight: 28
-                    font.bold: !page.perProcessor
-                    onClicked: page.perProcessor = false
-                }
-                TmCommand {
-                    text: qsTr("Logical processors")
-                    implicitHeight: 28
-                    font.bold: page.perProcessor
-                    onClicked: page.perProcessor = true
-                }
-            }
-
             Repeater {
                 model: page.current ? page.current.graphs.length : 0
                 ColumnLayout {
@@ -230,6 +309,14 @@ Item {
                             visible: !plot.processors
                             color: page.tone
                             series: plot.spec.series || []
+                            shade: page.kernelTimes && plot.index === 0 && page.current && page.current.kind === "cpu" ? page.current.kernel || [] : []
+                        }
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: graphMenu.popup()
+                        }
+                        TapHandler {
+                            onDoubleTapped: page.summary = !page.summary
                         }
                         // Each logical processor, in as even a grid as fits.
                         Grid {
@@ -250,6 +337,7 @@ Item {
                                     small: true
                                     color: page.tone
                                     series: [(page.current && page.current.cores && page.current.cores[index]) || []]
+                                    shade: page.kernelTimes ? ((page.current && page.current.coresKernel && page.current.coresKernel[index]) || []) : []
                                 }
                             }
                         }
@@ -319,17 +407,19 @@ Item {
             // The figures now, and what it is.
             RowLayout {
                 Layout.fillWidth: true
+                visible: !page.summary
                 Layout.topMargin: 10
                 spacing: 24
                 Flow {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 420
                     Layout.alignment: Qt.AlignTop
                     spacing: 6
                     Repeater {
                         model: page.current ? page.current.stats : []
                         Column {
                             required property var modelData
-                            width: Math.max(138, value.implicitWidth + 16)
+                            width: Math.max(112, value.implicitWidth + 16)
                             Label {
                                 text: modelData.label
                                 font.pixelSize: 12
@@ -365,5 +455,6 @@ Item {
                 }
             }
         }
+    }
     }
 }

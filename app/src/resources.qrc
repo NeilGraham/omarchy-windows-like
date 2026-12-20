@@ -45,6 +45,10 @@
         <file alias="TmGraph.qml">TmGraph.qml</file>
         <file alias="TmIcons.js">TmIcons.js</file>
         <file alias="TmPerformance.qml">TmPerformance.qml</file>
+        <file alias="TmPageHeader.qml">TmPageHeader.qml</file>
+        <file alias="TmUsers.qml">TmUsers.qml</file>
+        <file alias="TmStartup.qml">TmStartup.qml</file>
+        <file alias="TmSettings.qml">TmSettings.qml</file>
         <file alias="TmProcesses.qml">TmProcesses.qml</file>
         <file alias="TmServices.qml">TmServices.qml</file>
         <file alias="TmTable.qml">TmTable.qml</file>

@@ -30,6 +30,8 @@ static CpuTimes cpuTimes(const QList<QByteArray> &fields) {
         t.total += v;
         if (i != 4 && i != 5)
             t.busy += v;
+        if (i == 3 || i == 6 || i == 7)
+            t.kernel += v;
     }
     return t;
 }
@@ -66,6 +68,7 @@ PidStat parsePidStat(const QByteArray &text) {
     p.ppid = f.at(1).toInt();
     p.kernel = f.at(6).toULongLong() & 0x00200000;  // PF_KTHREAD
     p.ticks = f.at(11).toULongLong() + f.at(12).toULongLong();
+    p.nice = f.at(16).toInt();
     p.threads = f.at(17).toInt();
     p.startTime = f.at(19).toULongLong();
     p.valid = p.pid > 0;

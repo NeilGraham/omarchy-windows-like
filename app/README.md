@@ -462,9 +462,15 @@ preview and details panes (Get Info has the preview).
 
 **Task Manager** (`windows-like-settings --task-manager`, its own launcher
 entry; **Ctrl + Shift + Esc**, or *Task Manager* in the taskbar's right-click
-menu) is Windows 11's, for what Linux can tell. The pages are down the left
-(≡ hides their names), search is across the top, and everything refreshes
-once a second. Started again, it brings the one already open to the front.
+menu) is Windows 11's, for what Linux can tell, and is built the way Settings
+is: the pages down the left (Processes, Performance, Startup apps, Users,
+Details, Services, and Settings at the bottom), its name and search across the
+top, and the page on a card beside them with its commands along the card's
+top (Run new task, End task, Efficiency mode, View; what doesn't fit goes
+under ⋯). In a narrow window the pages are icons alone and ≡ opens them over
+the page, so it fits half of a small screen. Lists scroll and spring back at
+their ends as Settings' pages do, and sideways when their columns are wider
+than the window. Started again, it brings the one already open to the front.
 
 - **Processes**, grouped as Windows groups them:
   - **Apps**: whatever has a window (Hyprland is asked), named and drawn as
@@ -477,24 +483,43 @@ once a second. Started again, it brings the one already open to the front.
   - **System processes**: other users' (root's services), and the kernel's
     threads as one row, *Linux kernel*.
 
-  Columns are CPU (the share of all processors together, as on Windows),
-  Memory (what is the process's alone: resident less shared, like Windows'
-  private working set) and Disk (read and written in the last second, which
-  Linux tells only about your own processes), each shaded by how much it is,
-  with the whole computer's figure above the column. Click a heading to sort
-  by it. Linux does not say how much of the network or of a graphics card
-  each process uses, so there are no Network and GPU columns.
+  Over each resource column is the whole computer's figure, and every cell is
+  shaded by how much it is. **CPU** is the share of all processors together,
+  as on Windows. **Memory** is the process's alone (resident less shared, like
+  Windows' private working set). **Disk** is what it read and wrote in the
+  last second, which Linux tells only about your own processes. **Network**
+  is what your processes' TCP connections sent and received (from `ss`):
+  Linux counts no other traffic by process, so streaming over UDP or QUIC
+  isn't in it, and its heading says so. **GPU** and **GPU engine** ("GPU 0 -
+  3D") are how busy a process keeps a graphics card: NVIDIA's through
+  `nvidia-smi pmon`, the others through what their drivers write in
+  `/proc/<pid>/fdinfo` (amdgpu, i915, xe). A right-click on the headings
+  ticks columns on and off: Type, Status, Publisher (where its package comes
+  from: Arch Linux, Omarchy, or *AUR or local*, asked of pacman), PID,
+  Process name, Command line, CPU, Memory, Disk, Network, GPU, GPU engine,
+  and **Resource values** ▸ Memory, Disk, Network ▸ Values or Percents.
+  **View** groups by type or not, and opens or closes every group.
 
   *End task* (Delete) asks the group's processes to close; *End task now*
-  (Shift + Delete, or the right-click menu) ends them outright. A process
-  that isn't yours is ended through `pkexec`, which asks for your password;
-  one that would take the session or the system with it (Hyprland, systemd,
-  anything of the system's) asks first. The right-click menu also has
-  *Switch to* (an app's window), *Go to details* and *Open file location*.
-  *Run new task* (Ctrl + N) runs a command as typed.
+  (Shift + Delete) ends them outright, and *End process tree* ends one and
+  everything it started. A process that isn't yours is ended through
+  `pkexec`, which asks for your password; one that would take the session
+  or the system with it (Hyprland, systemd, anything of the system's) asks
+  first. **Efficiency mode** (a leaf in Status) gives your own processes the
+  processor only when nothing else wants it: systemd's `CPUWeight=idle` on
+  what they run in, and a scope of their own first when they share it with
+  others; it asks first, unless *Ask me before applying Efficiency mode* is
+  off. The right-click menu also has *Switch to*, *Go to details*, *Open
+  file location*, *Search online* and *Properties* (File Explorer's Get Info
+  on the program). *Run new task* (Ctrl + N) runs a command as typed, or
+  with administrative privileges through `pkexec`.
 - **Performance**: each device down the left with a small graph of its last
   minute, and the one picked on the right, with its graphs, the figures now
-  and what it is:
+  and what it is. A right-click on a graph: *Change graph to* ▸ Overall
+  utilization or Logical processors, *Show kernel times* (the kernel's part,
+  shaded darker), *Graph summary view* (the graphs alone, the window's frame
+  put away; double-click or Esc for the rest), *View* ▸ another device, and
+  *Copy* (Ctrl + C: the device's figures as text).
   - **CPU**: utilization as one graph or one for each logical processor;
     speed, processes, threads, handles (open files), up time; sockets, cores,
     logical processors, virtualization and the caches.
@@ -515,20 +540,40 @@ once a second. Started again, it brings the one already open to the front.
 
   Each kind of device is drawn in a color of the Omarchy theme (blue,
   magenta, green, yellow, cyan), or its accent where the theme has none.
+- **Startup apps**: what starts when you sign in, from the places Settings'
+  Startup apps page reads (Hyprland's autostart, the autostart folders, your
+  systemd services), with its publisher, whether it is enabled and how it
+  starts; *Running now*, *Description* and *Command line* can be ticked on.
+  *Enable* and *Disable* change it where it is written; *Properties* is Get
+  Info on that file. **Last BIOS time** is how long the firmware took at the
+  last start (systemd's firmware and boot loader timestamps), where the
+  firmware says. Windows' *Startup impact* is left out: it is measured at
+  sign-in, and nothing here measures that.
+- **Users**: each person with an account who has anything running, what all
+  of it uses, and opened, their processes; *Sign out* for your own, and
+  *Manage user accounts* (Settings' Accounts).
 - **Details**: every process on its own line with its PID, status, user,
-  CPU, memory, threads and command line; sorted by any column.
-- **Columns, as on Windows**, on Processes, Details and Services: drag the
-  line at the end of a heading to make its column wider or narrower
-  (double-click it for the width it began with), and right-click the headings
-  to tick which columns show. Details has two more to tick, Parent PID and
-  Disk. Kept between runs in
-  `~/.config/omarchy-windows-like/task-manager.ini`.
+  CPU, memory and description (its package's); Parent PID, Base priority,
+  threads, disk, network, GPU, GPU engine, dedicated GPU memory, publisher,
+  package, image path name and command line can be ticked on. *Set priority*
+  ▸ High … Low (`setpriority` for every thread; higher than it was asks for
+  your password through `pkexec renice`), *End process tree*, *Efficiency
+  mode* and *Properties*.
 - **Services**: systemd's services, the system's and your own, with whether
   each is running, and Start, Stop and Restart (a system service asks for
   your password the usual way).
+- **Settings**: the page it opens on, the real time update speed (High,
+  every half second; Normal; Low, every four seconds; Paused), grouping by
+  type, and whether efficiency mode asks first.
+- **Columns, as on Windows**, on every table: drag the line at the end of a
+  heading to make its column wider or narrower (double-click it for the
+  width it began with), and right-click the headings to tick which columns
+  show. Kept between runs, with Task Manager's settings, in
+  `~/.config/omarchy-windows-like/task-manager.ini`.
 
-What isn't there: App history, Startup apps and Users, the Network and GPU
-columns on Processes, and efficiency mode.
+What isn't there: **App history**, as Linux keeps no record of what each app
+used before Task Manager was opened; *Power usage* and *Power usage trend*,
+which nothing measures by process here; and *Startup impact*.
 
 ## Install
 
@@ -581,14 +626,15 @@ In Task Manager:
 
 | Key | Action |
 |---|---|
-| Ctrl + 1, 2, 3, 4 | Processes, Performance, Details, Services |
+| Ctrl + 1 … 7 | Processes, Performance, Startup apps, Users, Details, Services, Settings |
 | Ctrl + Tab, Ctrl + Shift + Tab | Next / previous page |
-| Ctrl + F | Search by name or PID (Esc to clear) |
+| Ctrl + F | Search by name, publisher or PID (Esc to clear) |
 | Ctrl + N | Run new task |
 | ↑ ↓ | Move through the list (or the devices on Performance) |
 | → ← , Enter | Open / close a group |
 | Delete, Shift + Delete | End task; end it outright |
-| Menu, Shift + F10 | Switch to, End task, Go to details, Open file location |
+| Menu, Shift + F10 | Switch to, End task, Efficiency mode, Go to details, Properties |
+| Ctrl + C | Copy a device's figures, on Performance |
 | F5 | Refresh now |
 | ? | Show or hide the shortcuts |
 | Q | Quit |
@@ -617,7 +663,9 @@ things (`src/compat.*`: questions side by side, things that change something
 one after another, programs and the install terminal started and left alone;
 the tests run it against `tests/data/fake-compat.sh`). Task Manager reads
 `/proc` and `/sys` itself (`src/procfs.*` for the text of the files,
-`src/processes.*` for the processes and how they group, `src/performance.*`
+`src/processes.*` for the processes and how they group, `src/procextras.*`
+for what `ss`, `nvidia-smi pmon`, the drivers' fdinfo and pacman say about
+them, `src/tmstartup.*` for Startup apps, `src/performance.*`
 for the devices and their last minute, `src/services.*` for systemctl), and
 hands its lists to QML through `src/rowmodel.*`, which changes only the rows
 that differ so a list refreshed every second keeps its place; its window is
@@ -645,8 +693,9 @@ it then chooses and checks how Settings was started), the This PC section,
 and an `.exe` opened with Enter, which goes through the real runner and the
 Wine layer into a throwaway Windows (the prompt, then Setting up Windows).
 `taskmanager` is Task Manager on what is really running: Processes (and a
-group opened, and a search), each device on Performance, Details, Services,
-Run new task and the shortcuts.
+group opened, a search and a row's menu), each device on Performance,
+Startup apps, Users, Details, Services, Settings, Run new task and the
+shortcuts.
 The nested compositor runs headless, so nothing opens on the screen in use;
 the home is a temporary folder under `~/.cache`, Files runs on a session bus
 of its own, and no X display is passed on. It needs `bin/build` to have run,

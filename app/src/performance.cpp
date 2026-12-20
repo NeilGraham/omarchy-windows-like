@@ -88,6 +88,7 @@ Performance::Performance(const Tools &tools, QObject *parent) : QObject(parent),
         }
     });
     connect(&m_timer, &QTimer::timeout, this, &Performance::sample);
+    m_interval = m_tools.interval;
     if (m_tools.interval > 0) {
         startNvidia();
         m_timer.start(m_tools.interval);
@@ -106,6 +107,18 @@ void Performance::startNvidia() {
     if (m_tools.nvidiaSmi.isEmpty() || m_nvidia.state() != QProcess::NotRunning)
         return;
     m_nvidia.start(m_tools.nvidiaSmi, {"--query-gpu=" + NvidiaColumns.join(','), "--format=csv,noheader,nounits", "-l", "1"});
+}
+
+void Performance::setInterval(int ms) {
+    ms = std::max(0, ms);
+    if (ms == m_interval)
+        return;
+    m_interval = ms;
+    if (ms > 0)
+        m_timer.start(ms);
+    else
+        m_timer.stop();
+    emit intervalChanged();
 }
 
 void Performance::setCounts(int processes, int threads) {
@@ -274,13 +287,22 @@ QVariantMap Performance::cpu(double) {
         return now.total > then.total && then.total > 0 ? double(now.busy - then.busy) / double(now.total - then.total) : 0.0;
     };
     const double all = std::clamp(busy(stat.all, m_lastStat.all), 0.0, 1.0);
+    // Show kernel times: the part of it spent in the kernel.
+    const auto kernel = [](const ProcFs::CpuTimes &now, const ProcFs::CpuTimes &then) {
+        return now.total > then.total && then.total > 0 && now.kernel >= then.kernel
+                   ? double(now.kernel - then.kernel) / double(now.total - then.total) : 0.0;
+    };
     m_cpuHistory.push(all);
+    m_cpuKernel.push(std::clamp(kernel(stat.all, m_lastStat.all), 0.0, 1.0));
     m_cpuPercent = all * 100;
     m_coreHistory.resize(stat.cpus.size());
-    QVariantList cores;
+    m_coreKernel.resize(stat.cpus.size());
+    QVariantList cores, coresKernel;
     for (int i = 0; i < stat.cpus.size(); ++i) {
         m_coreHistory[i].push(std::clamp(busy(stat.cpus.at(i), m_lastStat.cpus.value(i)), 0.0, 1.0));
+        m_coreKernel[i].push(std::clamp(kernel(stat.cpus.at(i), m_lastStat.cpus.value(i)), 0.0, 1.0));
         cores.append(QVariant(m_coreHistory[i].list()));
+        coresKernel.append(QVariant(m_coreKernel[i].list()));
     }
     m_lastStat = stat;
 
@@ -326,6 +348,8 @@ QVariantMap Performance::cpu(double) {
             {"history", m_cpuHistory.list()},
             {"graphs", QVariantList{graph(tr("% Utilization"), "100%", {QVariant(m_cpuHistory.list())})}},
             {"cores", cores},
+            {"kernel", m_cpuKernel.list()},
+            {"coresKernel", coresKernel},
             {"stats", stats},
             {"facts", facts}};
 }
@@ -512,6 +536,8 @@ QVariantList Performance::networks(double seconds) {
 
     QVariantList out;
     int wired = 0, wireless = 0;
+    m_linkBits = 0;
+    m_networkPercent = -1;
     for (const QString &name : std::as_const(names)) {
         const QString at = "class/net/" + name + "/";
         const bool wifi = QFileInfo::exists(m_tools.sys + "/" + at + "wireless") || QFileInfo::exists(m_tools.sys + "/" + at + "phy80211");
@@ -540,6 +566,10 @@ QVariantList Performance::networks(double seconds) {
 
         QVariantList facts{pair(tr("Adapter name:"), name), pair(tr("Connection type:"), wifi ? tr("802.11") : tr("Ethernet"))};
         const double mbps = readSys(at + "speed").toDouble();
+        if (mbps > 0) {
+            m_linkBits = std::max(m_linkBits, mbps * 1e6);
+            m_networkPercent = std::max(m_networkPercent, std::min(100.0, 100 * std::max(up, down) * 8 / (mbps * 1e6)));
+        }
         if (!wifi && mbps > 0)
             facts.append(pair(tr("Link speed:"), mbps >= 1000 ? number(mbps / 1000, mbps >= 10000 || std::fmod(mbps, 1000) == 0 ? 0 : 1) + " Gbps"
                                                               : number(mbps) + " Mbps"));
@@ -653,12 +683,16 @@ QVariantList Performance::gpus() {
 
     QVariantList out;
     int index = 0;
+    m_gpuPercent = cards.isEmpty() ? -1 : 0;
+    m_gpuTitles.clear();
     for (const Card &c : std::as_const(cards)) {
+        m_gpuTitles.insert(c.address, tr("GPU %1").arg(index));
         Gpu &g = m_gpus[c.address];
         const double busy = c.busy.isValid() ? std::clamp(c.busy.toDouble() / 100, 0.0, 1.0) : 0;
         const double total = c.memoryTotal.toDouble(), used = c.memoryUsed.toDouble();
         const double sharedTotal = c.sharedTotal.toDouble(), sharedUsed = c.sharedUsed.toDouble();
         g.busy.push(busy);
+        m_gpuPercent = std::max(m_gpuPercent, busy * 100);
         g.memory.push(total > 0 ? used / total : 0);
         g.shared.push(sharedTotal > 0 ? sharedUsed / sharedTotal : 0);
 

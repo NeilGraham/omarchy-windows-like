@@ -27,6 +27,12 @@ class Performance : public QObject {
     Q_PROPERTY(double cpuPercent READ cpuPercent NOTIFY changed)
     Q_PROPERTY(double memoryPercent READ memoryPercent NOTIFY changed)
     Q_PROPERTY(double diskPercent READ diskPercent NOTIFY changed)
+    // The busiest connection's share of its link (-1 where no link says its speed).
+    Q_PROPERTY(double networkPercent READ networkPercent NOTIFY changed)
+    // The busiest graphics card (-1 with none).
+    Q_PROPERTY(double gpuPercent READ gpuPercent NOTIFY changed)
+    // How often it looks, in milliseconds; 0 is paused.
+    Q_PROPERTY(int interval READ interval WRITE setInterval NOTIFY intervalChanged)
 
 public:
     struct Tools {
@@ -45,6 +51,14 @@ public:
     double cpuPercent() const { return m_cpuPercent; }
     double memoryPercent() const { return m_memoryPercent; }
     double diskPercent() const { return m_diskPercent; }
+    double networkPercent() const { return m_networkPercent; }
+    double gpuPercent() const { return m_gpuPercent; }
+    // The fastest connected link, in bits a second (0 when none says).
+    double linkBits() const { return m_linkBits; }
+    // Each card's title ("GPU 0") by its PCI address.
+    QHash<QString, QString> gpuTitles() const { return m_gpuTitles; }
+    int interval() const { return m_interval; }
+    void setInterval(int ms);
 
     Q_INVOKABLE void sample();
     // How many processes and threads there are, which Processes counts.
@@ -64,6 +78,7 @@ public:
 
 signals:
     void changed();
+    void intervalChanged();
 
 private:
     struct History {
@@ -104,7 +119,11 @@ private:
 
     Tools m_tools;
     QVariantList m_devices;
-    double m_cpuPercent = 0, m_memoryPercent = 0, m_diskPercent = 0;
+    double m_cpuPercent = 0, m_memoryPercent = 0, m_diskPercent = 0, m_networkPercent = -1, m_gpuPercent = -1, m_linkBits = 0;
+    int m_interval = 1000;
+    QHash<QString, QString> m_gpuTitles;
+    History m_cpuKernel;
+    QList<History> m_coreKernel;
     int m_processes = 0, m_threads = 0;
     QElapsedTimer m_clock;
     QTimer m_timer;

@@ -9,68 +9,58 @@ import "TmIcons.js" as TmIcons
 Item {
     id: page
     property var target: ({})
+    property int tick: 0
+    readonly property var selected: { page.tick; return table.selectedKey !== "" ? table.selectedRow() : null }
 
     Timer {
         interval: 5000
         repeat: true
         triggeredOnStart: true
-        running: page.visible
-        onTriggered: services.refresh()
+        running: page.visible && processes.interval > 0
+        onTriggered: {
+            services.refresh()
+            page.tick++
+        }
     }
-
     function act(row, verb) {
         if (row)
             services.act(row.unit, row.scope, verb)
     }
+    function takeFocus() { table.takeFocus() }
+    onVisibleChanged: if (visible) takeFocus()
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
-        RowLayout {
+        TmPageHeader {
             Layout.fillWidth: true
-            Layout.leftMargin: 12
-            Layout.rightMargin: 12
-            Layout.bottomMargin: 6
-            spacing: 4
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("Services")
-                font.pixelSize: 20
-                font.bold: true
-                elide: Text.ElideRight
-            }
-            TmCommand {
-                text: qsTr("Start")
-                iconPath: TmIcons.start
-                enabled: table.selectedKey !== ""
-                onClicked: page.act(table.selectedRow(), "start")
-            }
-            TmCommand {
-                text: qsTr("Stop")
-                iconPath: TmIcons.stop
-                enabled: table.selectedKey !== ""
-                onClicked: page.act(table.selectedRow(), "stop")
-            }
-            TmCommand {
-                text: qsTr("Restart")
-                iconPath: TmIcons.restart
-                enabled: table.selectedKey !== ""
-                onClicked: page.act(table.selectedRow(), "restart")
-            }
+            title: qsTr("Services")
+            actions: [
+                { text: qsTr("Run new task"), icon: TmIcons.run, run: () => win.runNewTask() },
+                { text: qsTr("Start"), icon: TmIcons.start, gap: true, enabled: page.selected !== null && page.selected.running !== true,
+                  run: () => page.act(page.selected, "start") },
+                { text: qsTr("Stop"), icon: TmIcons.stop, enabled: page.selected !== null && page.selected.running === true,
+                  run: () => page.act(page.selected, "stop") },
+                { text: qsTr("Restart"), icon: TmIcons.restart, enabled: page.selected !== null, run: () => page.act(page.selected, "restart") }
+            ]
         }
 
         TmTable {
             id: table
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.leftMargin: 6
+            icons: false
             model: services.model
             name: "services"
             sortKey: services.sortKey
             sortDescending: services.sortDescending
+            emptyText: qsTr("No services match.")
+            onSelectedKeyChanged: page.tick++
             columns: [
-                { key: "name", title: qsTr("Name"), fill: 2, fixed: true },
-                { key: "description", title: qsTr("Description"), fill: 3 },
+                { key: "name", title: qsTr("Name"), fill: 2, least: 200, fixed: true },
+                { key: "description", title: qsTr("Description"), fill: 3, least: 200 },
                 { key: "status", title: qsTr("Status"), width: 100 },
                 { key: "group", title: qsTr("Group"), width: 100 }
             ]
@@ -104,6 +94,11 @@ Item {
         MenuItem {
             text: qsTr("Restart")
             onTriggered: page.act(page.target, "restart")
+        }
+        MenuSeparator {}
+        MenuItem {
+            text: qsTr("Search online")
+            onTriggered: win.searchOnline(page.target.name)
         }
     }
 }

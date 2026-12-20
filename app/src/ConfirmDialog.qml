@@ -42,6 +42,16 @@ Dialog {
         color: theme.card
         border.color: Qt.rgba(dialog.ink.r, dialog.ink.g, dialog.ink.b, 0.14)
     }
+    // The title on the same background (Material's own is a shade apart).
+    header: Label {
+        text: dialog.title
+        visible: text !== ""
+        padding: 24
+        bottomPadding: 0
+        font.pixelSize: 18
+        font.weight: Font.DemiBold
+        wrapMode: Text.WordWrap
+    }
     onAccepted: if (whenAccepted) whenAccepted(optionChecked)
     onRejected: if (whenRejected) whenRejected()
 
@@ -63,6 +73,8 @@ Dialog {
     }
 
     footer: DialogButtonBox {
+        // On the dialog's own background, not a box of Material's.
+        background: Item {}
         Button {
             text: dialog.confirmText
             highlighted: true

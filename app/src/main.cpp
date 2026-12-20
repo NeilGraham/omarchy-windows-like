@@ -75,6 +75,8 @@
 #include "performance.h"
 #include "processes.h"
 #include "services.h"
+#include "tmstartup.h"
+#include "areas/apps/appsmodels.h"
 #include "setup.h"
 #include "systools.h"
 #include "theme.h"
@@ -264,15 +266,15 @@ int main(int argc, char *argv[]) {
     QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     QLockFile only((runtime.isEmpty() ? QDir::tempPath() : runtime) + "/windows-like-task-manager.lock");
     only.setStaleLockTime(0);
-    if (taskManager && !only.tryLock()) {
+    const bool taskManagerShot = taskManager && app.arguments().contains("--screenshot");
+    if (taskManager && !taskManagerShot && !only.tryLock()) {
         QProcess::startDetached("hyprctl", {"eval", Processes::focusLua("class:^windows-like-task-manager$")});
         return 0;
     }
 
     QQuickStyle::setStyle("Material");
-    // File Explorer and Settings are dense, as Windows' are: shorter menus,
-    // rows, drop-downs and buttons.
-    if (!taskManager && qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_MATERIAL_VARIANT"))
+    // Dense, as Windows' own apps are: shorter menus, rows, drop-downs and buttons.
+    if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_MATERIAL_VARIANT"))
         qputenv("QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense");
 
     // Installed before anything is translated, and every qsTr() binding is
@@ -289,6 +291,8 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<Processes> processes;
     std::unique_ptr<Performance> performance;
     std::unique_ptr<Services> services;
+    std::unique_ptr<StartupApps> startupApps;
+    std::unique_ptr<TmStartup> startup;
     std::unique_ptr<Drives> drives;
     std::unique_ptr<Explorer> explorer;
     std::unique_ptr<FolderModel> folder;
@@ -392,7 +396,18 @@ int main(int argc, char *argv[]) {
             performance->setCounts(processes->processCount(), processes->threadCount());
         });
         performance->setCounts(processes->processCount(), processes->threadCount());
+        // Performance tells Processes how busy the disks are, the network's
+        // speed and the cards' names, for the percents and GPU engines.
+        QObject::connect(performance.get(), &Performance::changed, processes.get(), [&] {
+            processes->setDevices(performance->diskPercent(), performance->linkBits(), performance->gpuTitles());
+        });
+        processes->setDevices(performance->diskPercent(), performance->linkBits(), performance->gpuTitles());
+        startupApps = std::make_unique<StartupApps>(false);
+        startupApps->refresh();
+        startup = std::make_unique<TmStartup>(startupApps.get(), processes.get());
         engine.addImageProvider("icon", new IconProvider);
+        engine.rootContext()->setContextProperty("startup", startup.get());
+        engine.rootContext()->setContextProperty("startPageId", argumentAfter(app.arguments(), "--page"));
         engine.rootContext()->setContextProperty("processes", processes.get());
         engine.rootContext()->setContextProperty("perf", performance.get());
         engine.rootContext()->setContextProperty("services", services.get());
@@ -400,6 +415,11 @@ int main(int argc, char *argv[]) {
         engine.rootContext()->setContextProperty(
             "columnsFile", QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/omarchy-windows-like/task-manager.ini");
         engine.load(QUrl("qrc:/TaskManager.qml"));
+        if (engine.rootObjects().isEmpty())
+            return 1;
+        if (taskManagerShot)
+            return takeScreenshot(app, engine.rootObjects().first(), argumentAfter(app.arguments(), "--screenshot"),
+                                  argumentAfter(app.arguments(), "--size"), argumentAfter(app.arguments(), "--wait").toInt());
     } else {
         const QString startPage = argumentAfter(app.arguments(), "--page");
         const QString startSetting = argumentAfter(app.arguments(), "--setting");

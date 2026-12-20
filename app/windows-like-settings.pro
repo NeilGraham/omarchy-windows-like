@@ -16,6 +16,8 @@ HEADERS += \
     src/monitors.h \
     src/performance.h \
     src/processes.h \
+    src/procextras.h \
+    src/tmstartup.h \
     src/procfs.h \
     src/rowmodel.h \
     src/services.h \
@@ -38,6 +40,8 @@ SOURCES += \
     src/monitors.cpp \
     src/performance.cpp \
     src/processes.cpp \
+    src/procextras.cpp \
+    src/tmstartup.cpp \
     src/procfs.cpp \
     src/rowmodel.cpp \
     src/services.cpp \

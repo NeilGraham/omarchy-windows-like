@@ -13,7 +13,10 @@
 #include "iconprovider.h"
 #include "performance.h"
 #include "processes.h"
+#include "procextras.h"
 #include "procfs.h"
+#include "tmstartup.h"
+#include "areas/apps/appsmodels.h"
 #include "rowmodel.h"
 #include "services.h"
 #include "theme.h"
@@ -483,6 +486,129 @@ private slots:
         QVERIFY(!read(log).contains("mask"));
     }
 
+    // ---------- What other programs say ----------
+
+    void parsesSs()
+    {
+        const QByteArray out =
+            "0      0      192.168.1.5:40468   192.0.2.28:443   bbr bytes_sent:5939 bytes_acked:5940 bytes_received:19109 segs_out:1\n"
+            "0      0      192.168.1.5:40858 192.0.2.188:5228  users:((\"chrome\",pid=4271,fd=31)) bbr bytes_sent:2963 bytes_acked:2964 bytes_received:7639\n"
+            "0      0      127.0.0.1:631 127.0.0.1:50000  users:((\"cupsd\",pid=9,fd=3)) bytes_sent:10 bytes_received:10\n"
+            "0      0      [::1]:631 [::1]:50001  users:((\"cupsd\",pid=9,fd=4)) bytes_sent:10 bytes_received:10\n";
+        const auto sockets = ProcExtras::parseSs(out);
+        // Somebody else's (no users) and this computer's own are left out.
+        QCOMPARE(sockets.size(), 1);
+        QCOMPARE(sockets[0].pid, 4271);
+        QCOMPARE(sockets[0].sent, quint64(2963));
+        QCOMPARE(sockets[0].received, quint64(7639));
+    }
+
+    void parsesNvidiaPmon()
+    {
+        const QByteArray out =
+            "# gpu         pid   type     sm    mem    enc    dec    jpg    ofa     fb   ccpm    command \n"
+            "# Idx           #    C/G      %      %      %      %      %      %     MB     MB    name \n"
+            "    0       2583     G      7      0      -      -      -      -    128      0    Hyprland       \n"
+            "    0       2986   C+G      3      0     30      -      -      -    982      0    retro-streamhos\n"
+            "    0       4262   C+G      -      -      -      -      -      -     20      0    1Password      \n"
+            "    1        900     C     50      -      -      -      -      -      0      0    python\n";
+        const auto uses = ProcExtras::parsePmon(out);
+        QCOMPARE(uses.size(), 4);
+        QCOMPARE(uses[0].pid, 2583);
+        QCOMPARE(uses[0].percent, 7.0);
+        QCOMPARE(uses[0].engine, QString("3D"));
+        QCOMPARE(uses[0].memoryMb, 128.0);
+        QCOMPARE(uses[1].engine, QString("Video Encode"));
+        QCOMPARE(uses[1].percent, 30.0);
+        QCOMPARE(uses[2].percent, 0.0);
+        QCOMPARE(uses[3].gpu, 1);
+        QCOMPARE(uses[3].engine, QString("Compute"));
+    }
+
+    void parsesFdinfo()
+    {
+        const auto c = ProcExtras::parseFdinfo("pos:\t0\ndrm-driver:\tamdgpu\ndrm-pdev:\t0000:7a:00.0\ndrm-client-id:\t17\n"
+                                               "drm-engine-gfx:\t123456 ns\ndrm-engine-compute:\t0 ns\ndrm-engine-capacity-gfx:\t1\n"
+                                               "drm-total-vram0:\t2048 KiB\n");
+        QCOMPARE(c.id, QString("0000:7a:00.0/17"));
+        QCOMPARE(c.pdev, QString("0000:7a:00.0"));
+        QCOMPARE(c.engines.value("gfx"), quint64(123456));
+        QVERIFY(!c.engines.contains("capacity-gfx"));
+        QCOMPARE(c.memory, quint64(2048 * 1024));
+        QVERIFY(ProcExtras::parseFdinfo("pos: 0\n").id.isEmpty());
+    }
+
+    void parsesPacman()
+    {
+        const auto owners = ProcExtras::parseOwners("/usr/bin/foot is owned by foot 1.28.0-2\n"
+                                                    "/opt/google/chrome/chrome is owned by google-chrome 159.0-1\n");
+        QCOMPARE(owners.value("/usr/bin/foot"), QString("foot"));
+        QCOMPARE(owners.value("/opt/google/chrome/chrome"), QString("google-chrome"));
+        const auto repos = ProcExtras::parseRepositories("core bash 5.2-1 [installed]\nextra foot 1.28.0-2 [installed]\n"
+                                                         "omarchy google-chrome 159.0-1 [installed: 158.0-1]\nextra kitty 0.40-1\n");
+        QCOMPARE(repos.value("foot"), QString("extra"));
+        QCOMPARE(repos.value("google-chrome"), QString("omarchy"));
+        QVERIFY(!repos.contains("kitty"));
+        QCOMPARE(ProcExtras::publisher(repos.value("foot")), QString("Arch Linux"));
+        QCOMPARE(ProcExtras::publisher(repos.value("google-chrome")), QString("Omarchy"));
+        QCOMPARE(ProcExtras::publisher(repos.value("surfshark")), QString("AUR or local"));
+        const auto descriptions = ProcExtras::parseDescriptions("Name            : foot\nVersion         : 1.28.0-2\n"
+                                                                "Description     : Fast, lightweight terminal emulator\n\n"
+                                                                "Name            : bash\nDescription     : The GNU Bourne Again shell\n");
+        QCOMPARE(descriptions.value("foot"), QString("Fast, lightweight terminal emulator"));
+        QCOMPARE(descriptions.value("bash"), QString("The GNU Bourne Again shell"));
+    }
+
+    void biosTimeAndWords()
+    {
+        // 72.3 s from the firmware's start to the boot loader's.
+        QCOMPARE(TmStartup::parseBios("FirmwareTimestampMonotonic=78629744\nLoaderTimestampMonotonic=6378000\n"), 72.251744);
+        QCOMPARE(TmStartup::parseBios("FirmwareTimestampMonotonic=0\nLoaderTimestampMonotonic=0\n"), -1.0);
+        QCOMPARE(Processes::priorityText(19), QString("Low"));
+        QCOMPARE(Processes::priorityText(5), QString("Below normal"));
+        QCOMPARE(Processes::priorityText(0), QString("Normal"));
+        QCOMPARE(Processes::priorityText(-5), QString("Above normal"));
+        QCOMPARE(Processes::priorityText(-10), QString("High"));
+        QCOMPARE(Processes::networkText(0), QString("0 Mbps"));
+        QCOMPARE(Processes::networkText(125000), QString("1.0 Mbps"));
+        QCOMPARE(Services::parseUnits(R"([{"unit":"app-gtk\\x2dlaunch@autostart.service","load":"loaded","active":"active","sub":"running"}])", "user")
+                     .value(0).value("name").toString(), QString("app-gtk-launch@autostart"));
+    }
+
+    void usersTreesAndViews()
+    {
+        QTemporaryDir dir;
+        fakeProc(dir, 1000);
+        Processes::Tools tools;
+        tools.proc = dir.path();
+        tools.interval = 0;
+        Processes processes(tools);
+        processes.sample();
+        processes.setWindows({{200, "foot", "A terminal", "0x1"}});
+        // End process tree: foot and the sleep it started.
+        QCOMPARE(processes.tree(200), QVariantList({200, 201}));
+        // Group by type off: no headings.
+        processes.setGroupByType(false);
+        for (const auto &row : processes.grouped()->rows())
+            QVERIFY(row.value("type").toString() != "section");
+        processes.setGroupByType(true);
+        QCOMPARE(processes.grouped()->get(0).value("type").toString(), QString("section"));
+        // Memory as a percent of the whole (16 GiB here).
+        processes.setPercents({"memory"});
+        const QVariantMap foot = processes.grouped()->get(processes.grouped()->indexOf("g:200"));
+        QVERIFY(foot.value("memoryText").toString().endsWith("%"));
+        QCOMPARE(foot.value("typeText").toString(), QString("App"));
+        processes.setPercents({});
+        QVERIFY(processes.grouped()->get(processes.grouped()->indexOf("g:200")).value("memoryText").toString().endsWith("MB"));
+        // Expand all, collapse all.
+        processes.setAllExpanded(true);
+        QVERIFY(processes.grouped()->indexOf("p:201") >= 0);
+        processes.setAllExpanded(false);
+        QCOMPARE(processes.grouped()->indexOf("p:201"), -1);
+        // Nothing to set efficiency mode with here (no systemd, no cgroups).
+        QVERIFY(!processes.canSetEfficiency({200}));
+    }
+
     // ---------- The window ----------
 
     void taskManagerLoads()
@@ -505,6 +631,12 @@ private slots:
         processes.sample();
         processes.setWindows({{200, "foot", "A terminal", "0x1"}});
         perf.sample();
+        // Its own files (and your systemd services, read only).
+        StartupApps apps(false);
+        write(dir.filePath("autostart/x.desktop"), "[Desktop Entry]\nName=Made-up\nExec=/usr/bin/made-up\n");
+        apps.setPaths(dir.filePath("autostart.lua"), dir.filePath("autostart"), {});
+        apps.refresh();
+        TmStartup startup(&apps, &processes);
 
         qInstallMessageHandler(collectWarnings);
         warnings.clear();
@@ -514,6 +646,7 @@ private slots:
         engine.rootContext()->setContextProperty("processes", &processes);
         engine.rootContext()->setContextProperty("perf", &perf);
         engine.rootContext()->setContextProperty("services", &services);
+        engine.rootContext()->setContextProperty("startup", &startup);
         engine.load(QUrl("qrc:/TaskManager.qml"));
         QCOMPARE(engine.rootObjects().size(), 1);
         QObject *window = engine.rootObjects().first();
@@ -524,7 +657,7 @@ private slots:
         QCOMPARE(eval("String(tone('cpu'))").toString().toLower(), QString("#ffd60a"));
 
         // Every page shows without a complaint, and search goes to the lists.
-        for (const char *page : {"performance", "details", "services", "processes"}) {
+        for (const char *page : {"performance", "startup", "users", "details", "services", "settings", "processes"}) {
             eval(QString("go('%1')").arg(page));
             QTest::qWait(60);
             QCOMPARE(window->property("pageId").toString(), QString(page));
@@ -540,6 +673,30 @@ private slots:
         eval("endTask({ name: 'Linux kernel', pids: [], critical: true }, false)");
         QTRY_VERIFY(eval("confirm.opened").toBool());
         eval("confirm.reject()");
+        // End process tree, and efficiency mode, ask first too.
+        eval("endTree({ name: 'foot', pid: 200, pids: [200] })");
+        QTRY_VERIFY(eval("confirm.opened").toBool());
+        eval("confirm.reject()");
+        QTRY_VERIFY(!eval("confirm.visible").toBool());
+        eval("toggleEfficiency({ name: 'foot', pids: [200], efficient: false })");
+        QTRY_VERIFY(eval("confirm.opened").toBool());
+        eval("confirm.reject()");
+
+        // Startup apps lists the autostart entry; Performance's summary view
+        // puts the window's frame away.
+        eval("go('startup')");
+        QTRY_VERIFY(startup.model()->indexOf("xdg:x.desktop") >= 0);
+        const QVariantMap madeUp = startup.model()->get(startup.model()->indexOf("xdg:x.desktop"));
+        QCOMPARE(madeUp.value("name").toString(), QString("Made-up"));
+        QCOMPARE(madeUp.value("status").toString(), QString("Enabled"));
+        eval("go('performance')");
+        eval("performancePage.summary = true");
+        QVERIFY(eval("summary").toBool());
+        QVERIFY(!eval("titleRow.visible").toBool());
+        eval("performancePage.summary = false");
+        eval("runNewTask()");
+        QTRY_VERIFY(eval("runDialog.opened").toBool());
+        eval("runDialog.reject()");
         qInstallMessageHandler(nullptr);
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join("\n")));
     }

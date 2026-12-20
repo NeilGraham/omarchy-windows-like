@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <algorithm>
 
@@ -43,6 +44,12 @@ QList<QVariantMap> Services::parseUnits(const QByteArray &json, const QString &s
             continue;
         if (name.endsWith(".service"))
             name.chop(8);
+        // systemd's escapes ("gtk\x2dlaunch"), as the characters they stand for.
+        static const QRegularExpression escaped("\\\\x([0-9a-fA-F]{2})");
+        for (auto m = escaped.globalMatch(QString(name)); m.hasNext();) {
+            const auto hit = m.next();
+            name.replace(hit.captured(0), QString(QChar(hit.captured(1).toInt(nullptr, 16))));
+        }
         const QString active = u.value("active").toString(), sub = u.value("sub").toString();
         const bool running = sub == "running" || active == "activating" || active == "reloading";
         out.append({{"key", scope + ":" + name},

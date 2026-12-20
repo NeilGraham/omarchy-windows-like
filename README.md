@@ -33,8 +33,8 @@ under [Install](#install).
 | **Workspaces as desktops.** Next to Start, each a small picture of its screen: click to go there, drag a window onto another, rename them. | **The classic layout.** Prefer Start in the corner? One setting. |
 | ![Workspaces shown as cards above the taskbar](docs/screenshots/desktops.webp) | ![The classic taskbar, with Start on the left](docs/screenshots/classic-taskbar.webp) |
 
-**Task Manager** on Ctrl + Shift + Esc, with processes, performance, details
-and services:
+**Task Manager** on Ctrl + Shift + Esc, with processes, performance, startup
+apps, users, details and services:
 
 ![Task Manager listing the open apps](docs/screenshots/task-manager.webp)
 
@@ -211,15 +211,19 @@ drive is a row in the sidebar too.
 lately (as apps record them in `~/.local/share/recently-used.xbel`), newest
 first; click one to open it with that app.
 **Task Manager** (**Ctrl + Shift + Esc**, or right-click the taskbar) is
-Windows 11's: **Processes** as Windows groups them (Apps, each with what it
-started inside it; Background processes; System processes) with CPU, memory
-and disk for each and for the whole computer above the columns, *End task*
-and *Run new task*; **Performance** with a graph of the last minute for the
-processor (as one, or each logical processor), memory, every disk, network
-connection and graphics card (utilization, dedicated memory, temperature);
-**Details**, every process on its own line; and **Services** (systemd's, with
-Start, Stop and Restart). All three come in one package (see
-[app/README.md](app/README.md)). Settings live in
+Windows 11's, laid out as Settings is: **Processes** as Windows groups them
+(Apps, each with what it started inside it; Background processes; System
+processes) with CPU, memory, disk, network and GPU for each and for the whole
+computer over the columns, *End task*, *End process tree*, *Efficiency mode*
+and *Run new task*, and the columns Windows offers on a right-click of the
+headings (Publisher from pacman, Resource values as percents);
+**Performance** with a graph of the last minute for the processor (as one,
+or each logical processor, with kernel times), memory, every disk, network
+connection and graphics card, a graph summary view and Copy; **Startup
+apps** with Enable, Disable and the last BIOS time; **Users**; **Details**,
+every process on its own line with Set priority; **Services** (systemd's,
+with Start, Stop and Restart); and its own **Settings**. All three come in
+one package (see [app/README.md](app/README.md)). Settings live in
 `~/.config/omarchy-windows-like/settings.json`; `omarchy-windows-like apply`
 applies them, and turning the taskbar off brings back Omarchy's bar exactly as
 it was.

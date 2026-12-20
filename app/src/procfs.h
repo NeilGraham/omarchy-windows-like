@@ -12,6 +12,7 @@ namespace ProcFs {
 struct CpuTimes {
     quint64 busy = 0;  // everything but idle and iowait
     quint64 total = 0;
+    quint64 kernel = 0;  // system, irq and softirq: in the kernel
 };
 
 struct Stat {
@@ -29,6 +30,7 @@ struct PidStat {
     int threads = 0;
     quint64 startTime = 0;
     bool kernel = false;  // a kernel thread
+    int nice = 0;
     bool valid = false;
 };
 
