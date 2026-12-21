@@ -1987,6 +1987,8 @@ private slots:
         qInstallMessageHandler(previous);
         const QStringList ours = warnings.filter(QRegularExpression("^(?!DelegateModel::cancel)"));
         QVERIFY2(ours.isEmpty(), qPrintable(ours.join('\n')));
+    }
+
     // ---------- The Recycle Bin ----------
 
     // A thing in a trash directory, with what is written about it.

@@ -128,14 +128,14 @@ with Nested(artifacts, extra_config=CONFIG) as n:
   opened = n.scratch / 'opened'
   expect('Enter opens the web address in the browser', opened.exists() and opened.read_text() == 'https://example.com/page\n')
 
-  # The downloaded one asks (the second icon down).
-  click(56, 150, times=2)
+  # The downloaded one asks (the third icon down, after the Recycle Bin).
+  click(56, 250, times=2)
   time.sleep(.8)
   n.capture('ask')
   n.shortcut('Return')
   time.sleep(.6)
   expect('Enter on the question starts nothing', not (home / 'ran').exists() and not os.access(desk / 'invoice.desktop', os.X_OK))
-  click(56, 150, times=2)
+  click(56, 250, times=2)
   time.sleep(.6)
   n.shortcut('Shift_L', 'Tab')
   n.capture('ask-allow')
