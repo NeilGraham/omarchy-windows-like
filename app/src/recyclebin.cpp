@@ -452,6 +452,17 @@ qint64 RecycleBin::sizeOf(const Item &item) const {
     return item.dir ? m_sizes.value(item.id + "|" + item.deleted.toString(Qt::ISODate), -1) : item.size;
 }
 
+qreal RecycleBin::bytes() const {
+    qreal sum = 0;
+    for (const Item &item : m_items)
+        sum += qreal(qMax<qint64>(0, sizeOf(item)));
+    return sum;
+}
+
+bool RecycleBin::sized() const {
+    return std::all_of(m_items.cbegin(), m_items.cend(), [this](const Item &item) { return sizeOf(item) >= 0; });
+}
+
 // The rows anew from what is there, the search and the sort. The same things
 // in the same order: only what they say has changed, and the view stays put.
 void RecycleBin::rebuild() {

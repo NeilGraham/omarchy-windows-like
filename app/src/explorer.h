@@ -90,6 +90,11 @@ public:
     Q_INVOKABLE bool open(const QString &path);
     Q_INVOKABLE bool openTerminal(const QString &folder);
     Q_INVOKABLE bool openWindow(const QString &path);
+    // The tabs of the plugin's title bars (native/drag-events/tabs.cpp), where
+    // they are there: each a window of its own, as foot's.
+    Q_INVOKABLE bool titleBarTabs();
+    // path as a tab of the focused window, behind the one in front or not.
+    Q_INVOKABLE bool openTitleBarTab(const QString &path, bool background);
 
     // The clipboard
     Q_INVOKABLE void copy(const QStringList &paths) { setClipboard(paths, false); }

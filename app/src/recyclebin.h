@@ -29,6 +29,9 @@ class RecycleBin : public QAbstractListModel {
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(int total READ total NOTIFY countChanged)
     Q_PROPERTY(bool full READ full NOTIFY countChanged)
+    // What it all takes (folders once they are counted: sized).
+    Q_PROPERTY(qreal bytes READ bytes NOTIFY countChanged)
+    Q_PROPERTY(bool sized READ sized NOTIFY countChanged)
     // The first look is done (until then, no "Recycle Bin is empty").
     Q_PROPERTY(bool loaded READ loaded NOTIFY countChanged)
     // name, origin, deleted, type or size
@@ -81,6 +84,8 @@ public:
     int count() const { return int(m_rows.size()); }
     int total() const { return int(m_items.size()); }
     bool full() const { return !m_items.isEmpty(); }
+    qreal bytes() const;
+    bool sized() const;
     bool loaded() const { return m_loaded; }
     QString sortKey() const { return m_sortKey; }
     void setSortKey(const QString &key);

@@ -303,7 +303,14 @@ std::string terminalCwd(PHLWINDOW w) {
 
 bool isTerminal(PHLWINDOW w) { return classMatches(cfg.terminals, w->metadata().appID()) || classMatches(cfg.terminalPrograms, programOf(w)); }
 
-bool hasTabShortcuts(PHLWINDOW w) { return classMatches(cfg.tabApps, w->metadata().appID()) || classMatches(cfg.tabPrograms, programOf(w)); }
+// File Explorer (the Settings app's), but not its Get Info windows.
+bool isExplorer(PHLWINDOW w) {
+  return w->metadata().appID() == "windows-like-file-explorer" && !w->metadata().title().ends_with(" Info");
+}
+
+bool hasTabShortcuts(PHLWINDOW w) {
+  return isExplorer(w) || classMatches(cfg.tabApps, w->metadata().appID()) || classMatches(cfg.tabPrograms, programOf(w));
+}
 
 struct SLabel {
   std::string text;
@@ -312,7 +319,11 @@ struct SLabel {
 std::unordered_map<const void *, SLabel> g_labels;
 
 std::string computeLabel(PHLWINDOW w) {
-  const std::string title = w->metadata().title();
+  std::string title = w->metadata().title();
+  // The folder's name alone.
+  if (isExplorer(w))
+    if (const auto at = title.rfind(" - "); at != std::string::npos)
+      return title.substr(0, at);
   if (!cfg.terminalNames->value() || !isTerminal(w))
     return title.empty() ? w->metadata().appID() : title;
 
@@ -1612,6 +1623,7 @@ struct SPending {
   std::string cls;
   pid_t pid = -1;
   std::chrono::steady_clock::time_point until;
+  bool background = false; // the tab in front stays in front
 };
 std::optional<SPending> g_pending;
 
@@ -1624,6 +1636,13 @@ std::string shellQuote(const std::string &s) {
 
 // Opens another window of w's app; the next window of that class to open
 // becomes a tab of w's group. Terminals open in the current tab's folder.
+// Runs cmd and takes the window it opens in as a tab of w's.
+bool spawnTab(PHLWINDOW w, const std::string &cmd, const std::string &cls, bool background) {
+  const auto spawned = Config::Supplementary::executor()->spawn(cmd);
+  g_pending = SPending{w, cls, spawned ? static_cast<pid_t>(*spawned) : -1, std::chrono::steady_clock::now() + std::chrono::seconds(10), background};
+  return true;
+}
+
 bool CTabBar::newTab(PHLWINDOW w) {
   if (!w)
     return false;
@@ -1648,10 +1667,9 @@ bool CTabBar::newTab(PHLWINDOW w) {
     }
     if (base == "foot" || base == "footclient")
       cls = base;
-  }
-  const auto spawned = Config::Supplementary::executor()->spawn(cmd);
-  g_pending = SPending{w, cls, spawned ? static_cast<pid_t>(*spawned) : -1, std::chrono::steady_clock::now() + std::chrono::seconds(10)};
-  return true;
+  } else if (isExplorer(w))
+    cmd += " --file-explorer home"; // on its own the program is Settings
+  return spawnTab(w, cmd, cls, false);
 }
 
 void adoptIfPending(PHLWINDOW w) {
@@ -1676,12 +1694,13 @@ void adoptIfPending(PHLWINDOW w) {
     return;
   const PHLWINDOWREF anchorRef = g_pending->anchor;
   const PHLWINDOWREF newRef = w;
+  const bool background = g_pending->background;
   g_pending.reset();
   // Before Hyprland starts the window's open animation.
   quiet(w, true);
   quietGroupOf(anchorRef.lock(), false);
   // Let the window finish opening (and Omarchy's rules place it) first.
-  g_pEventLoopManager->doLater([anchorRef, newRef] {
+  g_pEventLoopManager->doLater([anchorRef, newRef, background] {
     const auto anchor = anchorRef.lock();
     const auto nw = newRef.lock();
     if (!validMapped(anchor) || !validMapped(nw))
@@ -1691,7 +1710,12 @@ void adoptIfPending(PHLWINDOW w) {
     if (!anchor->grouping().group())
       return;
     anchor->grouping().group()->add(nw);
-    CTabBar::select(nw, anchor->grouping().group()->size() - 1);
+    size_t front = anchor->grouping().group()->size() - 1;
+    if (background)
+      for (size_t i = 0; i < anchor->grouping().group()->windows().size(); ++i)
+        if (anchor->grouping().group()->windows()[i].lock() == anchor)
+          front = i;
+    CTabBar::select(nw, front);
     quietGroupOf(nw, false);
   });
 }
@@ -1732,6 +1756,18 @@ int luaTab(lua_State *L) {
   const char *action = lua_tostring(L, 1);
   const long n = lua_isnumber(L, 2) ? static_cast<long>(lua_tonumber(L, 2)) : 0;
   lua_pushboolean(L, action && tabAction(action, n));
+  return 1;
+}
+
+// hl.plugin.windows_like.tab_open(command, background): the window a command
+// opens becomes a tab of the focused one (File Explorer's Open in new tab).
+int luaTabOpen(lua_State *L) {
+  const char *cmd = lua_tostring(L, 1);
+  const auto w = Desktop::focusState()->window();
+  const bool ok = cmd && *cmd && w && cfg.enabled->value() && hasTabShortcuts(w);
+  if (ok)
+    spawnTab(w, cmd, w->metadata().appID(), lua_toboolean(L, 2));
+  lua_pushboolean(L, ok);
   return 1;
 }
 
@@ -1861,6 +1897,7 @@ void init(HANDLE handle) {
   g_handle = handle;
   registerConfig();
   HyprlandAPI::addLuaFunction(handle, "windows_like", "tab", ::luaTab);
+  HyprlandAPI::addLuaFunction(handle, "windows_like", "tab_open", ::luaTabOpen);
   g_ctlCommand = HyprlandAPI::registerHyprCtlCommand(handle, IPC::Socket1::SCommand{.name = "windowslike-tabs", .match = IPC::Socket1::COMMAND_MATCH_EXACT, .handler = tabsJson});
 
   g_openListener = Event::bus()->m_events.window.open.listen([](PHLWINDOW w) {

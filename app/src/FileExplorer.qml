@@ -128,6 +128,9 @@ ApplicationWindow {
     // of its own goes in takeTab and putTab.
     FeTabs { id: tabs; host: win }
     readonly property bool canOpenTabs: !choosing
+    // In the title bar, as foot's, where the plugin draws them: each tab is a
+    // window of its own then, and the strip here isn't there.
+    readonly property bool titleBarTabs: !choosing && explorer.titleBarTabs()
     onLocationChanged: tabs.wentTo(location)
 
     // Opens a folder (or "home", "thispc") in a tab, in front or behind this
@@ -136,7 +139,25 @@ ApplicationWindow {
     // main.cpp), and a window that is asked to over a socket would call this
     // (QMetaObject::invokeMethod(window, "openTab", …)).
     function openTab(target, background) {
+        if (titleBarTabs)
+            return explorer.openTitleBarTab(target === "thispc" ? "this-pc" : target, background === true)
         return canOpenTabs && tabs.open(target, { background: background === true })
+    }
+    // The last ones closed, for Ctrl + Shift + T: kept for every window.
+    function keepClosed() {
+        const list = JSON.parse(String(explorer.setting("tabs/closed", "[]")))
+        explorer.setSetting("tabs/closed", JSON.stringify(list.concat([location]).slice(-20)))
+    }
+    function reopenTab() {
+        if (!titleBarTabs) {
+            tabs.reopen()
+            return
+        }
+        const list = JSON.parse(String(explorer.setting("tabs/closed", "[]")))
+        const last = list.pop()
+        explorer.setSetting("tabs/closed", JSON.stringify(list))
+        if (last)
+            openTab(last)
     }
 
     function takeTab() {
@@ -724,7 +745,12 @@ ApplicationWindow {
         }
     }
 
-    onClosing: if (choosing) request.cancel()
+    onClosing: {
+        if (choosing)
+            request.cancel()
+        else if (titleBarTabs)
+            keepClosed()
+    }
 
     // ---------- What happens ----------
 
@@ -1266,7 +1292,7 @@ ApplicationWindow {
 
             FeTabStrip {
                 id: tabStrip
-                visible: win.canOpenTabs
+                visible: win.canOpenTabs && !win.titleBarTabs
                 Layout.fillWidth: true
                 tabs: tabs
                 onLeave: win.focusContent()
@@ -1729,7 +1755,7 @@ ApplicationWindow {
                     font.pixelSize: 12
                     opacity: 0.75
                     text: win.location === "thispc" ? qsTr("%n item(s)", "", drives.drives.length + drives.network.length)
-                        : win.atBin ? qsTr("%n item(s)", "", binView.count)
+                        : win.atBin ? binView.summary
                         : !win.atFolder ? ""
                         : folder.kinds.length > 0 ? qsTr("%1 of %2").arg(folder.count).arg(qsTr("%n item(s)", "", folder.unfilteredCount))
                         : qsTr("%n item(s)", "", folder.count)

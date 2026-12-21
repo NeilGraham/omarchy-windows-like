@@ -328,7 +328,12 @@ Omarchy theme: its accent, its colors (light themes too) and Hyprland's
 rounding. It is a file manager of its own, beside Files (Folio), which stays
 Omarchy's.
 
-- **Tabs** along the top, as Windows 11's: each with its folder's icon and
+- **Tabs** in the title bar, the same as foot's ([Tabs for any
+  window](../README.md)): each is a window of its own, so it can be dragged out
+  or onto another File Explorer; **+** or Ctrl + T opens Home, Ctrl + W, Ctrl +
+  Tab, Ctrl + 1–9 and Ctrl + Shift + T (the last one closed) do what they do in
+  Windows. Without the native plugin File Explorer draws a strip of its own
+  along the top instead, as Windows 11's: each with its folder's icon and
   name and a ×, and **+** for a new one, which opens Home. Each keeps its own
   place, back and forward, selection, scrolling, search, view and sort, and
   changing between them is instant: nothing is listed again unless the folder
@@ -557,7 +562,8 @@ and its width), Get Info's open sections and Quick access are kept in
 `~/.config/omarchy-windows-like/file-explorer.ini`. Each window is a process of
 its own (Ctrl + N opens another); `--file-explorer this-pc` starts at This PC.
 
-In the code, the window (`FileExplorer.qml`) always is the tab in front:
+In the code, where the strip is File Explorer's own (`titleBarTabs` is false),
+the window (`FileExplorer.qml`) always is the tab in front:
 `location`, the histories, `viewMode`, the selection and `folder` are that
 tab's. `FeTabs.qml` keeps the others', swapping them in with `takeTab()` and
 `putTab()` (what a tab should keep of its own goes there) and

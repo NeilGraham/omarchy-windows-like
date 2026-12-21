@@ -15,6 +15,15 @@ FocusScope {
     // None in a file dialog, nor where a window is loaded without one.
     readonly property var bin: typeof recycleBin !== "undefined" ? recycleBin : null
     readonly property int count: bin ? bin.count : 0
+    // For the status bar: "12 items  3.4 GB", all that is in it, not only
+    // what a search shows ("3 of 12 items").
+    readonly property string summary: {
+        if (!bin)
+            return ""
+        const all = qsTr("%n item(s)", "", bin.total)
+        const items = count < bin.total ? qsTr("%1 of %2").arg(count).arg(all) : all
+        return bin.total === 0 ? items : items + "  " + (bin.sized ? explorer.formatSize(bin.bytes) : qsTr("%1 so far…").arg(explorer.formatSize(bin.bytes)))
+    }
     readonly property color tint: Material.foreground
     readonly property color accent: theme.accent
     readonly property bool popupOpen: itemMenu.visible || binMenu.visible || sortMenu.visible

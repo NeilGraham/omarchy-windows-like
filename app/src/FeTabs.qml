@@ -167,8 +167,8 @@ Item {
     // (Ctrl + W is the window's: in a file dialog it closes that.)
 
     readonly property bool keysFree: host.canOpenTabs && !host.popupOpen
-    Shortcut { sequence: "Ctrl+T"; context: Qt.WindowShortcut; enabled: tabs.keysFree; onActivated: tabs.open("home") }
-    Shortcut { sequence: "Ctrl+Shift+T"; context: Qt.WindowShortcut; enabled: tabs.keysFree; onActivated: tabs.reopen() }
+    Shortcut { sequence: "Ctrl+T"; context: Qt.WindowShortcut; enabled: tabs.keysFree; onActivated: host.openTab("home") }
+    Shortcut { sequence: "Ctrl+Shift+T"; context: Qt.WindowShortcut; enabled: tabs.keysFree; onActivated: host.reopenTab() }
     Shortcut { sequence: "Ctrl+Tab"; context: Qt.WindowShortcut; enabled: tabs.keysFree; onActivated: tabs.step(1) }
     Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+Shift+Backtab"]; context: Qt.WindowShortcut; enabled: tabs.keysFree; onActivated: tabs.step(-1) }
     Shortcut { sequence: "Ctrl+Shift+PgUp"; context: Qt.WindowShortcut; enabled: tabs.keysFree; onActivated: tabs.move(tabs.current, tabs.current - 1) }

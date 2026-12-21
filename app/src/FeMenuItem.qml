@@ -96,7 +96,6 @@ MenuItem {
     // The line lit while the pointer or the keys are on it: a rounded
     // rectangle inside the menu, as Windows 11 draws it.
     background: Rectangle {
-        implicitWidth: 200
         implicitHeight: 36
         x: 4
         width: parent.width - 8

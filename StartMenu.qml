@@ -69,7 +69,7 @@ KeyboardPanel {
     openGroup = null
     showAllPins = false
     pinPage = 0
-    pinTarget = null
+    appMenu.close()
     pinDragFrom = -1
     pinDragTo = -1
     installedProc.running = true
@@ -298,7 +298,7 @@ KeyboardPanel {
   onPinPagesChanged: if (pinPage >= pinPages) pinPage = pinPages - 1
 
   function closeMenus() {
-    root.pinTarget = null
+    appMenu.close()
     root.powerOpen = false
     root.accountOpen = false
     root.viewMenuOpen = false
@@ -481,15 +481,15 @@ KeyboardPanel {
     var start = (root.settings.get("start.pinned", []) || []).indexOf(e.id) >= 0
     var bar = (root.settings.get("taskbar.pinned", []) || []).indexOf(e.id) >= 0
     var rows = [
-      { id: "open", text: "Open" },
+      { id: "open", text: "Open", icon: root.menuIcons.open },
       { separator: true },
-      { id: "pin", list: "start.pinned", text: start ? "Unpin from Start" : "Pin to Start" },
-      { id: "pin", list: "taskbar.pinned", text: bar ? "Unpin from taskbar" : "Pin to taskbar" },
+      { id: "pin", list: "start.pinned", text: start ? "Unpin from Start" : "Pin to Start", icon: root.menuIcons.start },
+      { id: "pin", list: "taskbar.pinned", text: bar ? "Unpin from taskbar" : "Pin to taskbar", icon: root.menuIcons.pin },
       { separator: true },
-      { id: "location", text: "Open file location" }
+      { id: "location", text: "Open file location", icon: root.menuIcons.folder }
     ]
     if (String(e.id).indexOf("windows-like-app-") === 0)
-      rows.push({ id: "uninstall", text: "Uninstall" })
+      rows.push({ id: "uninstall", text: "Uninstall", icon: root.menuIcons.remove })
     return rows
   }
 
@@ -528,12 +528,40 @@ KeyboardPanel {
     Quickshell.execDetached(["sh", "-c", script, "sh", String(entry.id)].concat(Model.fileLocations(entry.command || [], home)))
   }
 
-  property var pinTarget: null
-  property point pinAt: Qt.point(0, 0)
+  // What the right-click menu is of: an app, or a recommended file's path.
+  property var menuOf: null
 
   function openPinMenu(entry, item, mouse) {
-    root.pinTarget = entry
-    root.pinAt = item.mapToItem(card, mouse.x, mouse.y)
+    if (!entry)
+      return
+    root.menuOf = { entry: entry }
+    appMenu.show(root.appMenuRows(entry), item, mouse.x, mouse.y)
+  }
+  function openFileMenu(path, item, mouse) {
+    root.menuOf = { path: path }
+    appMenu.show([
+      { id: "open", text: "Open", icon: root.menuIcons.open },
+      { id: "location", text: "Open file location", icon: root.menuIcons.folder }
+    ], item, mouse.x, mouse.y)
+  }
+  // Line icons, as File Explorer's menus have them (app/src/FeIcons.js).
+  readonly property var menuIcons: ({
+    open: "M4 6h6l2 2h8v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z M12 12h5 M15 9.5l2.5 2.5-2.5 2.5",
+    start: "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M16.5 13v7 M13 16.5h7",
+    pin: "M9.5 3.5h5 M10.5 3.5v5L7.5 12h9l-3-3.5v-5 M12 12v8.5",
+    folder: "M2.5 6.5a1 1 0 0 1 1-1h5.6l2 2.2h9.4a1 1 0 0 1 1 1v10.3a1 1 0 0 1-1 1h-17a1 1 0 0 1-1-1z",
+    remove: "M4 7h16 M10 11v6 M14 11v6 M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13 M9 7V4h6v3"
+  })
+  function menuChosen(row) {
+    var of = root.menuOf
+    if (of && of.path && row.id === "open")
+      root.openFile(of.path)
+    else if (of && of.path) {
+      // In File Explorer, with the file selected.
+      root.close()
+      Quickshell.execDetached(["sh", "-c", "command -v windows-like-settings >/dev/null && exec uwsm-app -- windows-like-settings --file-explorer \"$1\"; exec xdg-open \"$(dirname -- \"$1\")\"", "sh", of.path])
+    } else if (of)
+      root.appMenuChoose(row, of.entry)
   }
 
   // ---------- Dragging pinned apps into a new order ----------
@@ -752,7 +780,7 @@ KeyboardPanel {
         var dy = p.y - pressAt.y
         if (!tile.held && (root.pinDragFrom >= 0 || Math.abs(dx) + Math.abs(dy) < Style.space(8)))
           return
-        root.pinTarget = null
+        appMenu.close()
         root.movePinDrag(tile.pinIndex, dx, dy, tile.gridColumns, tile.pitchX, tile.pitchY)
       }
       // Settled after the click is swallowed: a new order rebuilds the grid.
@@ -865,10 +893,12 @@ KeyboardPanel {
       acceptedButtons: Qt.LeftButton | Qt.RightButton
       cursorShape: Qt.PointingHandCursor
       onClicked: function(mouse) {
-        if (rec.item.kind === "file")
-          root.openFile(rec.item.path)
+        if (mouse.button === Qt.RightButton && rec.item.kind === "file")
+          root.openFileMenu(rec.item.path, rec, mouse)
         else if (mouse.button === Qt.RightButton)
           root.openPinMenu(rec.item.entry, rec, mouse)
+        else if (rec.item.kind === "file")
+          root.openFile(rec.item.path)
         else
           root.launch(rec.item.entry)
       }
@@ -913,7 +943,8 @@ KeyboardPanel {
             MouseArea {
               anchors.fill: parent
               cursorShape: Qt.PointingHandCursor
-              onClicked: root.launch(parent.modelData)
+              acceptedButtons: Qt.LeftButton | Qt.RightButton
+              onClicked: mouse => mouse.button === Qt.RightButton ? root.openPinMenu(parent.modelData, parent, mouse) : root.launch(parent.modelData)
             }
           }
         }
@@ -1129,8 +1160,10 @@ KeyboardPanel {
     anchors.fill: parent
 
     Keys.onPressed: function(event) {
-      if (event.key === Qt.Key_Escape) {
-        if (root.pinTarget || root.powerOpen || root.accountOpen || root.viewMenuOpen || root.openGroup) {
+      if (appMenu.key(event)) {
+        event.accepted = true
+      } else if (event.key === Qt.Key_Escape) {
+        if (root.powerOpen || root.accountOpen || root.viewMenuOpen || root.openGroup) {
           root.closeMenus()
         } else if (root.query === "" && root.page !== "home" && !root.classic && (root.view !== "all" || root.page === "recommended"))
           root.page = "home"
@@ -1926,7 +1959,7 @@ KeyboardPanel {
     // Windows; it does nothing else.
     MouseArea {
       anchors.fill: parent
-      visible: root.pinTarget !== null || root.powerOpen || root.accountOpen || root.viewMenuOpen
+      visible: root.powerOpen || root.accountOpen || root.viewMenuOpen
       z: 9
       acceptedButtons: Qt.AllButtons
       onPressed: function(mouse) {
@@ -2052,60 +2085,11 @@ KeyboardPanel {
       }
     }
 
-    // Right-click on an app: pin or unpin.
-    Rectangle {
-      visible: root.pinTarget !== null
-      x: Math.min(root.pinAt.x, card.width - width)
-      y: Math.min(root.pinAt.y, card.height - height)
-      width: Style.space(220)
-      height: pinColumn.implicitHeight + Style.space(12)
-      radius: Math.max(Style.cornerRadius, 6)
-      color: Commons.Color.popups.background
-      border.color: Commons.Color.popups.border
-      border.width: 1
-      z: 10
-      Column {
-        id: pinColumn
-        anchors.centerIn: parent
-        width: parent.width - Style.space(12)
-        Repeater {
-          model: root.appMenuRows(root.pinTarget)
-          Rectangle {
-            required property var modelData
-            readonly property bool separator: modelData.separator === true
-            width: pinColumn.width
-            height: separator ? Style.space(9) : Style.space(34)
-            radius: Math.max(Style.cornerRadius, 4)
-            color: !separator && pinMouse.containsMouse ? Style.hoverFill : "transparent"
-            Rectangle {
-              visible: parent.separator
-              anchors.verticalCenter: parent.verticalCenter
-              width: parent.width
-              height: 1
-              color: Commons.Color.popups.text
-              opacity: 0.15
-            }
-            Label {
-              visible: !parent.separator
-              anchors.verticalCenter: parent.verticalCenter
-              x: Style.space(10)
-              text: parent.modelData.text || ""
-            }
-            MouseArea {
-              id: pinMouse
-              anchors.fill: parent
-              enabled: !parent.separator
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: {
-                var entry = root.pinTarget
-                root.pinTarget = null
-                root.appMenuChoose(parent.modelData, entry)
-              }
-            }
-          }
-        }
-      }
+    // Right-click on an app, or a recommended file.
+    ShellMenu {
+      id: appMenu
+      panelOpen: root.open
+      onChosen: row => root.menuChosen(row)
     }
   }
 }

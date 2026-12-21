@@ -568,6 +568,22 @@ bool Explorer::openWindow(const QString &path) {
     return QProcess::startDetached(m_tools.newWindow.first(), m_tools.newWindow.mid(1) << path);
 }
 
+bool Explorer::titleBarTabs() {
+    if (QGuiApplication::platformName() != "wayland" || qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE"))
+        return false;
+    QProcess ask;
+    ask.start("hyprctl", {"eval", "if not (hl.plugin.windows_like and hl.plugin.windows_like.tab_open) or hl.get_config('plugin.windows_like.tabs') == 0 then error('none') end"});
+    return ask.waitForFinished(1000) && ask.readAllStandardOutput().trimmed() == "ok";
+}
+
+bool Explorer::openTitleBarTab(const QString &path, bool background) {
+    const auto quoted = [](QString s) { return "'" + s.replace("'", "'\\''") + "'"; };
+    const QString command = quoted(QCoreApplication::applicationFilePath()) + " --file-explorer " + quoted(path);
+    if (command.contains("]==]"))
+        return openWindow(path);
+    return QProcess::startDetached("hyprctl", {"eval", QString("hl.plugin.windows_like.tab_open([==[%1]==], %2)").arg(command, background ? "true" : "false")});
+}
+
 // ---------- The clipboard ----------
 
 void Explorer::setClipboard(const QStringList &paths, bool cut) {

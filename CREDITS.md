@@ -81,3 +81,6 @@ SOFTWARE.
   Monologue): its theme and language handling (`app/src/theme.*`,
   `app/src/translator.*`) and the project layout are copied from them, MIT,
   Copyright (c) David Heinemeier Hansson (the notice above).
+
+- The recycling symbol on the Recycle Bin (`app/src/FeBinIcon.qml`) is the
+  universal recycling symbol, which is in the public domain.

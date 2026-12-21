@@ -36,7 +36,6 @@ Item {
         height: shown ? implicitHeight : 0
         hoverEnabled: true
         background: Rectangle {
-            implicitWidth: 200
             implicitHeight: 36
             x: 4
             width: plainItem.width - 8

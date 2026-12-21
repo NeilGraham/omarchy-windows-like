@@ -313,8 +313,8 @@ cursor and resizes the top, just like the other three sides.
 **Tabs for any window** (Mac Terminal style), in the title bar: the app's logo
 sits where its name was (rest the pointer on it for the name), then the tabs, then a **+** that opens another
 window of the same app as a new tab, with the minimize, maximize and close
-buttons left where they are at the right. foot shows its tab from the start;
-other apps once they have a second tab. Each tab has a ✕ (on the active tab,
+buttons left where they are at the right. foot and File Explorer show their tab from the
+start; other apps once they have a second one. Each tab has a ✕ (on the active tab,
 and on any tab you hover), middle-click closes a tab, dragging the logo or the
 empty title bar moves the window, and when tabs no longer fit they scroll
 sideways with the wheel or touchpad, getting a little narrower the more of
