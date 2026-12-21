@@ -68,9 +68,6 @@
     "scrollUnfocused": true,
     "taskManager": true
   },
-  "keys": {
-    "snip": true
-  },
   "files": {
     "fileManager": "explorer"
   },
@@ -117,6 +114,7 @@
   "keys": {
     "quickMenu": true,
     "run": true,
-    "emoji": true
+    "emoji": true,
+    "snip": true
   }
 }
