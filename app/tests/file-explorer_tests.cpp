@@ -24,6 +24,7 @@
 #include "filemanager.h"
 #include "foldermodel.h"
 #include "desktopentry.h"
+#include "runbox.h"
 #include "shortcuts.h"
 #include "theme.h"
 #include "translator.h"
@@ -1490,6 +1491,68 @@ private slots:
         qInstallMessageHandler(previous);
         const QStringList qml = warnings.filter("qrc:/");
         QVERIFY2(qml.isEmpty(), qPrintable(qml.join("\n")));
+    }
+
+    // ---------- The Run box ----------
+
+    void theRunBoxOpensWhatIsTyped()
+    {
+        QTemporaryDir dir;
+        const QByteArray home = qgetenv("HOME");
+        qputenv("HOME", dir.path().toUtf8());
+        const auto back = qScopeGuard([home] { qputenv("HOME", home); });
+        write(dir.filePath("Documents/a plan.txt"));
+        write(dir.filePath("actions/applications/shell.desktop"), "[Desktop Entry]\nType=Application\nName=S\nExec=sh\n");
+        FileActions *actions = scratchActions(dir.path(), this);
+        const QString file = dir.filePath("state/run-history.json");
+        RunBox box(actions, file);
+        // What a line starts, or its error.
+        auto runs = [&](const QString &typed) {
+            const qsizetype before = actions->ran().size();
+            const QString error = box.run(typed);
+            return actions->ran().size() > before ? actions->ran().last() : QStringList{"error", error};
+        };
+        const QString self = "windows-like-settings";
+
+        QCOMPARE(runs("https://example.com/x"), QStringList({"xdg-open", "https://example.com/x"}));
+        QCOMPARE(runs("www.example.com"), QStringList({"xdg-open", "https://www.example.com"}));
+        QCOMPARE(runs("~"), QStringList({self, "--file-explorer", dir.path()}));
+        QCOMPARE(runs("documents"), (QStringList{"error", box.run("documents")})); // names here have their case
+        QCOMPARE(runs("Documents"), QStringList({self, "--file-explorer", dir.filePath("Documents")}));
+        QCOMPARE(runs(dir.filePath("Documents/a plan.txt")), QStringList({"xdg-open", dir.filePath("Documents/a plan.txt")}));
+        // A program's words go as they are, never through a shell.
+        QCOMPARE(runs("sh -c 'echo \"$HOME\"; true' \"a b\""), QStringList({"sh", "-c", "echo \"$HOME\"; true", "a b"}));
+        // One that only prints, in a terminal.
+        QCOMPARE(runs("ls -l ; rm"), QStringList({"omarchy-launch-tui", "ls", "-l", ";", "rm"}));
+        // Windows' names.
+        QCOMPARE(runs("cmd"), QStringList({"omarchy-launch-terminal", "--dir=" + dir.path()}));
+        QCOMPARE(runs("Explorer.exe ~/Documents"), QStringList({self, "--file-explorer", dir.filePath("Documents")}));
+        QCOMPARE(runs("taskmgr"), QStringList({self, "--task-manager"}));
+        QCOMPARE(runs("control"), QStringList({self, "--page", "home"}));
+        QCOMPARE(runs("ms-settings:display"), QStringList({self, "--page", "display"}));
+        QCOMPARE(runs("ms-settings:cortana"), QStringList({self, "--page", "home"}));
+        QCOMPARE(runs("notepad ~/new file.txt"), QStringList({"omarchy-launch-editor", dir.filePath("new file.txt")}));
+        // A downloaded shortcut isn't run from here either.
+        write(dir.filePath("bad.desktop"), "[Desktop Entry]\nType=Application\nName=x\nExec=sh\n");
+        QCOMPARE(runs("~/bad.desktop"), QStringList({self, "--file-explorer", dir.filePath("bad.desktop")}));
+        for (const QString &bad : {QString("no-such-program"), QString("/no/such"), QString("javascript:alert(1)"), QString("sh \"x")}) {
+            const QStringList said = runs(bad);
+            QCOMPARE(said.first(), QString("error"));
+            QVERIFY(said.last().startsWith("Cannot find '" + bad + "'"));
+        }
+
+        // What was opened, newest first, once each, 26 at most, and kept.
+        QCOMPARE(box.history().first(), QString("~/bad.desktop"));
+        QVERIFY(!box.history().contains("no-such-program"));
+        for (int i = 0; i < 30; ++i)
+            box.run(QString("sh %1").arg(i));
+        box.run("taskmgr");
+        box.run("sh 20");
+        QCOMPARE(box.history().size(), 26);
+        QCOMPARE(box.history().mid(0, 3), QStringList({"sh 20", "taskmgr", "sh 29"}));
+        QCOMPARE(box.history().count("sh 20"), 1);
+        QCOMPARE(RunBox(actions, file).history(), box.history());
+        QCOMPARE(QFile::permissions(file) & (QFile::ReadGroup | QFile::ReadOther), QFile::Permissions());
     }
 
     // sys.chooseFile's window in Settings: File Explorer's QML with an

@@ -25,6 +25,7 @@ HEADERS += \
     src/procfs.h \
     src/rowmodel.h \
     src/services.h \
+    src/runbox.h \
     src/setup.h \
     src/shortcuts.h \
     src/systools.h \
@@ -54,6 +55,7 @@ SOURCES += \
     src/procfs.cpp \
     src/rowmodel.cpp \
     src/services.cpp \
+    src/runbox.cpp \
     src/setup.cpp \
     src/shortcuts.cpp \
     src/systools.cpp \

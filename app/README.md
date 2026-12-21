@@ -461,6 +461,13 @@ it is and **asks before it runs anything**, with the command it would run:
 installed in an `applications` folder are trusted. A web shortcut opens only
 http and https addresses.)
 
+**The Run box** (`windows-like-settings --run`, Super + R on a Windows
+workspace) is Windows' Win + R, at the bottom left of the screen in use. What is
+typed is read as the shortcut wizard reads it; a command's words go to the
+program as they are, never through a shell, and one that has no window runs in
+a terminal. The last 26 are kept in
+`~/.local/state/omarchy-windows-like/run-history.json`.
+
 **Open and Save As dialogs.** With File Explorer picked, every app's file
 dialog is File Explorer, laid out as Windows' Open and Save As: the address
 row, the navigation pane and the folder, and at the bottom the file name, the

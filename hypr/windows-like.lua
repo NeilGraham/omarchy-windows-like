@@ -924,6 +924,15 @@ if windows_layout_on then
     windows_key("SUPER + V", "Clipboard history", function() hl.exec_cmd("omarchy-shell shell toggle omarchy.clipboard") end,
       o.universal_paste)
   end
+  -- Super + R: the Run box, which comes with Settings; without it, and on
+  -- Omarchy's layouts, which leave the key free, it is the app's.
+  if setting("keys.run", true) then
+    local app = io.open("/usr/share/applications/windows-like-settings.desktop", "r")
+    if app then
+      app:close()
+      windows_key("SUPER + R", "Run", function() hl.exec_cmd("uwsm-app -- windows-like-settings --run") end)
+    end
+  end
   -- Super + . is Windows' emoji panel: Omarchy's own, which its Super + Ctrl +
   -- E opens. Omarchy leaves the key free, so its layouts leave it to the app.
   if setting("keys.emoji", true) then

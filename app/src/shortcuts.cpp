@@ -109,7 +109,7 @@ Shortcuts::Known Shortcuts::known(const QStringList &words) const {
     const QString program = QFileInfo(findProgram(words.first())).canonicalFilePath();
     const QString name = QFileInfo(words.first()).fileName();
     Known best;
-    int bestRank = 0, others = 0;
+    int bestRank = 0, others = 0, matches = 0, terminals = 0;
     QStringList seen;
     for (const QString &dir : m_actions->m_tools.applicationDirs) {
         for (const QFileInfo &info : QDir(dir).entryInfoList({"*.desktop"}, QDir::Files, QDir::Name)) {
@@ -131,6 +131,8 @@ Shortcuts::Known Shortcuts::known(const QStringList &words) const {
                 continue;
             // The very command, then the program alone, then the only one that
             // runs it at all (a launcher of web apps runs many).
+            ++matches;
+            terminals += e.terminal ? 1 : 0;
             const int rank = (run.mid(1) == words.mid(1) ? 6 : run.size() == 1 ? 4 : 2) - (e.hidden ? 1 : 0);
             if (rank <= 2)
                 ++others;
@@ -140,7 +142,10 @@ Shortcuts::Known Shortcuts::known(const QStringList &words) const {
             }
         }
     }
-    return bestRank > 2 || others == 1 ? best : Known();
+    if (bestRank <= 2 && others != 1)
+        best = Known{{}, {}, matches > 0 && terminals == matches};
+    best.entries = matches;
+    return best;
 }
 
 QString Shortcuts::suggest(const QString &typed) const {

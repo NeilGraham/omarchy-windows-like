@@ -2,7 +2,7 @@
 maximized and back, minimized, on to the screen beside), Super + Shift +
 Left/Right move a window to the screen beside, Super + D shows the desktop
 and the windows again, Super + M minimizes, Super + E opens File Explorer
-(Files at This PC), Super + V the clipboard history, Super + . the emojis, and Alt + Tab switches
+(Files at This PC), Super + V the clipboard history, Super + R the Run box, Super + . the emojis, and Alt + Tab switches
 windows: a quick one to the window before, held with a picture of each.
 
 hypr/windows-like.lua with Omarchy's workspace modes and WindowsLike.qml in a
@@ -170,6 +170,13 @@ with Nested(artifacts, extra_config=CONFIG, extra_env=ENV) as n:
   print('PASS: Super + E opens File Explorer (or Files), Super + V the clipboard history', flush=True)
 
   calls.write_text('')
+  press(n, 'Super_L', 'r')
+  # (It comes with Settings.)
+  if os.path.exists('/usr/share/applications/windows-like-settings.desktop'):
+    assert calls.read_text() == 'uwsm-app -- windows-like-settings --run\n', calls.read_text()
+    print('PASS: Super + R opens the Run box', flush=True)
+
+  calls.write_text('')
   press(n, 'Super_L', 'period')
   assert calls.read_text() == 'omarchy-shell shell toggle omarchy.emojis\n', calls.read_text()
   print('PASS: Super + . opens the emojis', flush=True)
@@ -223,8 +230,9 @@ with Nested(artifacts, extra_config=CONFIG, extra_env=ENV) as n:
   press(n, 'Super_L', 'd')
   assert geo(n, left)[3] == '3' and geo(n, right)[3] == '3', 'Super + D minimizes nothing'
   calls.write_text('')
+  press(n, 'Super_L', 'r')
   press(n, 'Super_L', 'period')
-  assert calls.read_text() == '', 'Super + . is left to the app'
+  assert calls.read_text() == '', 'Super + R and Super + . are left to the app'
   before = active(n)
   keys(n, 'down Alt_L', 'tap Tab', 'wait 400')
   time.sleep(.2)

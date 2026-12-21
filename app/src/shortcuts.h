@@ -53,21 +53,26 @@ public:
     bool canBrowse() const { return bool(m_browser); }
     Q_INVOKABLE void browse(QWindow *over, const QString &folder, const QJSValue &done);
 
-signals:
-    void canBrowseChanged();
-
-private:
+    // What was typed for a file, a folder, a program or an address (the Run box
+    // reads it the same way).
     struct Item {
         QString kind, path, url, hint;
         QStringList words; // a program and its arguments
     };
     static Item parse(const QString &typed);
-    // The program's own entry among the installed ones, for its name and icon.
+    // The program's own entry among the installed ones, for its name and icon;
+    // terminal: it runs in one; entries: how many start it at all.
     struct Known {
         QString name, icon;
         bool terminal = false;
+        int entries = 0;
     };
     Known known(const QStringList &words) const;
+
+signals:
+    void canBrowseChanged();
+
+private:
     QString start(const QString &path);
 
     FileActions *m_actions;

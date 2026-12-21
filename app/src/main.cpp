@@ -37,6 +37,8 @@
 // `windows-like-settings --desktop` is the desktop: the desktop folder's files
 // as icons over the wallpaper, and its right-click menus (desktopshell.h).
 //
+// `windows-like-settings --run` is the Run box (Super + R; runbox.h).
+//
 // `windows-like-settings --setup-progress <file>` is the small window the
 // runner shows while Windows is set up for a first run (see setup.h).
 
@@ -86,6 +88,7 @@
 #include "services.h"
 #include "tmstartup.h"
 #include "areas/apps/appsmodels.h"
+#include "runbox.h"
 #include "setup.h"
 #include "shortcuts.h"
 #include "systools.h"
@@ -310,13 +313,15 @@ int main(int argc, char *argv[]) {
     // the taskbar and the launcher tell the two apart and pick up their icons.
     const bool taskManager = app.arguments().contains("--task-manager");
     const bool desktopMode = app.arguments().contains("--desktop");
+    // The Run box's only window is Browse's: a file dialog, floating as they do.
+    const bool runMode = app.arguments().contains("--run");
     const bool fileChooser = app.arguments().contains("--file-chooser-service") || app.arguments().contains("--file-chooser-demo");
     // Get Info on its own (what an app's "Properties" asks for) is File Explorer's too.
     const qsizetype infoFor = app.arguments().indexOf("--info");
     const qsizetype fileExplorer = infoFor >= 0 ? infoFor : app.arguments().indexOf("--file-explorer");
     const QString id = desktopMode ? "windows-like-desktop"
                      : taskManager ? "windows-like-task-manager"
-                     : fileChooser ? "windows-like-file-chooser"
+                     : fileChooser || runMode ? "windows-like-file-chooser"
                      : fileExplorer >= 0 ? "windows-like-file-explorer"
                      : "windows-like-settings";
     app.setDesktopFileName(id);
@@ -363,6 +368,7 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<SystemTools> tools;
     std::unique_ptr<QLocalServer> server;
     std::unique_ptr<DesktopShell> desktopShell;
+    std::unique_ptr<RunBox> runBox;
     std::unique_ptr<QLockFile> desktopLock;
     const qsizetype setupFile = app.arguments().indexOf("--setup-progress");
 
@@ -417,6 +423,32 @@ int main(int argc, char *argv[]) {
         QObject::connect(&fileActions, &FileActions::launched, desktopShell.get(), &DesktopShell::letGo);
         engine.load(QUrl("qrc:/Desktop.qml"));
         // The windows go first, while what their menus read is still there.
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, &engine, [&engine] {
+            qDeleteAll(engine.rootObjects());
+        });
+    } else if (runMode) {
+        // One box: Super + R again gives the one open the keyboard.
+        const QString name = QString("windows-like-run-%1").arg(getuid());
+        QLocalSocket other;
+        other.connectToServer(name);
+        if (other.waitForConnected(200))
+            return 0;
+        QLocalServer::removeServer(name);
+        server = std::make_unique<QLocalServer>();
+        server->setSocketOptions(QLocalServer::UserAccessOption);
+        server->listen(name);
+        app.setQuitOnLastWindowClosed(false);
+        explorer = std::make_unique<Explorer>();
+        runBox = std::make_unique<RunBox>(&fileActions);
+        QObject::connect(server.get(), &QLocalServer::newConnection, runBox.get(), [&server, &runBox] {
+            while (QLocalSocket *socket = server->nextPendingConnection())
+                socket->deleteLater();
+            emit runBox->askedAgain();
+        });
+        engine.rootContext()->setContextProperty("explorer", explorer.get());
+        engine.rootContext()->setContextProperty("runBox", runBox.get());
+        engine.load(QUrl("qrc:/RunBox.qml"));
+        // The window goes first, while what it reads is still there.
         QObject::connect(&app, &QCoreApplication::aboutToQuit, &engine, [&engine] {
             qDeleteAll(engine.rootObjects());
         });

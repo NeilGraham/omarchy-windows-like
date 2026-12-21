@@ -359,6 +359,10 @@ Omarchy's layouts keep Omarchy's own):
 - **Super + E** opens File Explorer (Files at This PC without the Settings
   app).
 - **Super + V** opens the clipboard history (Omarchy's clipboard manager).
+- **Super + R** opens the Run box (`keys.run`): a program or a command, a
+  folder, a document or a web address, with what was opened before (F4 lists
+  it). It knows a few of Windows' names: `cmd`, `explorer`, `taskmgr`,
+  `control`, `ms-settings:display`, `notepad`, `calc`, `appwiz.cpl`.
 - **Super + .** opens the emoji picker (Omarchy's, as Super + Ctrl + E does;
   `keys.emoji`).
 

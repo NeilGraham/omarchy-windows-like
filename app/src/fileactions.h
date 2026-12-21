@@ -130,6 +130,7 @@ signals:
 
 private:
     friend class Shortcuts;
+    friend class RunBox;
     bool launch(const QString &program, const QStringList &arguments, const QString &dir = {});
     QVariantMap readStartSettings() const;
     bool writeStartPins(const QStringList &pins);
