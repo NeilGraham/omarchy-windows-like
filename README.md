@@ -359,6 +359,12 @@ Omarchy's layouts keep Omarchy's own):
 - **Super + E** opens File Explorer (Files at This PC without the Settings
   app).
 - **Super + V** opens the clipboard history (Omarchy's clipboard manager).
+- **Super + Shift + S** snips the screen: a small bar offers **Rectangle**,
+  **Window** and **Full screen** (the pointer, the arrows and Enter, or R, W
+  and F; Escape leaves it). The picture goes on the clipboard and into the
+  screenshots folder, and a click on the notification opens it to draw on.
+  All of that is Omasnap's, Omarchy's screenshot tool, which stays on Print;
+  `keys.snip` turns it off. Omarchy's layouts keep the key's web app (Maps).
 
 **The pointer stays where it is** on a Windows workspace, as on Windows: a
 window that opens or is focused doesn't carry it to its middle
@@ -709,6 +715,7 @@ python -I tests/test_alt_enter.py
 python -I tests/test_keep_pointer.py
 python -I tests/test_minimized_activate.py
 python -I tests/test_windows_keys.py
+python -I tests/test_snip.py
 python -I tests/test_jump_list.py
 python -I tests/test_multi_monitor.py
 python -I tests/test_keys.py native/drag-events/drag-events.so
