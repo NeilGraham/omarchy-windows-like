@@ -242,12 +242,12 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 16
                         height: 16
-                        readonly property bool place: cell.location === "home" || cell.location === "thispc"
+                        readonly property bool place: cell.location === "home" || cell.location === "thispc" || cell.location === "recycle-bin"
                         Icon {
                             visible: picture.place
                             anchors.centerIn: parent
                             size: 16
-                            path: cell.location === "thispc" ? FeIcons.pc : FeIcons.home
+                            path: cell.location === "thispc" ? FeIcons.pc : cell.location === "recycle-bin" ? FeIcons.trash : FeIcons.home
                             color: theme.accent
                         }
                         FeFileIcon {

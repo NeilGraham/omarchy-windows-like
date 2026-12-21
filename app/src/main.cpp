@@ -74,6 +74,9 @@
 #include "desktopshell.h"
 #include "drives.h"
 #include "explorer.h"
+#include "recyclebin.h"
+#include "undohistory.h"
+#include "launcherprogress.h"
 #include "filechooser.h"
 #include "fileactions.h"
 #include "popupplacer.h"
@@ -359,6 +362,9 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<Drives> drives;
     std::unique_ptr<Explorer> explorer;
     std::unique_ptr<FolderModel> folder;
+    std::unique_ptr<RecycleBin> recycleBin;
+    std::unique_ptr<UndoHistory> undoHistory;
+    std::unique_ptr<LauncherProgress> launcherProgress;
     std::unique_ptr<SystemTools> tools;
     std::unique_ptr<QLocalServer> server;
     std::unique_ptr<DesktopShell> desktopShell;
@@ -395,6 +401,12 @@ int main(int argc, char *argv[]) {
         engine.rootContext()->setContextProperty("drives", drives.get());
         engine.rootContext()->setContextProperty("explorer", explorer.get());
         engine.rootContext()->setContextProperty("folder", folder.get());
+        recycleBin = std::make_unique<RecycleBin>();
+        undoHistory = std::make_unique<UndoHistory>(explorer.get(), recycleBin.get());
+        launcherProgress = std::make_unique<LauncherProgress>(explorer.get());
+        QObject::connect(drives.get(), &Drives::changed, recycleBin.get(), &RecycleBin::refresh);
+        engine.rootContext()->setContextProperty("recycleBin", recycleBin.get());
+        engine.rootContext()->setContextProperty("undoHistory", undoHistory.get());
         QObject::connect(explorer.get(), &Explorer::launched, desktopShell.get(), &DesktopShell::letGo);
         QObject::connect(&fileActions, &FileActions::launched, desktopShell.get(), &DesktopShell::letGo);
         engine.load(QUrl("qrc:/Desktop.qml"));
@@ -464,7 +476,7 @@ int main(int argc, char *argv[]) {
         drives = std::make_unique<Drives>();
         explorer = std::make_unique<Explorer>();
         folder = std::make_unique<FolderModel>();
-        // A folder, a file:// address, or where to start: home (the default) or this-pc.
+        // A folder, a file:// address, or where to start: home (the default), this-pc or recycle-bin.
         QString start = app.arguments().value(fileExplorer + 1);
         if (start.startsWith("file:"))
             start = QUrl(start).toLocalFile();
@@ -483,6 +495,12 @@ int main(int argc, char *argv[]) {
                 engine.load(QUrl("qrc:/FeInfo.qml"));
             }
         } else {
+            recycleBin = std::make_unique<RecycleBin>();
+            undoHistory = std::make_unique<UndoHistory>(explorer.get(), recycleBin.get());
+            launcherProgress = std::make_unique<LauncherProgress>(explorer.get());
+            QObject::connect(drives.get(), &Drives::changed, recycleBin.get(), &RecycleBin::refresh);
+            engine.rootContext()->setContextProperty("recycleBin", recycleBin.get());
+            engine.rootContext()->setContextProperty("undoHistory", undoHistory.get());
             engine.load(QUrl("qrc:/FileExplorer.qml"));
         }
     } else if (taskManager) {

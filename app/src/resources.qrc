@@ -29,6 +29,8 @@
         <file alias="FePreviewPane.qml">FePreviewPane.qml</file>
         <file alias="FeTabs.qml">FeTabs.qml</file>
         <file alias="FeTabStrip.qml">FeTabStrip.qml</file>
+        <file alias="FeBinIcon.qml">FeBinIcon.qml</file>
+        <file alias="FeRecycleBin.qml">FeRecycleBin.qml</file>
         <file alias="FeThisPc.qml">FeThisPc.qml</file>
         <file alias="FileExplorer.qml">FileExplorer.qml</file>
         <file alias="Icon.qml">Icon.qml</file>

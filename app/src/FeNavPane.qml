@@ -5,7 +5,8 @@ import QtQuick.Layouts
 import "FeIcons.js" as FeIcons
 
 // The navigation pane down the left: Home, the folders pinned to Quick
-// access, This PC with its drives under it, and Network when there is any.
+// access, This PC with its drives under it, Network when there is any, and
+// the Recycle Bin.
 ListView {
     id: nav
     property string location: ""
@@ -43,6 +44,9 @@ ListView {
                 for (const share of drives.network)
                     rows.push({ type: "drive", label: share.title, target: share.path, drive: share, depth: 1 })
         }
+        // Not in a file dialog: nothing there can be opened.
+        if (typeof recycleBin !== "undefined" && recycleBin)
+            rows.push({ type: "bin", label: qsTr("Recycle Bin"), target: "recycle-bin" })
         return rows
     }
 
@@ -149,6 +153,12 @@ ListView {
                         path: row.modelData.type === "home" ? FeIcons.home : row.modelData.type === "pc" ? FeIcons.pc
                             : "M4 3h16a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M17 7.5h.01 M12 12v5 M4 20h16 M12 17v3"
                         color: theme.accent
+                    }
+                    FeBinIcon {
+                        visible: row.modelData.type === "bin"
+                        anchors.centerIn: parent
+                        size: 18
+                        full: visible && recycleBin.full
                     }
                     FeFileIcon {
                         visible: row.modelData.type === "pin" || row.modelData.type === "drive"

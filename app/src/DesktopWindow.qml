@@ -11,6 +11,9 @@ import "FeIcons.js" as FeIcons
 // right-click menus, the files' as in File Explorer (FeItemMenus) and the
 // desktop's own (View, Sort by, Refresh, New, the background, settings).
 //
+// The Recycle Bin is an icon among them (not a file: it can't be renamed or
+// deleted), a place to drop things to delete, and hidden from View.
+//
 // The window lies on the bottom layer, over the wallpaper and under every
 // window (DesktopShell.attach). Where the icons are, the icon size and the
 // rest are kept with File Explorer's settings, under [desktop].
@@ -38,7 +41,7 @@ Window {
     }
 
     // The keyboard stays with the desktop while these are up (DesktopShell).
-    readonly property bool menuOpen: itemMenus.opened || desktopMenu.visible || classicDesktopMenu.visible
+    readonly property bool menuOpen: itemMenus.opened || desktopMenu.visible || classicDesktopMenu.visible || binMenu.visible
     onMenuOpenChanged: if (!menuOpen) desktop.menuClosed()
     readonly property bool typing: renaming !== "" || confirm.visible
     readonly property bool busy: typing || menuOpen
@@ -55,6 +58,11 @@ Window {
     property bool autoArrange: flag("autoArrange", false)
     property bool alignToGrid: flag("alignToGrid", true)
     property bool showIcons: flag("showIcons", true)
+    property bool showBin: flag("recycleBin", true)
+    readonly property var bin: typeof recycleBin !== "undefined" ? recycleBin : null
+    // Its name among the positions and its path among the selected: with a
+    // slash, no file can have the same.
+    readonly property string binKey: "recycle-bin:/"
     // Where each icon was put, by its name: { name: { x, y } }.
     property var positions: {
         try {
@@ -68,6 +76,7 @@ Window {
     onAutoArrangeChanged: { explorer.setSetting("desktop/autoArrange", autoArrange); layoutLater.restart() }
     onAlignToGridChanged: { explorer.setSetting("desktop/alignToGrid", alignToGrid); layoutLater.restart() }
     onShowIconsChanged: explorer.setSetting("desktop/showIcons", showIcons)
+    onShowBinChanged: { explorer.setSetting("desktop/recycleBin", showBin); layoutLater.restart() }
     function savePositions(next) {
         positions = next
         explorer.setSetting("desktop/positions", JSON.stringify(next))
@@ -114,6 +123,8 @@ Window {
             return
         }
         const all = []
+        if (bin && showBin)
+            all.push({ isBin: true, name: binKey, path: binKey, displayName: qsTr("Recycle Bin"), kind: "other", isDir: false })
         for (let i = 0; i < folder.count; ++i)
             all.push(folder.get(i))
         const taken = {}
@@ -166,7 +177,7 @@ Window {
         interval: 1200
         onTriggered: {
             win.demoShown = true
-            const first = win.items[0]
+            const first = win.items.find(i => !i.isBin) || win.items[0]
             if (desktop.demo === "item" || desktop.demo === "itemclassic") {
                 win.selectOnly(first.path)
                 itemMenus.show(win.contentItem, first.x + 50, first.y + 50, desktop.demo === "itemclassic")
@@ -197,7 +208,9 @@ Window {
     // ---------- Selection ----------
 
     property var selectedPaths: []
-    readonly property var selection: items.filter(i => selectedPaths.indexOf(i.path) >= 0)
+    // Files only: what is done to a selection isn't done to the Recycle Bin.
+    readonly property var selection: items.filter(i => !i.isBin && selectedPaths.indexOf(i.path) >= 0)
+    readonly property bool onlyBin: selection.length === 0 && isSelected(binKey)
     function isSelected(path) { return selectedPaths.indexOf(path) >= 0 }
     function selectOnly(path) { selectedPaths = path ? [path] : [] }
     function toggle(path) {
@@ -213,12 +226,14 @@ Window {
 
     function paths() { return selection.map(i => i.path) }
     function openItem(item) {
-        if (item.isDir)
+        if (item.isBin)
+            explorer.openWindow("recycle-bin")
+        else if (item.isDir)
             explorer.openWindow(item.path)
         else if (!explorer.open(item.path))
             message = explorer.lastError()
     }
-    function openSelection() { for (const item of selection) openItem(item) }
+    function openSelection() { for (const item of items) if (isSelected(item.path)) openItem(item) }
     function cutSelection() { if (selection.length > 0) explorer.cut(paths()) }
     function copySelection() { if (selection.length > 0) explorer.copy(paths()) }
     function paste(into) {
@@ -235,7 +250,7 @@ Window {
         if (permanently) {
             confirm.ask({
                 title: qsTr("Delete permanently?"),
-                text: qsTr("Are you sure you want to permanently delete %1? They don't go to the Trash and can't be brought back.").arg(what),
+                text: qsTr("Are you sure you want to permanently delete %1? They don't go to the Recycle Bin and can't be brought back.").arg(what),
                 confirmText: qsTr("Delete"),
                 accepted: () => explorer.remove(list)
             })
@@ -246,13 +261,13 @@ Window {
         if (failed.length > 0)
             confirm.ask({
                 title: qsTr("Delete permanently?"),
-                text: qsTr("%n item(s) can't go to the Trash (the drive has none). Delete them permanently instead?", "", failed.length),
+                text: qsTr("%n item(s) can't go to the Recycle Bin (the drive has none). Delete them permanently instead?", "", failed.length),
                 confirmText: qsTr("Delete"),
                 accepted: () => explorer.remove(failed)
             })
     }
-    function showProperties() { desktop.showInfo(selection.length > 0 ? paths() : [desktop.folder]) }
-    function copyPaths() { explorer.copyText((selection.length > 0 ? paths() : [desktop.folder]).map(p => "\"" + p + "\"").join("\n")) }
+    function showProperties() { if (!onlyBin) desktop.showInfo(selection.length > 0 ? paths() : [desktop.folder]) }
+    function copyPaths() { if (!onlyBin) explorer.copyText((selection.length > 0 ? paths() : [desktop.folder]).map(p => "\"" + p + "\"").join("\n")) }
     function togglePin() {
         if (selection.length === 1 && selection[0].isDir)
             explorer.isPinned(selection[0].path) ? explorer.unpin(selection[0].path) : explorer.pin(selection[0].path)
@@ -279,6 +294,46 @@ Window {
             folder.reload()
             win.selectedPaths = made
         }
+    }
+
+    // ---------- The Recycle Bin ----------
+
+    function emptyBin() {
+        if (!bin || !bin.full)
+            return
+        confirm.ask({
+            title: qsTr("Empty Recycle Bin"),
+            text: qsTr("Are you sure you want to permanently delete the %n item(s) in the Recycle Bin?", "", bin.total),
+            confirmText: qsTr("Delete"),
+            accepted: () => bin.empty()
+        })
+    }
+    FeMenu {
+        id: binMenu
+        width: 240 + 2 * shade
+        FeMenuItem { text: qsTr("Open"); iconPath: FeIcons.open; hint: qsTr("Enter"); font.bold: true; onTriggered: explorer.openWindow("recycle-bin") }
+        FeMenuItem { text: qsTr("Empty Recycle Bin"); iconPath: FeIcons.trash; allowed: win.bin !== null && win.bin.full; onTriggered: win.emptyBin() }
+    }
+    Connections {
+        target: win.bin
+        function onFinished(what, error, made) {
+            if (error !== "" && what !== "undo")
+                win.message = error
+            if (what === "undo" || made.length === 0)
+                return
+            folder.reload()
+            win.selectedPaths = made
+        }
+    }
+    // The keyboard's menu: for what is selected, the bin, or the desktop.
+    function menuForSelection(full) {
+        const item = items.find(i => onlyBin ? i.isBin : !i.isBin && isSelected(i.path))
+        if (!item)
+            showDesktopMenu(width / 2, height / 2, full)
+        else if (item.isBin)
+            binMenu.openAt(contentItem, item.x + 40, item.y + 40)
+        else
+            itemMenus.show(contentItem, item.x + 40, item.y + 40, full)
     }
 
     // ---------- New, from the menu: where it was right-clicked ----------
@@ -347,9 +402,11 @@ Window {
         return null
     }
     function finishDrag() {
-        const moved = selection
-        if (dropTarget && dropTarget.isDir) {
-            explorer.moveTo(moved.map(i => i.path), dropTarget.path)
+        const moved = items.filter(i => isSelected(i.path))
+        if (dropTarget && dropTarget.isBin) {
+            deleteSelection(false)
+        } else if (dropTarget && dropTarget.isDir) {
+            explorer.moveTo(paths(), dropTarget.path)
         } else {
             const next = Object.assign({}, positions)
             const others = items.filter(i => selectedPaths.indexOf(i.path) < 0)
@@ -411,6 +468,7 @@ Window {
             FeMenuItem { text: qsTr("Align icons to grid"); checkable: true; checked: win.alignToGrid; onTriggered: { win.alignToGrid = !win.alignToGrid; checked = Qt.binding(() => win.alignToGrid) } }
             MenuSeparator {}
             FeMenuItem { text: qsTr("Show desktop icons"); checkable: true; checked: win.showIcons; onTriggered: { win.showIcons = !win.showIcons; checked = Qt.binding(() => win.showIcons) } }
+            FeMenuItem { text: qsTr("Show Recycle Bin"); checkable: true; checked: win.showBin; onTriggered: { win.showBin = !win.showBin; checked = Qt.binding(() => win.showBin) } }
         }
         FeSubMenu {
             title: qsTr("Sort by")
@@ -423,6 +481,8 @@ Window {
         FeMenuItem { text: qsTr("Refresh"); iconPath: FeIcons.refresh; hint: "F5"; onTriggered: folder.reload() }
         MenuSeparator {}
         FeMenuItem { shown: explorer.canPaste; text: qsTr("Paste"); iconPath: FeIcons.paste; hint: "Ctrl+V"; onTriggered: win.paste() }
+        FeMenuItem { shown: win.undos !== null && win.undos.canUndo; text: win.undos ? win.undos.undoText : ""; iconPath: FeIcons.restore; hint: "Ctrl+Z"; onTriggered: win.undos.undo() }
+        FeMenuItem { shown: win.undos !== null && win.undos.canRedo; text: win.undos ? win.undos.redoText : ""; iconPath: FeIcons.redo; hint: "Ctrl+Y"; onTriggered: win.undos.redo() }
         FeSubMenu {
             title: qsTr("New")
             iconPath: FeIcons.plus
@@ -467,6 +527,7 @@ Window {
             FeMenuItem { text: qsTr("Align icons to grid"); checkable: true; checked: win.alignToGrid; onTriggered: { win.alignToGrid = !win.alignToGrid; checked = Qt.binding(() => win.alignToGrid) } }
             MenuSeparator {}
             FeMenuItem { text: qsTr("Show desktop icons"); checkable: true; checked: win.showIcons; onTriggered: { win.showIcons = !win.showIcons; checked = Qt.binding(() => win.showIcons) } }
+            FeMenuItem { text: qsTr("Show Recycle Bin"); checkable: true; checked: win.showBin; onTriggered: { win.showBin = !win.showBin; checked = Qt.binding(() => win.showBin) } }
         }
         FeSubMenu {
             title: qsTr("Sort by")
@@ -506,9 +567,31 @@ Window {
 
     // ---------- Keys ----------
 
-    readonly property bool keysFree: !confirm.visible && renaming === "" && !itemMenus.opened && !desktopMenu.visible && !classicDesktopMenu.visible
+    readonly property bool keysFree: !confirm.visible && renaming === "" && !itemMenus.opened && !desktopMenu.visible && !classicDesktopMenu.visible && !binMenu.visible
     Shortcut { sequence: "Delete"; enabled: win.keysFree; onActivated: win.deleteSelection(false) }
     Shortcut { sequence: "Shift+Delete"; enabled: win.keysFree; onActivated: win.deleteSelection(true) }
+    readonly property var undos: typeof undoHistory !== "undefined" ? undoHistory : null
+    Shortcut { sequence: "Ctrl+Z"; enabled: win.keysFree && win.undos !== null && win.undos.canUndo; onActivated: win.undos.undo() }
+    Shortcut { sequences: ["Ctrl+Y", "Ctrl+Shift+Z"]; enabled: win.keysFree && win.undos !== null && win.undos.canRedo; onActivated: win.undos.redo() }
+    Connections {
+        target: win.undos
+        function onFinished(error, from, to) {
+            if (error !== "")
+                win.message = error
+            // A name changed back: its place goes with it.
+            const next = Object.assign({}, win.positions)
+            for (let i = 0; i < from.length; ++i) {
+                const old = explorer.nameOf(from[i]), now = explorer.nameOf(to[i])
+                if (old !== now && next[old] && explorer.parentOf(from[i]) === desktop.folder && explorer.parentOf(to[i]) === desktop.folder) {
+                    next[now] = next[old]
+                    delete next[old]
+                }
+            }
+            win.savePositions(next)
+            folder.reload()
+            win.selectedPaths = to
+        }
+    }
     Shortcut { sequence: "F2"; enabled: win.keysFree; onActivated: win.renameSelection() }
     Shortcut { sequence: "F5"; enabled: win.keysFree; onActivated: folder.reload() }
     Shortcut { sequence: "Ctrl+C"; enabled: win.keysFree; onActivated: win.copySelection() }
@@ -523,8 +606,8 @@ Window {
     Shortcut { sequence: "Ctrl+Shift+2"; enabled: win.keysFree; onActivated: win.iconSize = "large" }
     Shortcut { sequence: "Ctrl+Shift+3"; enabled: win.keysFree; onActivated: win.iconSize = "medium" }
     Shortcut { sequence: "Ctrl+Shift+4"; enabled: win.keysFree; onActivated: win.iconSize = "small" }
-    Shortcut { sequence: "Shift+F10"; enabled: win.keysFree; onActivated: win.selection.length > 0 ? itemMenus.show(win.contentItem, win.selection[0].x + 40, win.selection[0].y + 40, true) : win.showDesktopMenu(win.width / 2, win.height / 2, true) }
-    Shortcut { sequence: "Menu"; enabled: win.keysFree; onActivated: win.selection.length > 0 ? itemMenus.show(win.contentItem, win.selection[0].x + 40, win.selection[0].y + 40, false) : win.showDesktopMenu(win.width / 2, win.height / 2, false) }
+    Shortcut { sequence: "Shift+F10"; enabled: win.keysFree; onActivated: win.menuForSelection(true) }
+    Shortcut { sequence: "Menu"; enabled: win.keysFree; onActivated: win.menuForSelection(false) }
 
     // ---------- What is on screen ----------
 
@@ -608,7 +691,14 @@ Window {
                     width: parent.width
                     y: 6
                     spacing: 4
+                    FeBinIcon {
+                        visible: tile.modelData.isBin === true
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        size: win.metrics.icon
+                        full: visible && win.bin.full
+                    }
                     FeFileIcon {
+                        visible: tile.modelData.isBin !== true
                         anchors.horizontalCenter: parent.horizontalCenter
                         size: win.metrics.icon
                         kind: tile.modelData.kind
@@ -669,6 +759,10 @@ Window {
                             if (!tile.selected)
                                 win.selectOnly(tile.modelData.path)
                             const at = mapToItem(win.contentItem, mouse.x, mouse.y)
+                            if (tile.modelData.isBin) {
+                                binMenu.openAt(win.contentItem, at.x, at.y)
+                                return
+                            }
                             itemMenus.show(win.contentItem, at.x, at.y, (mouse.modifiers & Qt.ShiftModifier) !== 0)
                             return
                         }
@@ -691,7 +785,7 @@ Window {
                         win.dragDX = dx
                         win.dragDY = dy
                         const under = win.iconAt(at.x, at.y)
-                        win.dropTarget = under && under.isDir && !win.isSelected(under.path) ? under : null
+                        win.dropTarget = under && (under.isDir || under.isBin) && !win.isSelected(under.path) ? under : null
                     }
                     onReleased: mouse => {
                         win.pressedOnIcon = false

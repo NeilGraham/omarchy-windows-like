@@ -13,6 +13,8 @@
 #include <QTemporaryDir>
 #include <QtQml>
 #include <QtTest>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "desktopshell.h"
 #include "drives.h"
@@ -23,6 +25,9 @@
 #include "filechooser.h"
 #include "filemanager.h"
 #include "foldermodel.h"
+#include "recyclebin.h"
+#include "undohistory.h"
+#include "launcherprogress.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -1605,6 +1610,525 @@ private slots:
         qInstallMessageHandler(previous);
         const QStringList ours = warnings.filter(QRegularExpression("^(?!DelegateModel::cancel)"));
         QVERIFY2(ours.isEmpty(), qPrintable(ours.join('\n')));
+    // ---------- The Recycle Bin ----------
+
+    // A thing in a trash directory, with what is written about it.
+    static void bin(const QString &trash, const QString &name, const QByteArray &path,
+                    const QByteArray &date = "2026-05-04T10:20:30", const QByteArray &contents = "x")
+    {
+        write(trash + "/files/" + name, contents);
+        write(trash + "/info/" + name + ".trashinfo", "[Trash Info]\nPath=" + path + "\nDeletionDate=" + date + "\n");
+    }
+    // Only the scratch trash, and the drives given.
+    static RecycleBin::Tools binTools(const QTemporaryDir &dir, const QStringList &drives = {})
+    {
+        return {dir.filePath("data/Trash"), false, drives};
+    }
+    static QString binId(const RecycleBin &recycle, const QString &title)
+    {
+        for (int i = 0; i < recycle.count(); ++i)
+            if (recycle.get(i).value("name").toString() == title)
+                return recycle.idAt(i);
+        return {};
+    }
+    static QStringList binTitles(const RecycleBin &recycle)
+    {
+        QStringList out;
+        for (int i = 0; i < recycle.count(); ++i)
+            out << recycle.get(i).value("name").toString();
+        return out;
+    }
+
+    void whatATrashInfoMayName()
+    {
+        QByteArray path;
+        QDateTime when;
+        QVERIFY(RecycleBin::parseInfo("[Trash Info]\nPath=/a%20b/c%C3%A9\nPath=/second\nDeletionDate=2026-05-04T10:20:30\n", &path, &when));
+        QCOMPARE(path, QByteArray("/a%20b/c%C3%A9"));
+        QCOMPARE(when, QDateTime(QDate(2026, 5, 4), QTime(10, 20, 30)));
+        QVERIFY(!RecycleBin::parseInfo("Path=/a\n", &path, &when));
+        QVERIFY(!RecycleBin::parseInfo("[Trash Info]\nDeletionDate=2026-05-04T10:20:30\n", &path, &when));
+        QVERIFY(!RecycleBin::parseInfo("", &path, &when));
+
+        // Where to look: drives, not automounts nobody opened, nor what isn't one.
+        const RecycleBin::Mounts mounts = RecycleBin::mounts(
+            "22 1 0:20 / / rw - btrfs /dev/mapper/root rw\n23 22 0:21 / /proc rw - proc proc rw\n"
+            "30 22 0:40 / /mnt/disk rw - autofs systemd-1 rw\n31 30 8:1 / /mnt/disk rw shared:1 - ntfs3 /dev/sda1 rw\n"
+            "32 22 0:41 / /mnt/share rw - autofs systemd-1 rw\n33 22 0:42 / /run/media/me/My\\040Stick rw - vfat /dev/sdb1 rw\n"
+            "34 22 0:43 / /mnt/nas rw - nfs4 nas:/x rw\ngarbage\n");
+        QCOMPARE(mounts.local, (QStringList{"/", "/mnt/disk", "/run/media/me/My Stick"}));
+        QCOMPARE(mounts.remote, QStringList{"/mnt/nas"});
+
+        const RecycleBin::Root home{"/h/.local/share/Trash", {}, true}, drive{"/media/stick/.Trash-1000", "/media/stick", false};
+        QCOMPARE(RecycleBin::originOf(home, "/a%20b/c%C3%A9"), QString::fromUtf8("/a b/cé"));
+        QCOMPARE(RecycleBin::originOf(home, "docs/a"), QString());
+        QCOMPARE(RecycleBin::originOf(home, "/"), QString());
+        QCOMPARE(RecycleBin::originOf(home, "/a%00b"), QString());
+        QCOMPARE(RecycleBin::originOf(drive, "docs/a.txt"), QString("/media/stick/docs/a.txt"));
+        QCOMPARE(RecycleBin::originOf(drive, "/media/stick/a.txt"), QString("/media/stick/a.txt"));
+        // Off the drive: not a place it can speak for.
+        QCOMPARE(RecycleBin::originOf(drive, "../../home/me/.bashrc"), QString());
+        QCOMPARE(RecycleBin::originOf(drive, "a/%2E%2E/%2E%2E/stick2/x"), QString());
+        QCOMPARE(RecycleBin::originOf(drive, "/home/me/.bashrc"), QString());
+        QCOMPARE(RecycleBin::originOf(drive, "."), QString());
+    }
+
+    void theRecycleBinListsAndRestores()
+    {
+        QTemporaryDir dir;
+        qputenv("XDG_DATA_HOME", dir.filePath("data").toUtf8());
+        const QString trash = dir.filePath("data/Trash"), home = dir.filePath("home"), stick = dir.filePath("stick");
+        const QString uid = QString::number(getuid());
+        const QByteArray at = home.toUtf8();
+        bin(trash, "report.txt", at + "/gone/deep/report.txt", "2026-05-04T10:20:30", "report");
+        bin(trash, "a.2.txt", at + "/a.txt", "2026-05-05T10:20:30", "old a");
+        write(home + "/a.txt", "new a");
+        write(trash + "/files/orphan.dat", "12345"); // nothing written about it
+        write(trash + "/info/ghost.trashinfo", "[Trash Info]\nPath=/nowhere\n"); // nothing there
+        write(trash + "/files/Photos/one.bin", QByteArray(3000, 'p'));
+        write(trash + "/files/Photos/sub/two.bin", QByteArray(5000, 'p'));
+        write(trash + "/info/Photos.trashinfo", "[Trash Info]\nPath=" + at + "/Photos\nDeletionDate=2026-05-01T00:00:00\n");
+        // A drive's: its own .Trash (sticky) and .Trash-uid, relative paths.
+        bin(stick + "/.Trash/" + uid, "shared.txt", "docs/shared.txt");
+        QVERIFY(::chmod((stick + "/.Trash").toUtf8().constData(), 01777) == 0);
+        bin(stick + "/.Trash-" + uid, "mine.txt", "docs/mine.txt");
+        bin(stick + "/.Trash-" + uid, "evil.txt", "../home/owned.txt");
+        // A link on the drive that leads off it.
+        QVERIFY(QFile::link(home, stick + "/out"));
+        bin(stick + "/.Trash-" + uid, "sly.txt", "out/sly.txt");
+        // One whose .Trash isn't sticky, and one whose files are a link: neither is looked in.
+        const QString loose = dir.filePath("loose"), linked = dir.filePath("linked");
+        bin(loose + "/.Trash/" + uid, "no.txt", "no.txt");
+        QVERIFY(::chmod((loose + "/.Trash").toUtf8().constData(), 0755) == 0);
+        QDir().mkpath(linked + "/.Trash-" + uid + "/info");
+        QVERIFY(QFile::link(home, linked + "/.Trash-" + uid + "/files"));
+
+        {
+            RecycleBin recycle(binTools(dir, {stick, loose, linked}));
+            recycle.setMeasuring(true);
+            QTRY_VERIFY(recycle.loaded());
+            QCOMPARE(binTitles(recycle), (QStringList{"Photos", "a.txt", "evil.txt", "mine.txt", "orphan.dat", "report.txt", "shared.txt", "sly.txt"}));
+            QVERIFY(recycle.full());
+            QCOMPARE(recycle.get(recycle.indexOf(binId(recycle, "mine.txt"))).value("origin").toString(), stick + "/docs");
+            QCOMPARE(recycle.get(recycle.indexOf(binId(recycle, "evil.txt"))).value("origin").toString(), QString());
+            QVERIFY(!recycle.get(recycle.indexOf(binId(recycle, "a.txt"))).value("deletedText").toString().isEmpty());
+            // A folder's size, counted meanwhile.
+            QTRY_COMPARE(recycle.get(recycle.indexOf(binId(recycle, "Photos"))).value("size").toLongLong(), 8000);
+            recycle.setSortKey("size");
+            recycle.setSortDescending(true);
+            QCOMPARE(binTitles(recycle).first(), QString("Photos"));
+            recycle.setSortKey("deleted");
+            QCOMPARE(binTitles(recycle).first(), QString("a.txt"));
+            recycle.setSearch("sh");
+            QCOMPARE(binTitles(recycle), QStringList{"shared.txt"});
+            QCOMPARE(recycle.total(), 8);
+            recycle.setSearch({});
+
+            // Back, its folders made again; what was written about it gone.
+            QSignalSpy done(&recycle, &RecycleBin::finished);
+            recycle.restore({binId(recycle, "report.txt")});
+            QTRY_COMPARE(done.size(), 1);
+            QCOMPARE(done[0][1].toString(), QString());
+            QCOMPARE(done[0][2].toStringList(), QStringList{home + "/gone/deep/report.txt"});
+            QCOMPARE(readBytes(home + "/gone/deep/report.txt"), QByteArray("report"));
+            QVERIFY(!QFile::exists(trash + "/info/report.txt.trashinfo"));
+            QTRY_COMPARE(recycle.total(), 7);
+
+            // Something is there: told, and never written over.
+            const QString a = binId(recycle, "a.txt");
+            QCOMPARE(recycle.conflicts({a, binId(recycle, "mine.txt")}), QStringList{"a.txt"});
+            recycle.restore({a}, "skip");
+            QTRY_COMPARE(done.size(), 2);
+            QVERIFY(QFile::exists(a));
+            recycle.restore({a}, "keep");
+            QTRY_COMPARE(done.size(), 3);
+            QCOMPARE(readBytes(home + "/a.txt"), QByteArray("new a"));
+            QCOMPARE(readBytes(home + "/a (2).txt"), QByteArray("old a"));
+
+            // Drives' go back on the drive; what leads off it doesn't.
+            recycle.restore({binId(recycle, "mine.txt"), binId(recycle, "shared.txt"), binId(recycle, "Photos")});
+            QTRY_COMPARE(done.size(), 4);
+            QCOMPARE(done[3][1].toString(), QString());
+            QVERIFY(QFile::exists(stick + "/docs/mine.txt"));
+            QVERIFY(QFile::exists(stick + "/docs/shared.txt"));
+            QCOMPARE(readBytes(home + "/Photos/sub/two.bin").size(), 5000);
+            for (const char *name : {"evil.txt", "sly.txt", "orphan.dat"}) {
+                const qsizetype before = done.size();
+                recycle.restore({binId(recycle, name)});
+                QTRY_COMPARE(done.size(), before + 1);
+                QVERIFY(!done.last()[1].toString().isEmpty());
+                QVERIFY(done.last()[2].toStringList().isEmpty());
+            }
+            QVERIFY(!QFile::exists(home + "/owned.txt"));
+            QVERIFY(!QFile::exists(home + "/sly.txt"));
+
+            // Replace: what was there goes to the bin, not away.
+            bin(trash, "b.txt", at + "/b.txt", "2026-05-05T10:20:30", "old b");
+            write(home + "/b.txt", "new b");
+            QTRY_VERIFY(!binId(recycle, "b.txt").isEmpty()); // seen without being told
+            const qsizetype before = done.size();
+            recycle.restore({trash + "/files/b.txt"}, "replace");
+            QTRY_COMPARE(done.size(), before + 1);
+            QCOMPARE(done.last()[1].toString(), QString());
+            QCOMPARE(readBytes(home + "/b.txt"), QByteArray("old b"));
+            QTRY_VERIFY(!binId(recycle, "b.txt").isEmpty());
+            QCOMPARE(readBytes(binId(recycle, "b.txt")), QByteArray("new b"));
+        }
+        qunsetenv("XDG_DATA_HOME");
+    }
+
+    void theRecycleBinDeletesOnlyItsOwn()
+    {
+        QTemporaryDir dir;
+        qputenv("XDG_DATA_HOME", dir.filePath("data").toUtf8());
+        const QString trash = dir.filePath("data/Trash");
+        write(dir.filePath("keep/precious.txt"), "precious");
+        bin(trash, "file.txt", "/x/file.txt");
+        bin(trash, ".hidden", "/x/.hidden");
+        // Links to a folder outside, straight in the bin and in a folder in it.
+        QVERIFY(QFile::link(dir.filePath("keep"), trash + "/files/link"));
+        write(trash + "/files/Folder/a.txt");
+        QVERIFY(QFile::link(dir.filePath("keep"), trash + "/files/Folder/inner"));
+        // A folder that can't be written to.
+        write(trash + "/files/Locked/sub/b.txt");
+        QVERIFY(::chmod((trash + "/files/Locked/sub").toUtf8().constData(), 0500) == 0);
+        QVERIFY(::chmod((trash + "/files/Locked").toUtf8().constData(), 0) == 0);
+        {
+            RecycleBin recycle(binTools(dir));
+            QTRY_COMPARE(recycle.total(), 5);
+            QSignalSpy done(&recycle, &RecycleBin::finished);
+            // Not in the bin: not touched, whatever is asked.
+            recycle.remove({dir.filePath("keep/precious.txt"), trash + "/files/../../../keep", trash + "/files/link/precious.txt", trash + "/files", trash + "/info"});
+            QTRY_COMPARE(done.size(), 1);
+            QVERIFY(QFile::exists(dir.filePath("keep/precious.txt")));
+            QVERIFY(QFile::exists(trash + "/files/file.txt"));
+            recycle.remove({trash + "/files/file.txt", trash + "/files/link"});
+            QTRY_COMPARE(done.size(), 2);
+            QVERIFY(!QFile::exists(trash + "/info/file.txt.trashinfo"));
+            QTRY_COMPARE(recycle.total(), 3);
+            recycle.empty();
+            QTRY_COMPARE(done.size(), 3);
+            QCOMPARE(done[2][1].toString(), QString());
+            QTRY_VERIFY(!recycle.full());
+            QCOMPARE(QDir(trash + "/files").entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System), QStringList());
+            QCOMPARE(QDir(trash + "/info").entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System), QStringList());
+            QCOMPARE(readBytes(dir.filePath("keep/precious.txt")), QByteArray("precious"));
+        }
+        qunsetenv("XDG_DATA_HOME");
+    }
+
+    // In the window: the sidebar's and the address bar's Recycle Bin, a delete
+    // undone with Ctrl + Z, then selecting, restoring and deleting there.
+    void theRecycleBinInTheWindow()
+    {
+        QTemporaryDir dir;
+        qputenv("XDG_DATA_HOME", dir.filePath("data").toUtf8());
+        QDir().mkpath(dir.filePath("data"));
+        for (const char *name : {"one.txt", "two.txt", "three.txt"})
+            write(dir.filePath(QString("Docs/") + name), name);
+        warnings.clear();
+        const auto previous = qInstallMessageHandler(collectWarnings);
+        {
+            Translator translator(dir.filePath("language"), ":/i18n");
+            Theme theme(dir.path());
+            Drives::Tools driveTools;
+            driveTools.watch = false;
+            Drives drives(driveTools);
+            Explorer explorer(tools(dir));
+            FolderModel folder;
+            RecycleBin recycle(binTools(dir));
+            UndoHistory undos(&explorer, &recycle);
+            QQmlApplicationEngine engine;
+            engine.rootContext()->setContextProperty("translator", &translator);
+            engine.rootContext()->setContextProperty("theme", &theme);
+            engine.rootContext()->setContextProperty("drives", &drives);
+            engine.rootContext()->setContextProperty("explorer", &explorer);
+            engine.rootContext()->setContextProperty("fileActions", scratchActions(dir.filePath("actions"), &engine));
+            engine.addImageProvider("icon", new IconProvider);
+            engine.rootContext()->setContextProperty("folder", &folder);
+            engine.rootContext()->setContextProperty("recycleBin", &recycle);
+            engine.rootContext()->setContextProperty("undoHistory", &undos);
+            engine.rootContext()->setContextProperty("startLocation", dir.filePath("Docs"));
+            engine.load(QUrl("qrc:/FileExplorer.qml"));
+            QCOMPARE(engine.rootObjects().size(), 1);
+            auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+            QVERIFY(window);
+            QVERIFY(QTest::qWaitForWindowExposed(window));
+            window->requestActivate();
+            auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
+
+            // Deleted, and back with Ctrl + Z, selected.
+            eval("folderView.selectPaths([folder.path + '/one.txt', folder.path + '/two.txt']); folderView.focusView()");
+            QTest::keyClick(window, Qt::Key_Delete);
+            QCOMPARE(names(folder), QStringList{"three.txt"});
+            QTRY_VERIFY(recycle.full());
+            QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+            QTRY_COMPARE(names(folder), (QStringList{"one.txt", "three.txt", "two.txt"}));
+            QTRY_COMPARE(eval("selection.map(i => i.name).join()").toString(), QString("one.txt,two.txt"));
+            QVERIFY(!undos.canUndo());
+
+            // To the bin by its name; Up from there is Home.
+            eval("folderView.selectAll()");
+            QTest::keyClick(window, Qt::Key_Delete);
+            QTRY_COMPARE(recycle.total(), 3);
+            eval("typedAddress('recycle bin')");
+            QCOMPARE(window->property("location").toString(), QString("recycle-bin"));
+            QCOMPARE(window->property("title").toString(), QString("Recycle Bin - File Explorer"));
+            QVERIFY(!window->property("atFolder").toBool());
+            QCOMPARE(eval("upTarget()").toString(), QString("home"));
+            QCOMPARE(eval("navPane.model[navPane.model.length - 1].target").toString(), QString("recycle-bin"));
+
+            // The keyboard: down, then more with Shift; Ctrl + A.
+            QTest::keyClick(window, Qt::Key_Down);
+            QCOMPARE(eval("selection.map(i => i.name).join()").toString(), QString("one.txt"));
+            QTest::keyClick(window, Qt::Key_Down, Qt::ShiftModifier);
+            QCOMPARE(eval("selection.map(i => i.name).join()").toString(), QString("one.txt,three.txt"));
+            QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+            QCOMPARE(eval("selection.length").toInt(), 3);
+            type(window, "tw");
+            QCOMPARE(eval("selection.map(i => i.name).join()").toString(), QString("two.txt"));
+            // The mouse: the first row.
+            const QPoint row = eval("binView.mapToItem(null, 60, 32 + binView.rowHeight / 2)").toPointF().toPoint();
+            QTest::mouseClick(window, Qt::LeftButton, {}, row);
+            QCOMPARE(eval("selection.map(i => i.name).join()").toString(), QString("one.txt"));
+            // Copy does nothing here; Cut is there to paste from.
+            eval("copySelection()");
+            QVERIFY(!explorer.canPaste());
+            eval("cutSelection()");
+            QCOMPARE(explorer.clipboardPaths(), QStringList{dir.filePath("data/Trash/files/one.txt")});
+            // Alt + Enter: what it was.
+            QTest::keyClick(window, Qt::Key_Return, Qt::AltModifier);
+            QTRY_VERIFY(eval("binView.popupOpen").toBool());
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!eval("binView.popupOpen").toBool());
+
+            // Restore: gone from here, there again.
+            eval("binView.restoreSelected()");
+            QTRY_COMPARE(recycle.total(), 2);
+            QVERIFY(QFile::exists(dir.filePath("Docs/one.txt")));
+            QTRY_COMPARE(eval("selection.length").toInt(), 0);
+            // Delete asks; Cancel (which has the focus) leaves it.
+            eval("binView.focusView(); binView.selectOnly(0)");
+            QTest::keyClick(window, Qt::Key_Delete);
+            QTRY_VERIFY(eval("binView.popupOpen").toBool());
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!eval("binView.popupOpen").toBool());
+            QCOMPARE(recycle.total(), 2);
+            // In place of what is there now: asked.
+            write(dir.filePath("Docs/two.txt"), "newer");
+            eval("binView.restoreAll()");
+            QTRY_VERIFY(eval("binView.popupOpen").toBool());
+            QTest::qWait(300);
+            QTest::keyClick(window, Qt::Key_Space); // Keep both has the focus
+            QTRY_COMPARE(recycle.total(), 0);
+            QCOMPARE(readBytes(dir.filePath("Docs/two.txt")), QByteArray("newer"));
+            QCOMPARE(readBytes(dir.filePath("Docs/two (2).txt")), QByteArray("two.txt"));
+            eval("back()");
+            QCOMPARE(window->property("location").toString(), dir.filePath("Docs"));
+        }
+        qInstallMessageHandler(previous);
+        qunsetenv("XDG_DATA_HOME");
+        const QStringList qml = warnings.filter("qrc:/");
+        QVERIFY2(qml.isEmpty(), qPrintable(qml.join("\n")));
+    }
+
+    // On the desktop: an icon among the files that isn't one of them.
+    void theRecycleBinOnTheDesktop()
+    {
+        QTemporaryDir dir;
+        qputenv("XDG_DATA_HOME", dir.filePath("data").toUtf8());
+        QDir().mkpath(dir.filePath("data"));
+        const QString desk = dir.filePath("Desktop");
+        write(desk + "/a.txt", "a");
+        write(desk + "/Recycle Bin", "a file of that name");
+        warnings.clear();
+        const auto previous = qInstallMessageHandler(collectWarnings);
+        {
+            Translator translator(dir.filePath("language"), ":/i18n");
+            Theme theme(dir.path());
+            Drives::Tools driveTools;
+            driveTools.watch = false;
+            Drives drives(driveTools);
+            Explorer explorer(tools(dir));
+            FolderModel folder;
+            folder.setPath(desk);
+            DesktopShell shell(desk);
+            RecycleBin recycle(binTools(dir));
+            UndoHistory undos(&explorer, &recycle);
+            QQmlApplicationEngine engine;
+            engine.rootContext()->setContextProperty("translator", &translator);
+            engine.rootContext()->setContextProperty("theme", &theme);
+            engine.rootContext()->setContextProperty("drives", &drives);
+            engine.rootContext()->setContextProperty("explorer", &explorer);
+            engine.rootContext()->setContextProperty("fileActions", scratchActions(dir.filePath("actions"), &engine));
+            engine.rootContext()->setContextProperty("popups", new PopupPlacer(&engine));
+            engine.addImageProvider("icon", new IconProvider);
+            engine.rootContext()->setContextProperty("desktop", &shell);
+            engine.rootContext()->setContextProperty("folder", &folder);
+            engine.rootContext()->setContextProperty("recycleBin", &recycle);
+            engine.rootContext()->setContextProperty("undoHistory", &undos);
+            engine.load(QUrl("qrc:/Desktop.qml"));
+            QObject *made = nullptr;
+            QMetaObject::invokeMethod(engine.rootObjects().first(), "objectAt", Q_RETURN_ARG(QObject *, made), Q_ARG(int, 0));
+            auto *window = qobject_cast<QQuickWindow *>(made);
+            QVERIFY(window);
+            window->resize(1000, 700);
+            QVERIFY(QTest::qWaitForWindowExposed(window));
+            auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
+            const int w = eval("metrics.w").toInt(), h = eval("metrics.h").toInt(), pad = eval("pad").toInt();
+            auto cell = [&](int c, int r) { return QString("%1,%2").arg(pad + c * w).arg(pad + r * h); };
+            auto place = [&](const QString &test) { return eval("(i => i ? i.x + ',' + i.y : 'none')(items.find(i => " + test + "))").toString(); };
+
+            QTRY_COMPARE(eval("items.length").toInt(), 3);
+            QCOMPARE(place("i.isBin"), cell(0, 0));
+            // Moved: kept, apart from the file's of the same name.
+            eval("selectOnly(binKey); dragDX = 4 * metrics.w; dragDY = 0; finishDrag(); layout()");
+            QCOMPARE(place("i.isBin"), cell(4, 0));
+            QCOMPARE(place("i.name === 'Recycle Bin'").startsWith(QString::number(pad) + ","), true);
+            QVERIFY(explorer.setting("desktop/positions", "").toString().contains("recycle-bin:/"));
+            // Not renamed, cut, or deleted.
+            eval("selectOnly(binKey); renameSelection(); cutSelection(); deleteSelection(false); deleteSelection(true)");
+            QCOMPARE(eval("renaming").toString(), QString());
+            QVERIFY(!explorer.canPaste());
+            QVERIFY(!eval("typing").toBool());
+            QVERIFY(!undos.canUndo());
+            // Opened: File Explorer at the bin.
+            eval("openSelection()");
+            QTRY_COMPARE(readBytes(dir.filePath("opened.log")).trimmed(), QByteArray("recycle-bin"));
+            // A file dropped on it is deleted, and undone.
+            eval("selectOnly(items.find(i => i.name === 'a.txt').path); dropTarget = items.find(i => i.isBin); finishDrag()");
+            QVERIFY(!QFile::exists(desk + "/a.txt"));
+            QTRY_VERIFY(recycle.full());
+            eval("undos.undo()");
+            QTRY_VERIFY(QFile::exists(desk + "/a.txt"));
+            QTRY_COMPARE(eval("selectedPaths.join()").toString(), desk + "/a.txt");
+            // Hidden, and kept hidden.
+            eval("showBin = false; layout()");
+            QCOMPARE(place("i.isBin"), QString("none"));
+            QCOMPARE(explorer.setting("desktop/recycleBin", true).toBool(), false);
+            eval("showBin = true; layout()");
+            QCOMPARE(place("i.isBin"), cell(4, 0));
+        }
+        qInstallMessageHandler(previous);
+        qunsetenv("XDG_DATA_HOME");
+        const QStringList qml = warnings.filter("qrc:/");
+        QVERIFY2(qml.isEmpty(), qPrintable(qml.join("\n")));
+    }
+
+    // What the taskbar is told (nothing is sent here).
+    void progressForTheTaskbar()
+    {
+        const QDBusMessage half = LauncherProgress::message(true, 0.5, false);
+        QCOMPARE(half.interface(), QString("com.canonical.Unity.LauncherEntry"));
+        QCOMPARE(half.member(), QString("Update"));
+        QCOMPARE(half.arguments()[0].toString(), QString("application://windows-like-file-explorer.desktop"));
+        QCOMPARE(half.arguments()[1].toMap().value("progress").toDouble(), 0.5);
+        QCOMPARE(half.arguments()[1].toMap().value("progress-visible").toBool(), true);
+        QCOMPARE(half.arguments()[1].toMap().value("progress-state").toString(), QString("normal"));
+        const QVariantMap counting = LauncherProgress::message(true, -1, false).arguments()[1].toMap();
+        QCOMPARE(counting.value("progress").toDouble(), 0.0);
+        QCOMPARE(counting.value("progress-state").toString(), QString("indeterminate"));
+        QCOMPARE(LauncherProgress::message(true, 1, true).arguments()[1].toMap().value("urgent").toBool(), true);
+    }
+
+    // Undo and redo of each kind of change; nothing written over or lost.
+    void undoAndRedo()
+    {
+        QTemporaryDir dir;
+        qputenv("XDG_DATA_HOME", dir.filePath("data").toUtf8());
+        QDir().mkpath(dir.filePath("data"));
+        const QString a = dir.filePath("a"), b = dir.filePath("b");
+        write(a + "/one.txt", "one");
+        write(a + "/Folder/in.txt", "in");
+        QDir().mkpath(b);
+        {
+            Explorer explorer(tools(dir));
+            RecycleBin recycle(binTools(dir));
+            UndoHistory undos(&explorer, &recycle);
+            QSignalSpy done(&undos, &UndoHistory::finished), jobs(&explorer, &Explorer::jobFinished);
+            int steps = 0;
+            auto undo = [&] { undos.undo(); return QTest::qWaitFor([&] { return done.size() == steps + 1; }, 5000) && ++steps; };
+            auto redo = [&] { undos.redo(); return QTest::qWaitFor([&] { return done.size() == steps + 1; }, 5000) && ++steps; };
+            auto error = [&] { return done.last()[0].toString(); };
+            QVERIFY(!undos.canUndo());
+
+            // Move, there and back and there again.
+            explorer.moveTo({a + "/one.txt", a + "/Folder"}, b);
+            QVERIFY(finish(explorer, jobs));
+            QCOMPARE(undos.undoText(), QString("Undo Move"));
+            QVERIFY(undo());
+            QCOMPARE(error(), QString());
+            QCOMPARE(readBytes(a + "/Folder/in.txt"), QByteArray("in"));
+            QVERIFY(!QFile::exists(b + "/one.txt"));
+            QVERIFY(redo());
+            QCOMPARE(readBytes(b + "/one.txt"), QByteArray("one"));
+            // Its old place taken meanwhile: that one stays, the other goes back.
+            write(a + "/one.txt", "newer");
+            QVERIFY(undo());
+            QVERIFY(!error().isEmpty());
+            QCOMPARE(readBytes(a + "/one.txt"), QByteArray("newer"));
+            QCOMPARE(readBytes(b + "/one.txt"), QByteArray("one"));
+            QVERIFY(QFile::exists(a + "/Folder/in.txt"));
+
+            // Copy: the copy goes to the bin, and comes back.
+            jobs.clear();
+            explorer.copyTo({b + "/one.txt"}, a, "keep");
+            QVERIFY(finish(explorer, jobs));
+            QVERIFY(QFile::exists(a + "/one (2).txt"));
+            QVERIFY(!undos.canRedo());
+            QVERIFY(undo());
+            QVERIFY(!QFile::exists(a + "/one (2).txt"));
+            QVERIFY(QFile::exists(b + "/one.txt"));
+            QCOMPARE(QDir(dir.filePath("data/Trash/files")).entryList(QDir::Files), QStringList{"one (2).txt"});
+            QVERIFY(redo());
+            QCOMPARE(readBytes(a + "/one (2).txt"), QByteArray("one"));
+
+            // Rename, and one whose old name is taken.
+            QCOMPARE(explorer.rename(a + "/one (2).txt", "two.txt"), QString());
+            QCOMPARE(undos.undoText(), QString("Undo Rename"));
+            QVERIFY(undo());
+            QVERIFY(QFile::exists(a + "/one (2).txt"));
+            QVERIFY(redo());
+            QVERIFY(QFile::exists(a + "/two.txt"));
+            write(a + "/one (2).txt", "taken");
+            QVERIFY(undo());
+            QVERIFY(!error().isEmpty());
+            QCOMPARE(readBytes(a + "/two.txt"), QByteArray("one"));
+            QCOMPARE(readBytes(a + "/one (2).txt"), QByteArray("taken"));
+
+            // New folder; and a file made and gone some other way.
+            const QString made = explorer.createFolder(a);
+            QCOMPARE(undos.undoText(), QString("Undo New"));
+            QVERIFY(undo());
+            QVERIFY(!QFile::exists(made));
+            QVERIFY(redo());
+            QVERIFY(QFileInfo(made).isDir());
+            const QString text = explorer.createFile(a);
+            QFile::remove(text);
+            QVERIFY(undo());
+            QVERIFY(!error().isEmpty());
+
+            // Delete, back, gone again; then its place taken.
+            QCOMPARE(explorer.trash({a + "/two.txt"}), QStringList());
+            QVERIFY(undo());
+            QCOMPARE(readBytes(a + "/two.txt"), QByteArray("one"));
+            QVERIFY(redo());
+            QVERIFY(!QFile::exists(a + "/two.txt"));
+            write(a + "/two.txt", "other");
+            QVERIFY(undo());
+            QVERIFY(!error().isEmpty());
+            QCOMPARE(readBytes(a + "/two.txt"), QByteArray("other"));
+
+            // What replaced something isn't undone: that would lose it twice.
+            jobs.clear();
+            while (undos.canUndo())
+                QVERIFY(undo());
+            write(b + "/two.txt", "b's");
+            explorer.copyTo({b + "/two.txt"}, a, "replace");
+            QVERIFY(finish(explorer, jobs));
+            QVERIFY(!undos.canUndo());
+        }
+        qunsetenv("XDG_DATA_HOME");
     }
 };
 

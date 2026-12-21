@@ -20,6 +20,7 @@
 #include <QLocale>
 #include <QMimeData>
 #include <QMimeDatabase>
+#include <QPointer>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSettings>
@@ -295,6 +296,22 @@ struct Walker {
             return false;
         }
         return true;
+    }
+
+    // Back to where it was (undo): only if it is still here, the folder is
+    // still there and nothing else has its place. The next is tried anyway.
+    void moveExactly(const QString &from, const QString &to) {
+        const QString name = QFileInfo(from).fileName(), folder = QFileInfo(to).absolutePath();
+        if (!QFileInfo::exists(from) && !QFileInfo(from).isSymLink())
+            fail(QObject::tr("'%1' isn't where it was any more, so it was left alone.").arg(name));
+        else if (!QFileInfo(folder).isDir())
+            fail(QObject::tr("'%1' was left where it is: the folder %2 is gone.").arg(name, folder));
+        else if (QFileInfo::exists(to) || QFileInfo(to).isSymLink())
+            fail(QObject::tr("'%1' was left where it is: there is something called that in %2 already.").arg(QFileInfo(to).fileName(), folder));
+        else if (moveTree(from, to, false)) {
+            QMutexLocker lock(&job.mutex);
+            job.made << to;
+        }
     }
 };
 
@@ -699,6 +716,21 @@ void Explorer::enqueue(Job::Kind kind, const QStringList &sources, const QString
     startNext();
 }
 
+void Explorer::moveExactly(const QStringList &paths, const QStringList &targets, QObject *context,
+                           std::function<void(const QString &)> then) {
+    auto job = std::make_shared<Job>();
+    job->kind = Job::Move;
+    job->sources = paths;
+    job->targets = targets;
+    job->folder = QFileInfo(targets.value(0)).absolutePath();
+    job->then = [guard = QPointer<QObject>(context), then = std::move(then)](const QString &error) {
+        if (guard)
+            then(error);
+    };
+    m_queue << job;
+    startNext();
+}
+
 void Explorer::startNext() {
     if (m_running || m_queue.isEmpty())
         return;
@@ -726,6 +758,10 @@ void Explorer::startNext() {
         for (const QString &source : std::as_const(job->sources)) {
             if (walk.cancelled())
                 break;
+            if (!job->targets.isEmpty()) {
+                walk.moveExactly(source, job->targets.value(job->sources.indexOf(source)));
+                continue;
+            }
             const QFileInfo info(source);
             if (!info.exists() && !info.isSymLink()) {
                 walk.fail(QObject::tr("%1 isn't there any more.").arg(info.fileName()));
@@ -759,6 +795,10 @@ void Explorer::startNext() {
             if (ok) {
                 QMutexLocker lock(&job->mutex);
                 job->made << target;
+                if (!replace) {
+                    job->undoFrom << source;
+                    job->undoTo << target;
+                }
             } else {
                 break;
             }
@@ -779,6 +819,10 @@ void Explorer::startNext() {
             made = job->made;
         }
         emit jobChanged();
+        if (job->then)
+            job->then(error);
+        else if (job->kind != Job::Delete && !job->undoTo.isEmpty())
+            emit changeMade(job->kind == Job::Move ? Moved : Copied, job->undoFrom, job->undoTo);
         emit jobFinished(error, made);
         startNext();
     });
@@ -844,6 +888,7 @@ QString Explorer::rename(const QString &path, const QString &name) {
         setSetting("quickAccess/pinned", list);
         emit pinnedChanged();
     }
+    emit changeMade(Renamed, {path}, {target});
     return {};
 }
 
@@ -860,6 +905,8 @@ QString Explorer::create(const QString &folder, const QString &name, bool file) 
     m_lastError = ok ? QString()
                      : (file ? tr("Couldn't make a file here.") : tr("Couldn't make a folder here."))
                            + (QFileInfo(folder).isWritable() ? QString() : " " + tr("You don't have permission to change this folder."));
+    if (ok)
+        emit changeMade(Made, {}, {target});
     return ok ? target : QString();
 }
 
@@ -867,13 +914,21 @@ QString Explorer::createFolder(const QString &folder, const QString &name) { ret
 QString Explorer::createFile(const QString &folder, const QString &name) { return create(folder, name, true); }
 
 QStringList Explorer::trash(const QStringList &paths) {
-    QStringList failed;
+    QStringList failed, gone, inBin;
     for (const QString &path : paths) {
-        if (!QFile::moveToTrash(path))
+        QString inTrash;
+        if (!QFile::moveToTrash(path, &inTrash)) {
             failed << path;
-        else if (pinned().contains(clean(path)))
+            continue;
+        }
+        if (!inTrash.isEmpty()) {
+            gone << path;
+            inBin << inTrash;
+        }
+        if (pinned().contains(clean(path)))
             unpin(path);
     }
+    emit changeMade(Deleted, gone, inBin);
     return failed;
 }
 

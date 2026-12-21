@@ -104,14 +104,14 @@ with Nested(artifacts, extra_config=CONFIG) as n:
     time.sleep(.5)
 
   for again in range(3):
-    more_options(100, 200, 'the desktop')
-    more_options(55, 40, 'a file')
+    more_options(100, 300, 'the desktop')
+    more_options(55, 140, 'a file')
   click(100, 600)
-  more_options(100, 200, 'the desktop clicked before', held=True)
-  more_options(55, 40, 'a file on the desktop clicked before', held=True)
+  more_options(100, 300, 'the desktop clicked before', held=True)
+  more_options(55, 140, 'a file on the desktop clicked before', held=True)
 
   opens_a_menu(100, 600, 'the desktop')
-  opens_a_menu(55, 40, 'a file')
+  opens_a_menu(55, 140, 'a file')
   goes_to(None, 'closed again, the desktop has the keyboard')
   # New > Folder, with the keys, from a window: its name is typed at once.
   focus('A')
@@ -145,7 +145,7 @@ with Nested(artifacts, extra_config=CONFIG) as n:
   goes_to('C', 'so has a new window')
 
   # The desktop's own keys, after a click on an icon.
-  click(55, 40)
+  click(55, 140)
   n.shortcut('F2')
   time.sleep(.4)
   n.shortcut('Control_L', 'a')
@@ -200,5 +200,5 @@ ShellRoot {
       raise AssertionError('the stand-in for Omarchy\'s layer did not open')
     time.sleep(1)
     opens_a_menu(1150, 300, 'the desktop under a video wallpaper')
-    opens_a_menu(55, 40, 'a file under a video wallpaper')
+    opens_a_menu(55, 140, 'a file under a video wallpaper')
   print('ALL PASS', flush=True)

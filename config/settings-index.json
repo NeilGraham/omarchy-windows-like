@@ -2984,6 +2984,18 @@
     },
     {
         "category": "personalization",
+        "description": "An app's button fills in green while it downloads or copies, yellow when that is paused, red when it went wrong.",
+        "keywords": "progress download copy green bar",
+        "page": "personalization/taskbar",
+        "path": [
+            "Personalization",
+            "Taskbar"
+        ],
+        "setting": "Show progress on taskbar apps",
+        "title": "Show progress on taskbar apps"
+    },
+    {
+        "category": "personalization",
         "description": "Right-click an app in Start or on the taskbar to pin it.",
         "keywords": "pin unpin pinned apps taskbar",
         "page": "personalization/taskbar",

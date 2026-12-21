@@ -31,11 +31,12 @@ Item {
     property var closed: []
     property int lastId: 0
 
-    // { tabId, location }: home, thispc, or a folder's path.
+    // { tabId, location }: home, thispc, recycle-bin, or a folder's path.
     ListModel { id: list }
 
     function nameFor(location) {
-        return location === "home" ? qsTr("Home") : location === "thispc" ? qsTr("This PC") : explorer.nameOf(location)
+        return location === "home" ? qsTr("Home") : location === "thispc" ? qsTr("This PC")
+             : location === "recycle-bin" ? qsTr("Recycle Bin") : explorer.nameOf(location)
     }
 
     function locationAt(index) {
@@ -54,7 +55,7 @@ Item {
     // "background". False when the place isn't there.
     function open(target, options) {
         const o = options || {}
-        if (target === "" || (target !== "home" && target !== "thispc" && !explorer.isDir(target))) {
+        if (target === "" || (target !== "home" && target !== "thispc" && target !== "recycle-bin" && !explorer.isDir(target))) {
             host.message = qsTr("%1 isn't there any more.").arg(target)
             return false
         }

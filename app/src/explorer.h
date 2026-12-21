@@ -43,6 +43,8 @@ public:
         bool systemClipboard = true;
     };
     static Tools defaultTools();
+    enum Change { Moved, Copied, Renamed, Made, Deleted };
+    Q_ENUM(Change)
 
     explicit Explorer(const Tools &tools = defaultTools(), QObject *parent = nullptr);
     ~Explorer() override;
@@ -98,6 +100,11 @@ public:
     Q_INVOKABLE void copyTo(const QStringList &paths, const QString &folder, const QString &policy = "keep");
     Q_INVOKABLE void moveTo(const QStringList &paths, const QString &folder, const QString &policy = "keep");
 
+    // To exactly these places (undoing a move), and only where nothing is;
+    // then says what went wrong, "" if nothing did.
+    void moveExactly(const QStringList &paths, const QStringList &targets, QObject *context,
+                     std::function<void(const QString &)> then);
+
     // Changes
     // An error to show, or "" when renamed.
     Q_INVOKABLE QString rename(const QString &path, const QString &name);
@@ -138,6 +145,10 @@ public:
 signals:
     // Another program was started: a file opened, a terminal, a window.
     void launched();
+    // Done, for UndoHistory: from[i] is to[i] now (in the trash, when
+    // deleted; made from nothing, no from). Not what replaced something or
+    // went in among what was there: undoing that would take more with it.
+    void changeMade(Change change, const QStringList &from, const QStringList &to);
     void pinnedChanged();
     void clipboardChanged();
     void jobChanged();
@@ -159,6 +170,9 @@ public:
         QMutex mutex;
         QString current, error;
         QStringList made;
+        QStringList undoFrom, undoTo; // for changeMade
+        QStringList targets;          // moveExactly's
+        std::function<void(const QString &)> then;
     };
 
 private:

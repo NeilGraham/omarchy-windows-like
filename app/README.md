@@ -361,7 +361,8 @@ Omarchy's.
   a name, ignoring case, or a pattern with `*` and `?`), nearest first,
   with each result's folder in a column of its own.
 - **The navigation pane**: Home; the folders pinned to Quick access; **This
-  PC** with each drive under it; and Network when there are network drives.
+  PC** with each drive under it; Network when there are network drives; and the
+  **Recycle Bin**.
   Drag its edge to make it wider.
 - **Home** is Quick access (Desktop, Downloads, Documents, Pictures, Music and
   Videos to begin with; pin and unpin from any folder's right-click menu),
@@ -416,8 +417,27 @@ Omarchy's.
   skip, or keep both ("name (2)"); into the same folder, a copy is "name -
   Copy". Copies and moves run in the background with their progress in the
   status bar (and Cancel); a folder can't go into itself. **Delete** moves to
-  the Trash; **Shift + Delete** asks, then deletes outright, as does anything
-  on a drive without a Trash.
+  the Recycle Bin, and **Shift + Delete** asks,
+  then deletes outright, as does anything on a drive without a trash.
+- **Undo and redo** (Ctrl + Z, Ctrl + Y, and *Undo Move* and the like in the
+  right-click menu of a folder's or the desktop's empty space): moves, copies,
+  renames, new things and deletes, the last 50 of the window they were done in
+  (undohistory.h). Undoing a copy or a new file puts it in the Recycle Bin, and
+  nothing is written over: what isn't where it was left, or whose old name is
+  taken, stays as it is and the window says so. Not undone: what replaced or
+  merged into something, compressing and extracting, and deleting for good.
+- **The Recycle Bin** (in the sidebar, *Recycle Bin* in the address bar, or
+  `--file-explorer recycle-bin`) is freedesktop.org's trash, the one Files and
+  `gio trash` use: your home's and those of every mounted drive (`.Trash/<uid>`
+  and `.Trash-<uid>`), as one list with Name, Original location, Date deleted,
+  Type and Size to sort by. *Empty Recycle Bin* and *Restore the selected
+  items* / *Restore all items* are in the command bar; right-click for Restore,
+  Cut (to paste it elsewhere), Delete (for good, which asks) and Properties.
+  Restoring makes the folder again if it is gone, and asks when something else
+  has the place: replace it (it goes to the bin in turn), skip, or keep both.
+  What a drive's trash says is not trusted: it can only put things back on that
+  drive, and deleting never follows a link. A network drive that doesn't answer
+  keeps nothing else waiting (recyclebin.h).
 - **Get Info** (Properties: Alt + Enter, Ctrl + I, or the right-click menu)
   is a window of its own for each thing, as on a Mac: narrow and tall, the
   same size whatever is open in it (the page scrolls), and read top to
@@ -503,8 +523,7 @@ tab's. `FeTabs.qml` keeps the others', swapping them in with `takeTab()` and
 `FolderModel.exchange()`, and `FeTabStrip.qml` draws them. `openTab(folder,
 background)` opens one.
 
-What isn't there: dragging files between windows, the Recycle Bin as a place to look
-in and restore from, Open with… other apps, network discovery, and the
+What isn't there: dragging files between windows, network discovery, and the
 details pane (Get Info has what it shows).
 
 ## The desktop
@@ -521,6 +540,11 @@ in show at once.
   folder it moves into it. Click, Ctrl + click and drag over empty space
   select; double-click opens (folders in File Explorer); F2 renames in
   place.
+- **The Recycle Bin** is an icon among them, with paper in it when there is
+  something in it: double-click opens it in File Explorer, right-click empties
+  it, and files dropped on it are deleted. It moves like the others but can't be
+  renamed or deleted; **View › Show Recycle Bin** hides it (`recycleBin` under
+  `[desktop]`).
 - **Right-click an icon** for File Explorer's own menus (Windows 11's, and
   the classic one with Shift or *Show more options*).
 - **Right-click the desktop** for Windows 11's menu: **View** (Large, Medium,
@@ -531,7 +555,7 @@ in show at once.
   named at once), **Explore background** (Omarchy's background picker),
   **Next background**, **Display settings**, **Personalize**, your editors and
   Open in Terminal, and **Show more options** (the classic menu).
-- The keys File Explorer has: Delete, Shift + Delete, Ctrl + C, X, V, A,
+- The keys File Explorer has: Delete, Shift + Delete, Ctrl + Z, Y, C, X, V, A,
   Ctrl + Shift + N, Enter, Alt + Enter, Ctrl + Shift + C, F5, Shift + F10.
 - Double-click empty space for Omarchy's background picker, as before.
 - A click on the desktop gives it the keyboard; it goes back to your windows as
