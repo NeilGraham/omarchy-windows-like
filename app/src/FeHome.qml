@@ -5,13 +5,20 @@ import QtQuick.Layouts
 import "FeIcons.js" as FeIcons
 
 // Home, as in Windows 11: Quick access (the folders pinned, Desktop,
-// Downloads, Documents, Pictures, Music and Videos to begin with), then the
-// files opened lately.
+// Downloads, Documents, Pictures, Music and Videos to begin with), the files
+// and folders added to Favorites, then the files opened lately.
 Flickable {
     id: home
     property string chosen: ""
     property bool quickOpen: true
     property bool recentOpen: true
+    property bool favoritesOpen: true
+    // Home's Favorites (a file or folder's "Add to Favorites"), as rows.
+    readonly property var favoriteItems: fileActions.favorites.map(p => {
+        const info = explorer.info(p)
+        return { path: p, name: explorer.nameOf(p), isDir: explorer.isDir(p), kind: info.kind || (explorer.isDir(p) ? "folder" : "other"),
+                 folder: home.where(p) }
+    })
     property var recentItems: []
     readonly property color tint: Material.foreground
     readonly property color accent: theme.accent
@@ -176,6 +183,82 @@ Flickable {
             Layout.leftMargin: 34
             text: qsTr("Pin folders here from their right-click menu: Pin to Quick access.")
             opacity: 0.6
+        }
+
+        Section {
+            Layout.fillWidth: true
+            Layout.topMargin: 12
+            visible: home.favoriteItems.length > 0
+            title: qsTr("Favorites")
+            open: home.favoritesOpen
+            onToggled: home.favoritesOpen = !home.favoritesOpen
+        }
+        Column {
+            Layout.fillWidth: true
+            visible: home.favoritesOpen && home.favoriteItems.length > 0
+            Repeater {
+                model: home.favoriteItems
+                delegate: ItemDelegate {
+                    id: favoriteRow
+                    required property var modelData
+                    width: column.width
+                    height: 34
+                    padding: 0
+                    focusPolicy: Qt.StrongFocus
+                    Accessible.name: modelData.name
+                    onClicked: home.chosen = modelData.path
+                    onDoubleClicked: home.openItem(modelData)
+                    Keys.onReturnPressed: event => {
+                        if (event.modifiers & Qt.AltModifier) home.propertiesRequested(modelData)
+                        else home.openItem(modelData)
+                    }
+                    Keys.onMenuPressed: home.menuRequested(modelData, 60, height / 2)
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton
+                        onClicked: mouse => {
+                            home.chosen = favoriteRow.modelData.path
+                            const at = mapToItem(home, mouse.x, mouse.y)
+                            home.menuRequested(favoriteRow.modelData, at.x, at.y)
+                        }
+                    }
+                    background: Rectangle {
+                        radius: Math.min(4, theme.radius)
+                        color: home.chosen === favoriteRow.modelData.path || favoriteRow.activeFocus ? Qt.rgba(home.accent.r, home.accent.g, home.accent.b, 0.18)
+                             : favoriteRow.hovered ? Qt.rgba(home.tint.r, home.tint.g, home.tint.b, 0.06) : "transparent"
+                    }
+                    contentItem: RowLayout {
+                        spacing: 10
+                        Item { implicitWidth: 26 }
+                        FeFileIcon {
+                            size: 18
+                            kind: favoriteRow.modelData.kind
+                            path: favoriteRow.modelData.path
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 3
+                            text: favoriteRow.modelData.name
+                            elide: Text.ElideRight
+                            font.pixelSize: 13
+                        }
+                        Icon {
+                            path: FeIcons.star
+                            size: 13
+                            color: home.accent
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 2
+                            Layout.rightMargin: 10
+                            text: favoriteRow.modelData.folder
+                            elide: Text.ElideMiddle
+                            font.pixelSize: 12
+                            opacity: 0.65
+                        }
+                    }
+                }
+            }
         }
 
         Section {

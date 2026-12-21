@@ -351,9 +351,33 @@ Omarchy's.
   PC** with each drive under it; and Network when there are network drives.
   Drag its edge to make it wider.
 - **Home** is Quick access (Desktop, Downloads, Documents, Pictures, Music and
-  Videos to begin with; pin and unpin from any folder's right-click menu)
-  and **Recent**, the files opened lately, from
+  Videos to begin with; pin and unpin from any folder's right-click menu),
+  **Favorites** (files and folders added from their right-click menu) and
+  **Recent**, the files opened lately, from
   `~/.local/share/recently-used.xbel`.
+- **The right-click menu** is Windows 11's: Cut, Copy, Rename, Share and
+  Delete as icons along its top, then Open, *Open in new window* (a folder),
+  **Open with** ▸ (the apps whose desktop entries open the type, the default
+  first, and *Choose default apps*), *Edit in …* (a text file, in Omarchy's
+  default editor), **Extract all** (an archive, into a folder named after
+  it), *Troubleshoot compatibility* (a Windows program), *Pin to Quick
+  access*, **Pin to Start** (a launcher for it among Start's pins), **Add to
+  Favorites**, **Compress to** ▸ ZIP, 7z, TAR, TAR.GZ, TAR.XZ or TAR.ZST
+  (`bsdtar`, beside the first, named after it), *Copy as path* (Ctrl +
+  Shift + C) and *Properties*; then the apps that open files and folders,
+  **Open with Code** (and VSCodium, Cursor, Windsurf, Zed, Sublime Text or
+  Kate where they are installed) and commands of your own, *Open in
+  Terminal*, *Delete permanently* (which Windows doesn't have), and **Show
+  more options**. That is the full menu, as Windows 10 had it, with **Send
+  to** ▸ (Compressed folder, Desktop as a shortcut, Documents, LocalSend, and
+  drives that can be taken out) and **Create shortcut**; Shift + right-click
+  and Shift + F10 open it at once. *Share* sends with LocalSend
+  (`omarchy share`). **Settings › System › File Explorer** has the menu's
+  settings: the full menu at once, Delete permanently, which editors show,
+  your own commands (`{path}` for each item, quoted), and file extensions and
+  hidden files. Left out, with nothing behind them here: *Give access to*,
+  *Restore previous versions* (snapper keeps the system's, not your files)
+  and *Run as administrator*.
 - **This PC** is every drive with how full it is (a bar, red once 90 % full,
   and "X free of Y"), then network locations: the same list as This PC in
   Files. A drive that isn't mounted is mounted when opened (`udisksctl`, so
@@ -620,7 +644,9 @@ In File Explorer (F1 shows them):
 | Ctrl + wheel, Ctrl + + / − | Bigger or smaller icons |
 | F5, Ctrl + R | Refresh |
 | Ctrl + N, Ctrl + W | New window; close |
-| Menu, Shift + F10 | The right-click menu |
+| Menu | The right-click menu |
+| Shift + F10, Shift + right-click | The full right-click menu (Show more options) |
+| Ctrl + Shift + C | Copy as path |
 
 In Task Manager:
 

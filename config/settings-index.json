@@ -3457,6 +3457,89 @@
     },
     {
         "category": "system",
+        "description": "Right-click menu, Open with apps, file name extensions, hidden files",
+        "keywords": "file explorer context menu right click show more options open with code vscode extensions hidden files commands",
+        "page": "system/file-explorer",
+        "path": [
+            "System"
+        ],
+        "setting": "",
+        "title": "File Explorer"
+    },
+    {
+        "category": "system",
+        "description": "The one Show more options opens",
+        "keywords": "classic old full context menu show more options windows 10",
+        "page": "system/file-explorer",
+        "path": [
+            "System",
+            "File Explorer"
+        ],
+        "setting": "Open the full menu at once",
+        "title": "Open the full menu at once"
+    },
+    {
+        "category": "system",
+        "description": "Delete without the Trash",
+        "keywords": "delete permanently trash recycle bin shift delete",
+        "page": "system/file-explorer",
+        "path": [
+            "System",
+            "File Explorer"
+        ],
+        "setting": "Delete permanently",
+        "title": "Delete permanently"
+    },
+    {
+        "category": "system",
+        "description": "Your own line in the menu: a command run on what you right-clicked",
+        "keywords": "custom command script action context menu add",
+        "page": "system/file-explorer",
+        "path": [
+            "System",
+            "File Explorer"
+        ],
+        "setting": "Add a command",
+        "title": "Add a command"
+    },
+    {
+        "category": "system",
+        "description": "Report.pdf rather than Report",
+        "keywords": "file name extensions suffix show",
+        "page": "system/file-explorer",
+        "path": [
+            "System",
+            "File Explorer"
+        ],
+        "setting": "Show file extensions",
+        "title": "Show file extensions"
+    },
+    {
+        "category": "system",
+        "description": "Those whose names start with a dot",
+        "keywords": "hidden files dot files show",
+        "page": "system/file-explorer",
+        "path": [
+            "System",
+            "File Explorer"
+        ],
+        "setting": "Show hidden files",
+        "title": "Show hidden files"
+    },
+    {
+        "category": "system",
+        "description": "What opens each kind of file, and folders",
+        "keywords": "",
+        "page": "system/file-explorer",
+        "path": [
+            "System",
+            "File Explorer"
+        ],
+        "setting": "Default apps",
+        "title": "Default apps"
+    },
+    {
+        "category": "system",
         "description": "Snap windows, desktops, task switching",
         "keywords": "multitasking snap desktops workspaces alt tab task view switch windows",
         "page": "system/multitasking",

@@ -36,7 +36,7 @@ Rectangle {
         field.selectAll()
     }
 
-    Menu {
+    FeMenu {
         id: folderMenu
         property var entries: []
         Instantiator {
@@ -51,7 +51,7 @@ Rectangle {
         }
     }
 
-    Menu {
+    FeMenu {
         id: visitedMenu
         Instantiator {
             model: bar.visited
@@ -128,7 +128,7 @@ Rectangle {
                     focusPolicy: Qt.NoFocus
                     onClicked: {
                         folderMenu.entries = bar.listIn(bar.crumbs[crumb.index].target)
-                        folderMenu.popup(this, 0, height)
+                        folderMenu.openAt(this, 0, height)
                     }
                     contentItem: Item {
                         Icon {
@@ -162,7 +162,7 @@ Rectangle {
             focusPolicy: Qt.NoFocus
             enabled: bar.visited.length > 0
             Accessible.name: qsTr("Previous locations")
-            onClicked: visitedMenu.popup(this, width - visitedMenu.width, height)
+            onClicked: visitedMenu.openAt(this, width - visitedMenu.width, height)
             contentItem: Item {
                 Icon { anchors.centerIn: parent; path: FeIcons.chevronDown; size: 14; color: bar.tint }
             }

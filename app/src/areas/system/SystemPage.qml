@@ -137,6 +137,14 @@ SettingsPage {
     }
     LinkCard {
         searchable: false
+        iconPath: SysIcons.fileExplorer
+        iconDuo: SysIcons.fileExplorerDuo
+        title: qsTr("File Explorer")
+        description: qsTr("Right-click menu, Open with apps, file name extensions, hidden files")
+        onClicked: page.navigate("system/file-explorer")
+    }
+    LinkCard {
+        searchable: false
         iconPath: SysIcons.about
         title: qsTr("About")
         description: qsTr("Device specifications, rename PC, Omarchy specifications")

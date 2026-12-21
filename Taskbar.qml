@@ -330,8 +330,11 @@ BarWidget {
   readonly property var items: Model.buildItems(root.pinned, root.allWindows, root.workspaceId, root.badges ? root.pending : null)
   // Red in every theme, with white on it, as on Windows.
   readonly property color badgeColor: "#e81123"
+  // The tile: Windows' alert red leans to pink, here a raspberry rose, so
+  // it reads as wanting attention and the red badge still stands out on it.
+  readonly property color attentionColor: "#c2306a"
   function attentionFill(pressed, hovered) {
-    return Commons.Util.alpha("#c42b1c", pressed ? 0.4 : hovered ? 0.65 : 0.5)
+    return Commons.Util.alpha(root.attentionColor, pressed ? 0.42 : hovered ? 0.68 : 0.55)
   }
 
   onAllWindowsChanged: root.updateAttention()
@@ -1483,7 +1486,7 @@ BarWidget {
           width: button.indicator === "active" ? Math.round(root.slot * 0.4) : Math.round(root.slot * 0.16)
           height: 3
           radius: 1.5
-          color: button.wantsAttention ? "#ff6b5e" : button.indicator === "active" ? Commons.Color.accent : Commons.Util.alpha(root.bar ? root.bar.foreground : Commons.Color.foreground, 0.55)
+          color: button.wantsAttention ? "#f0558c" : button.indicator === "active" ? Commons.Color.accent : Commons.Util.alpha(root.bar ? root.bar.foreground : Commons.Color.foreground, 0.55)
           Behavior on width {
             NumberAnimation {
               duration: Style.duration(120)
@@ -1995,7 +1998,7 @@ BarWidget {
               width: cell.indicator === "active" ? Math.round(root.slot * 0.4) : Math.round(root.slot * 0.16)
               height: 3
               radius: 1.5
-              color: cell.modelData.fresh > 0 ? "#ff6b5e" : cell.indicator === "active" ? Commons.Color.accent : Commons.Util.alpha(Commons.Color.popups.text, 0.55)
+              color: cell.modelData.fresh > 0 ? "#f0558c" : cell.indicator === "active" ? Commons.Color.accent : Commons.Util.alpha(Commons.Color.popups.text, 0.55)
             }
 
             CountBadge {

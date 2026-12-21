@@ -76,7 +76,7 @@ ApplicationWindow {
     property bool helpVisible: false
     readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
     // A menu or a dialog has the keys while it is open.
-    readonly property bool popupOpen: [newMenu, sortMenu, viewMenu, filterMenu, moreMenu, itemMenu, backgroundMenu, driveMenu,
+    readonly property bool popupOpen: [newMenu, sortMenu, viewMenu, filterMenu, moreMenu, itemMenu, classicMenu, backgroundMenu, driveMenu,
                                        navMenu, confirm, conflictDialog].some(p => p.visible) || address.menuOpen
     readonly property bool keysFree: !typing && !popupOpen
 
@@ -664,6 +664,18 @@ ApplicationWindow {
         }
     }
 
+    // Compressing and extracting: the archive or folder made, selected.
+    Connections {
+        target: fileActions
+        function onFinished(error, made) {
+            if (error !== "")
+                win.message = error
+            folder.reload()
+            if (win.atFolder && made.length > 0 && made.every(p => explorer.parentOf(p) === win.folderPath))
+                Qt.callLater(() => folderView.selectPaths(made))
+        }
+    }
+
     Connections {
         target: drives
         function onMounted(id, path) { win.go(path) }
@@ -693,6 +705,7 @@ ApplicationWindow {
     Shortcut { sequence: "F2"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.renameSelection() }
     Shortcut { sequence: "Ctrl+A"; context: Qt.WindowShortcut; enabled: win.keysFree && win.atFolder; onActivated: folderView.selectAll() }
     Shortcut { sequence: "Ctrl+Shift+N"; context: Qt.WindowShortcut; onActivated: win.newFolder() }
+    Shortcut { sequence: "Ctrl+Shift+C"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.copyPaths() }
     Shortcut { sequences: ["Alt+Return", "Alt+Enter", "Ctrl+I"]; context: Qt.WindowShortcut; onActivated: win.showProperties() }
     Shortcut { sequence: "Ctrl+N"; context: Qt.WindowShortcut; onActivated: explorer.openWindow(win.atFolder ? win.folderPath : win.location) }
     Shortcut { sequence: "Ctrl+W"; context: Qt.WindowShortcut; onActivated: win.close() }
@@ -735,9 +748,22 @@ ApplicationWindow {
 
     // A MenuItem that is left out, not just greyed, when it doesn't apply.
     component Item_: MenuItem {
+        id: plainItem
         property bool shown: true
         visible: shown
         height: shown ? implicitHeight : 0
+        hoverEnabled: true
+        background: MenuLight { item: plainItem }
+    }
+    // A menu line's light, while the pointer or the keys are on it.
+    component MenuLight: Rectangle {
+        property MenuItem item
+        implicitWidth: 200
+        implicitHeight: 36
+        x: 4
+        width: item ? item.width - 8 : 0
+        radius: Math.min(4, theme.radius)
+        color: Qt.rgba(win.tint.r, win.tint.g, win.tint.b, item && item.down ? 0.12 : item && (item.highlighted || item.hovered) ? 0.08 : 0)
     }
     component Separator_: MenuSeparator {
         property bool shown: true
@@ -745,16 +771,19 @@ ApplicationWindow {
         height: shown ? implicitHeight : 0
     }
     component Check_: MenuItem {
+        id: checkItem
         checkable: true
+        hoverEnabled: true
+        background: MenuLight { item: checkItem }
     }
 
-    Menu {
+    FeMenu {
         id: newMenu
         Item_ { text: qsTr("Folder"); onTriggered: win.newFolder() }
         Item_ { text: qsTr("Text document"); onTriggered: win.newFile() }
     }
 
-    Menu {
+    FeMenu {
         id: sortMenu
         Repeater {
             model: win.sortKeys
@@ -770,7 +799,7 @@ ApplicationWindow {
         Check_ { text: qsTr("Descending"); checked: folder.sortDescending; onTriggered: { folder.sortDescending = true; checked = Qt.binding(() => folder.sortDescending) } }
     }
 
-    Menu {
+    FeMenu {
         id: viewMenu
         Repeater {
             model: win.viewModes
@@ -783,7 +812,7 @@ ApplicationWindow {
         }
         MenuSeparator {}
         Check_ { text: qsTr("Compact view"); checked: win.compact; onTriggered: win.compact = checked }
-        Menu {
+        FeMenu {
             title: qsTr("Show")
             Check_ { text: qsTr("Navigation pane"); checked: win.navVisible; onTriggered: win.navVisible = checked }
             Check_ { text: qsTr("File name extensions"); checked: folder.showExtensions; onTriggered: folder.showExtensions = checked }
@@ -791,7 +820,7 @@ ApplicationWindow {
         }
     }
 
-    Menu {
+    FeMenu {
         id: filterMenu
         Repeater {
             model: win.filterKinds
@@ -806,7 +835,7 @@ ApplicationWindow {
         Item_ { text: qsTr("Clear filters"); enabled: folder.kinds.length > 0; onTriggered: folder.kinds = [] }
     }
 
-    Menu {
+    FeMenu {
         id: moreMenu
         Item_ { text: qsTr("Select all"); enabled: win.atFolder; onTriggered: folderView.selectAll() }
         Item_ { text: qsTr("Select none"); enabled: win.atFolder; onTriggered: folderView.selectNone() }
@@ -825,38 +854,311 @@ ApplicationWindow {
         Item_ { text: qsTr("Keyboard shortcuts"); onTriggered: win.helpVisible = true }
     }
 
-    // Right-click on things: what was clicked is win.selection.
-    Menu {
+    // ---------- Right-click on things ----------
+    // What was clicked is win.selection. Windows 11's menu first: what is
+    // done most as icons along its top, then the rest, and "Show more options"
+    // for the full one (Shift + right-click and Shift + F10 open that at
+    // once, and Settings can make it the one that opens).
+    readonly property var menuPaths: selection.map(i => i.path)
+    readonly property bool menuSingle: selection.length === 1
+    readonly property bool menuOneFolder: menuSingle && selection[0].isDir === true
+    readonly property bool menuOneFile: menuSingle && selection[0].isDir !== true
+    readonly property bool menuElsewhere: menuSingle && (folder.search !== "" || !atFolder)
+    // Everything selected is in one folder (Compress to takes them together).
+    readonly property bool menuTogether: selection.length > 0 && selection.every(i => explorer.parentOf(i.path) === explorer.parentOf(selection[0].path))
+    property var menuApps: []
+    property var menuTools: []
+    property bool menuOnStart: false
+    property bool menuFavorite: false
+    property bool menuText: false
+    property bool menuArchive: false
+    property bool menuWindows: false
+    property string menuEditor: ""
+    readonly property bool menuPermanent: fileActions.setting("showDeletePermanently", true)
+
+    // Where the last right-click menu opened, for Show more options.
+    property var menuAnchor: ({ item: null, x: 0, y: 0 })
+    function showItemMenu(parentItem, x, y, full) {
+        const p = menuPaths[0] || ""
+        menuApps = menuOneFile ? fileActions.openWithApps(p) : []
+        menuTools = fileActions.integrations().filter(t => t.shown && (menuOneFolder ? t.folders : t.files))
+        menuOnStart = menuSingle && fileActions.isPinnedToStart(p)
+        menuFavorite = menuSingle && fileActions.isFavorite(p)
+        menuText = menuOneFile && fileActions.isText(p)
+        menuArchive = menuOneFile && fileActions.isArchive(p)
+        menuWindows = menuOneFile && fileActions.isWindowsProgram(p)
+        menuEditor = menuText ? fileActions.editorName() : ""
+        const classic = full || fileActions.setting("classic", false)
+        menuAnchor = { item: parentItem, x: x, y: y }
+        ;(classic ? classicMenu : itemMenu).openAt(parentItem, x, y)
+    }
+    // Where an item is in a menu (to put lines made later before it).
+    function indexIn(menu, item) {
+        for (let i = 0; i < menu.count; ++i)
+            if (menu.itemAt(i) === item)
+                return i
+        return menu.count
+    }
+    function compressSelection(format) { fileActions.compress(menuPaths, format) }
+    function sendTo(folderPath) {
+        explorer.copyTo(menuPaths, folderPath)
+    }
+    readonly property var compressFormats: [
+        { id: "zip", label: qsTr("ZIP File") },
+        { id: "7z", label: qsTr("7z File") },
+        { id: "tar", label: qsTr("TAR File") },
+        { id: "tar.gz", label: qsTr("TAR.GZ File") },
+        { id: "tar.xz", label: qsTr("TAR.XZ File") },
+        { id: "tar.zst", label: qsTr("TAR.ZST File") }
+    ]
+
+    // One of the icons along the top of Windows 11's menu.
+    component MenuTool: ToolButton {
+        id: tool
+        property string iconPath
+        property string label
+        signal chosen()
+        Layout.fillWidth: true
+        implicitWidth: Math.max(64, labelText.implicitWidth + 16)
+        implicitHeight: 62
+        hoverEnabled: true
+        focusPolicy: Qt.NoFocus
+        Accessible.name: label
+        ToolTip.visible: hovered && !enabled
+        onClicked: { itemMenu.close(); tool.chosen() }
+        // A rounded rectangle when pointed at or pressed, not Material's circle.
+        background: Rectangle {
+            radius: Math.min(6, theme.radius)
+            color: Qt.rgba(win.tint.r, win.tint.g, win.tint.b, tool.down ? 0.12 : tool.hovered ? 0.07 : 0)
+        }
+        contentItem: ColumnLayout {
+            spacing: 4
+            opacity: tool.enabled ? 1 : 0.4
+            Icon {
+                Layout.alignment: Qt.AlignHCenter
+                path: tool.iconPath
+                color: theme.accent
+                size: 20
+            }
+            Label {
+                id: labelText
+                Layout.alignment: Qt.AlignHCenter
+                text: tool.label
+                font.pixelSize: 12
+            }
+        }
+    }
+
+    FeMenu {
         id: itemMenu
-        property bool single: win.selection.length === 1
-        property bool oneFolder: single && win.selection[0].isDir === true
-        property bool elsewhere: single && (folder.search !== "" || !win.atFolder)
-        Item_ { text: qsTr("Open"); font.bold: true; onTriggered: win.openSelection() }
-        Item_ { shown: itemMenu.oneFolder; text: qsTr("Open in new window"); onTriggered: explorer.openWindow(win.selection[0].path) }
-        Item_ { shown: itemMenu.oneFolder; text: qsTr("Open in Terminal"); onTriggered: explorer.openTerminal(win.selection[0].path) }
-        Item_ {
-            shown: itemMenu.oneFolder
-            text: itemMenu.oneFolder && explorer.pinned.indexOf(win.selection[0].path) >= 0 ? qsTr("Unpin from Quick access") : qsTr("Pin to Quick access")
+        // As wide as Windows 11's, so its lines and shortcuts fit.
+        width: 320 + 2 * shade
+        // Its submenus' own lines have icons too.
+        delegate: FeMenuItem {}
+        // The commands done most, as icons.
+        Item {
+            implicitWidth: tools.implicitWidth + 16
+            implicitHeight: tools.implicitHeight + 8
+            RowLayout {
+                id: tools
+                x: 8
+                y: 2
+                width: parent.width - 16
+                spacing: 2
+                MenuTool { iconPath: FeIcons.cut; label: qsTr("Cut"); onChosen: win.cutSelection() }
+                MenuTool { iconPath: FeIcons.copy; label: qsTr("Copy"); onChosen: win.copySelection() }
+                MenuTool { iconPath: FeIcons.rename; label: qsTr("Rename"); enabled: win.atFolder && win.menuSingle; onChosen: win.renameSelection() }
+                MenuTool { visible: !win.menuOneFolder; iconPath: FeIcons.share; label: qsTr("Share"); onChosen: fileActions.share(win.menuPaths) }
+                MenuTool { iconPath: FeIcons.trash; label: qsTr("Delete"); enabled: win.atFolder; onChosen: win.deleteSelection(false) }
+            }
+            Rectangle {
+                anchors.bottom: parent.bottom
+                x: 4
+                width: parent.width - 8
+                height: 1
+                color: Qt.rgba(win.tint.r, win.tint.g, win.tint.b, 0.1)
+            }
+        }
+        FeMenuItem { text: qsTr("Open"); iconPath: FeIcons.open; hint: qsTr("Enter"); font.bold: true; onTriggered: win.openSelection() }
+        FeMenuItem { shown: win.menuOneFolder; text: qsTr("Open in new window"); iconPath: FeIcons.newWindow; onTriggered: explorer.openWindow(win.menuPaths[0]) }
+        FeSubMenu {
+            id: openWithMenu
+            title: qsTr("Open with")
+            iconPath: FeIcons.openWith
+            shown: win.menuOneFile && win.menuApps.length > 0
+            Instantiator {
+                model: win.menuApps
+                delegate: FeMenuItem {
+                    required property var modelData
+                    text: modelData.isDefault ? qsTr("%1 (default)").arg(modelData.name) : modelData.name
+                    appIcon: modelData.icon
+                    onTriggered: fileActions.openWith(modelData.id, win.menuPaths)
+                }
+                onObjectAdded: (index, object) => openWithMenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => openWithMenu.removeItem(object)
+            }
+            MenuSeparator {}
+            FeMenuItem { text: qsTr("Choose default apps"); onTriggered: fileActions.openSettings("apps/defaults") }
+        }
+        FeMenuItem { shown: win.menuElsewhere; text: qsTr("Open file location"); iconPath: FeIcons.open; onTriggered: { const p = win.menuPaths[0]; win.go(explorer.parentOf(p)); Qt.callLater(() => folderView.selectPaths([p])) } }
+        FeMenuItem { shown: win.menuText; text: qsTr("Edit in %1").arg(win.menuEditor); iconPath: FeIcons.edit; onTriggered: fileActions.edit(win.menuPaths[0]) }
+        FeMenuItem { shown: win.menuArchive; text: qsTr("Extract all"); iconPath: FeIcons.extract; onTriggered: fileActions.extract(win.menuPaths[0]) }
+        FeMenuItem { shown: win.menuWindows; text: qsTr("Troubleshoot compatibility"); iconPath: FeIcons.windows; onTriggered: fileActions.openSettings("compatibility") }
+        FeMenuItem {
+            shown: win.menuOneFolder
+            text: win.menuOneFolder && explorer.pinned.indexOf(win.menuPaths[0]) >= 0 ? qsTr("Unpin from Quick access") : qsTr("Pin to Quick access")
+            iconPath: FeIcons.pin
             onTriggered: win.togglePin()
         }
-        Item_ { shown: itemMenu.elsewhere; text: qsTr("Open file location"); onTriggered: { const p = win.selection[0].path; win.go(explorer.parentOf(p)); Qt.callLater(() => folderView.selectPaths([p])) } }
+        FeMenuItem {
+            shown: win.menuSingle
+            text: win.menuOnStart ? qsTr("Unpin from Start") : qsTr("Pin to Start")
+            iconPath: FeIcons.startPin
+            onTriggered: fileActions.setPinnedToStart(win.menuPaths[0], !win.menuOnStart)
+        }
+        FeMenuItem {
+            shown: win.menuSingle
+            text: win.menuFavorite ? qsTr("Remove from Favorites") : qsTr("Add to Favorites")
+            iconPath: FeIcons.star
+            onTriggered: fileActions.setFavorite(win.menuPaths[0], !win.menuFavorite)
+        }
+        FeSubMenu {
+            id: compressMenu
+            title: qsTr("Compress to")
+            iconPath: FeIcons.compress
+            shown: win.menuTogether && !win.menuElsewhere
+            Instantiator {
+                model: win.compressFormats
+                delegate: FeMenuItem {
+                    required property var modelData
+                    text: modelData.label
+                    onTriggered: win.compressSelection(modelData.id)
+                }
+                onObjectAdded: (index, object) => compressMenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => compressMenu.removeItem(object)
+            }
+        }
+        FeMenuItem { text: qsTr("Copy as path"); iconPath: FeIcons.copyPath; hint: "Ctrl+Shift+C"; onTriggered: win.copyPaths() }
+        FeMenuItem { text: qsTr("Properties"); iconPath: FeIcons.properties; hint: "Alt+Enter"; onTriggered: win.showProperties() }
+        // Apps that open files and folders: Open with Code, and your own.
+        MenuSeparator { visible: win.menuTools.length > 0 || win.menuOneFolder; height: visible ? implicitHeight : 0 }
+        Instantiator {
+            model: win.menuTools
+            delegate: FeMenuItem {
+                required property var modelData
+                text: modelData.label
+                appIcon: modelData.icon
+                iconPath: FeIcons.command
+                onTriggered: fileActions.runIntegration(modelData.id, win.menuPaths)
+            }
+            onObjectAdded: (index, object) => itemMenu.insertItem(win.indexIn(itemMenu, terminalLine) + index, object)
+            onObjectRemoved: (index, object) => itemMenu.removeItem(object)
+        }
+        FeMenuItem { id: terminalLine; shown: win.menuOneFolder; text: qsTr("Open in Terminal"); iconPath: FeIcons.terminal; onTriggered: explorer.openTerminal(win.menuPaths[0]) }
+        MenuSeparator { visible: win.atFolder && win.menuPermanent; height: visible ? implicitHeight : 0 }
+        FeMenuItem { shown: win.atFolder && win.menuPermanent; text: qsTr("Delete permanently"); iconPath: FeIcons.deleteForever; hint: "Shift+Delete"; onTriggered: win.deleteSelection(true) }
+        MenuSeparator {}
+        FeMenuItem { text: qsTr("Show more options"); iconPath: FeIcons.moreOptions; hint: "Shift+F10"; onTriggered: Qt.callLater(() => classicMenu.openAt(win.menuAnchor.item, win.menuAnchor.x, win.menuAnchor.y)) }
+    }
+
+    // The full menu, as Windows' "Show more options" has it.
+    FeMenu {
+        id: classicMenu
+        width: 260 + 2 * shade
+        Item_ { text: qsTr("Open"); font.bold: true; onTriggered: win.openSelection() }
+        Item_ { shown: win.menuOneFolder; text: qsTr("Open in new window"); onTriggered: explorer.openWindow(win.menuPaths[0]) }
+        Item_ {
+            shown: win.menuOneFolder
+            text: win.menuOneFolder && explorer.pinned.indexOf(win.menuPaths[0]) >= 0 ? qsTr("Unpin from Quick access") : qsTr("Pin to Quick access")
+            onTriggered: win.togglePin()
+        }
+        Item_ { shown: win.menuOneFolder; text: qsTr("Open in Terminal"); onTriggered: explorer.openTerminal(win.menuPaths[0]) }
+        Instantiator {
+            model: win.menuTools
+            delegate: Item_ {
+                required property var modelData
+                text: modelData.label
+                onTriggered: fileActions.runIntegration(modelData.id, win.menuPaths)
+            }
+            onObjectAdded: (index, object) => classicMenu.insertItem(4 + index, object)
+            onObjectRemoved: (index, object) => classicMenu.removeItem(object)
+        }
+        Item_ { shown: win.menuElsewhere; text: qsTr("Open file location"); onTriggered: { const p = win.menuPaths[0]; win.go(explorer.parentOf(p)); Qt.callLater(() => folderView.selectPaths([p])) } }
+        FeMenu {
+            id: classicOpenWith
+            title: qsTr("Open with")
+            Instantiator {
+                model: win.menuApps
+                delegate: Item_ {
+                    required property var modelData
+                    text: modelData.isDefault ? qsTr("%1 (default)").arg(modelData.name) : modelData.name
+                    onTriggered: fileActions.openWith(modelData.id, win.menuPaths)
+                }
+                onObjectAdded: (index, object) => classicOpenWith.insertItem(index, object)
+                onObjectRemoved: (index, object) => classicOpenWith.removeItem(object)
+            }
+            MenuSeparator {}
+            Item_ { text: qsTr("Choose default apps"); onTriggered: fileActions.openSettings("apps/defaults") }
+        }
+        Item_ { shown: win.menuText; text: qsTr("Edit in %1").arg(win.menuEditor); onTriggered: fileActions.edit(win.menuPaths[0]) }
+        Item_ { shown: win.menuArchive; text: qsTr("Extract all"); onTriggered: fileActions.extract(win.menuPaths[0]) }
+        Item_ { shown: win.menuWindows; text: qsTr("Troubleshoot compatibility"); onTriggered: fileActions.openSettings("compatibility") }
+        Item_ { shown: win.menuSingle; text: win.menuOnStart ? qsTr("Unpin from Start") : qsTr("Pin to Start"); onTriggered: fileActions.setPinnedToStart(win.menuPaths[0], !win.menuOnStart) }
+        Item_ { shown: win.menuSingle; text: win.menuFavorite ? qsTr("Remove from Favorites") : qsTr("Add to Favorites"); onTriggered: fileActions.setFavorite(win.menuPaths[0], !win.menuFavorite) }
+        MenuSeparator {}
+        Item_ { text: qsTr("Copy as path"); onTriggered: win.copyPaths() }
+        Item_ { text: qsTr("Share"); onTriggered: fileActions.share(win.menuPaths) }
+        FeMenu {
+            id: sendToMenu
+            title: qsTr("Send to")
+            Item_ {
+                text: qsTr("Compressed (zipped) folder")
+                enabled: win.menuTogether && !win.menuElsewhere
+                onTriggered: win.compressSelection("zip")
+            }
+            Item_ {
+                text: qsTr("Desktop (create shortcut)")
+                enabled: fileActions.desktopFolder() !== ""
+                onTriggered: { for (const p of win.menuPaths) fileActions.createShortcut(p, fileActions.desktopFolder()) }
+            }
+            Item_ {
+                text: qsTr("Documents")
+                enabled: fileActions.documentsFolder() !== ""
+                onTriggered: win.sendTo(fileActions.documentsFolder())
+            }
+            Item_ {
+                text: qsTr("LocalSend")
+                onTriggered: fileActions.share(win.menuPaths)
+            }
+            // Drives that can be taken out, as Windows lists them.
+            Instantiator {
+                model: drives.drives.filter(d => d.removable === true && d.mounted === true && (d.path || "") !== "")
+                delegate: Item_ {
+                    required property var modelData
+                    text: modelData.label || modelData.name || modelData.path
+                    onTriggered: win.sendTo(modelData.path)
+                }
+                onObjectAdded: (index, object) => sendToMenu.insertItem(4 + index, object)
+                onObjectRemoved: (index, object) => sendToMenu.removeItem(object)
+            }
+        }
         MenuSeparator {}
         Item_ { text: qsTr("Cut"); onTriggered: win.cutSelection() }
         Item_ { text: qsTr("Copy"); onTriggered: win.copySelection() }
-        Item_ { shown: itemMenu.oneFolder && explorer.canPaste; text: qsTr("Paste into folder"); onTriggered: win.paste(win.selection[0].path) }
-        Item_ { text: qsTr("Copy as path"); onTriggered: win.copyPaths() }
+        Item_ { shown: win.menuOneFolder && explorer.canPaste; text: qsTr("Paste into folder"); onTriggered: win.paste(win.menuPaths[0]) }
         Separator_ { shown: win.atFolder }
-        Item_ { shown: win.atFolder && itemMenu.single; text: qsTr("Rename"); onTriggered: win.renameSelection() }
+        Item_ { shown: win.atFolder; text: qsTr("Create shortcut"); onTriggered: { const made = win.menuPaths.map(p => fileActions.createShortcut(p)).filter(p => p !== ""); folder.reload(); Qt.callLater(() => folderView.selectPaths(made)) } }
         Item_ { shown: win.atFolder; text: qsTr("Delete"); onTriggered: win.deleteSelection(false) }
-        Item_ { shown: win.atFolder; text: qsTr("Delete permanently"); onTriggered: win.deleteSelection(true) }
+        Item_ { shown: win.atFolder && win.menuPermanent; text: qsTr("Delete permanently"); onTriggered: win.deleteSelection(true) }
+        Item_ { shown: win.atFolder && win.menuSingle; text: qsTr("Rename"); onTriggered: win.renameSelection() }
         MenuSeparator {}
         Item_ { text: qsTr("Properties"); onTriggered: win.showProperties() }
     }
 
     // Right-click on a folder's empty space.
-    Menu {
+    FeMenu {
         id: backgroundMenu
-        Menu {
+        FeMenu {
             title: qsTr("View")
             Repeater {
                 model: win.viewModes
@@ -868,7 +1170,7 @@ ApplicationWindow {
                 }
             }
         }
-        Menu {
+        FeMenu {
             title: qsTr("Sort by")
             Repeater {
                 model: win.sortKeys
@@ -886,7 +1188,7 @@ ApplicationWindow {
         Item_ { text: qsTr("Refresh"); onTriggered: win.refresh() }
         MenuSeparator {}
         Item_ { text: qsTr("Paste"); enabled: explorer.canPaste; onTriggered: win.paste() }
-        Menu {
+        FeMenu {
             title: qsTr("New")
             MenuItem { text: qsTr("Folder"); onTriggered: win.newFolder() }
             MenuItem { text: qsTr("Text document"); onTriggered: win.newFile() }
@@ -903,7 +1205,7 @@ ApplicationWindow {
     }
 
     // Right-click on a drive.
-    Menu {
+    FeMenu {
         id: driveMenu
         property var drive: null
         Item_ {
@@ -938,7 +1240,7 @@ ApplicationWindow {
     }
 
     // Right-click in the navigation pane.
-    Menu {
+    FeMenu {
         id: navMenu
         property var entry: null
         readonly property string path: entry ? (entry.path || (entry.drive ? entry.drive.path : "") || "") : ""
@@ -1091,7 +1393,7 @@ ApplicationWindow {
                 Layout.rightMargin: 8
                 spacing: 2
 
-                FeButton { visible: !win.choosing; iconPath: FeIcons.plus; label: qsTr("New"); dropdown: true; enabled: win.atFolder; onClicked: newMenu.popup(this, 0, height) }
+                FeButton { visible: !win.choosing; iconPath: FeIcons.plus; label: qsTr("New"); dropdown: true; enabled: win.atFolder; onClicked: newMenu.openAt(this, 0, height) }
                 // A file dialog has Windows' Open and Save As bar: a new folder, then sorting and the view.
                 FeButton { visible: win.choosing; iconPath: FeIcons.plus; label: qsTr("New folder"); enabled: win.atFolder; onClicked: win.newFolder() }
                 Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 24; Layout.leftMargin: 4; Layout.rightMargin: 4; color: Qt.rgba(win.tint.r, win.tint.g, win.tint.b, 0.14) }
@@ -1102,8 +1404,8 @@ ApplicationWindow {
                 FeButton { visible: !win.choosing; iconPath: FeIcons.properties; tip: qsTr("Properties (Alt+Enter)"); enabled: win.atFolder || win.selection.length > 0 || win.chosenDrive() !== null; onClicked: win.showProperties() }
                 FeButton { visible: !win.choosing; iconPath: FeIcons.trash; tip: qsTr("Delete (Delete)"); enabled: win.atFolder && win.selection.length > 0; onClicked: win.deleteSelection(false) }
                 Rectangle { visible: !win.choosing; Layout.preferredWidth: 1; Layout.preferredHeight: 24; Layout.leftMargin: 4; Layout.rightMargin: 4; color: Qt.rgba(win.tint.r, win.tint.g, win.tint.b, 0.14) }
-                FeButton { iconPath: FeIcons.sort; label: qsTr("Sort"); dropdown: true; enabled: win.atFolder; onClicked: sortMenu.popup(this, 0, height) }
-                FeButton { iconPath: FeIcons.view; label: qsTr("View"); dropdown: true; onClicked: viewMenu.popup(this, 0, height) }
+                FeButton { iconPath: FeIcons.sort; label: qsTr("Sort"); dropdown: true; enabled: win.atFolder; onClicked: sortMenu.openAt(this, 0, height) }
+                FeButton { iconPath: FeIcons.view; label: qsTr("View"); dropdown: true; onClicked: viewMenu.openAt(this, 0, height) }
                 FeButton {
                     visible: !win.choosing
                     iconPath: FeIcons.filter
@@ -1111,10 +1413,10 @@ ApplicationWindow {
                     dropdown: true
                     checked: folder.kinds.length > 0
                     enabled: win.atFolder
-                    onClicked: filterMenu.popup(this, 0, height)
+                    onClicked: filterMenu.openAt(this, 0, height)
                 }
                 Rectangle { visible: !win.choosing; Layout.preferredWidth: 1; Layout.preferredHeight: 24; Layout.leftMargin: 4; Layout.rightMargin: 4; color: Qt.rgba(win.tint.r, win.tint.g, win.tint.b, 0.14) }
-                FeButton { visible: !win.choosing; iconPath: FeIcons.more; tip: qsTr("See more"); onClicked: moreMenu.popup(this, 0, height) }
+                FeButton { visible: !win.choosing; iconPath: FeIcons.more; tip: qsTr("See more"); onClicked: moreMenu.openAt(this, 0, height) }
                 Item { Layout.fillWidth: true }
                 FeButton { visible: !win.choosing; iconPath: FeIcons.terminal; tip: qsTr("Open in Terminal"); onClicked: explorer.openTerminal(win.targetFolder()) }
             }
@@ -1134,8 +1436,8 @@ ApplicationWindow {
                     tip: qsTr("Recent locations")
                     implicitWidth: 28
                     enabled: win.visited.length > 1
-                    onClicked: recentMenu.popup(this, 0, height)
-                    Menu {
+                    onClicked: recentMenu.openAt(this, 0, height)
+                    FeMenu {
                         id: recentMenu
                         Instantiator {
                             model: win.visited
@@ -1263,7 +1565,7 @@ ApplicationWindow {
                         if (entry.type === "separator" || entry.type === "network")
                             return
                         navMenu.entry = entry
-                        navMenu.popup(navPane, x, y)
+                        navMenu.openAt(navPane, x, y)
                     }
                 }
 
@@ -1305,7 +1607,7 @@ ApplicationWindow {
                         onMenuRequested: (item, x, y) => {
                             homeView.chosen = item.path
                             win.updateSelection()
-                            itemMenu.popup(homeView, x, y)
+                            win.showItemMenu(homeView, x, y, false)
                         }
                     }
 
@@ -1317,7 +1619,7 @@ ApplicationWindow {
                         onPropertiesRequested: drive => win.openInfo({ drive: drive })
                         onMenuRequested: (drive, x, y) => {
                             driveMenu.drive = drive
-                            driveMenu.popup(pcView, x, y)
+                            driveMenu.openAt(pcView, x, y)
                         }
                     }
 
@@ -1343,12 +1645,12 @@ ApplicationWindow {
                             folder.reload()
                             folderView.selectPaths([explorer.parentOf(path) + "/" + name.trim()])
                         }
-                        onMenuRequested: (items, x, y) => {
+                        onMenuRequested: (items, x, y, full) => {
                             win.updateSelection()
                             if (items.length > 0)
-                                itemMenu.popup(folderView, x, y)
+                                win.showItemMenu(folderView, x, y, full)
                             else
-                                backgroundMenu.popup(folderView, x, y)
+                                backgroundMenu.openAt(folderView, x, y)
                         }
                     }
                 }
@@ -1582,7 +1884,9 @@ ApplicationWindow {
                             "F5", qsTr("Refresh"),
                             "Ctrl + N", qsTr("New window"),
                             "Ctrl + W", qsTr("Close"),
-                            "Menu, Shift + F10", qsTr("Right-click menu"),
+                            "Menu", qsTr("Right-click menu"),
+                            "Shift + F10", qsTr("The full right-click menu"),
+                            "Ctrl + Shift + C", qsTr("Copy as path"),
                             "F1", qsTr("Show or hide these shortcuts")
                         ]
                         delegate: Label {

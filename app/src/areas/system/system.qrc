@@ -9,6 +9,7 @@
         <file alias="StoragePage.qml">StoragePage.qml</file>
         <file alias="MultitaskingPage.qml">MultitaskingPage.qml</file>
         <file alias="ClipboardPage.qml">ClipboardPage.qml</file>
+        <file alias="FileExplorerPage.qml">FileExplorerPage.qml</file>
         <file alias="RecoveryPage.qml">RecoveryPage.qml</file>
         <file alias="AboutPage.qml">AboutPage.qml</file>
     </qresource>

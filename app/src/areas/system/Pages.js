@@ -11,6 +11,7 @@ var sources = {
     "system/storage": "StoragePage.qml",
     "system/multitasking": "MultitaskingPage.qml",
     "system/clipboard": "ClipboardPage.qml",
+    "system/file-explorer": "FileExplorerPage.qml",
     "system/recovery": "RecoveryPage.qml",
     "system/about": "AboutPage.qml"
 }

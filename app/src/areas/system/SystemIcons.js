@@ -97,3 +97,8 @@ var copy = "M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 
 var omarchy = "M4 4h16v16H4z M8 8h8v8H8z"
 var terminal = "M4 4.5h16a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z M7 9l3 3-3 3 M12.5 15h4.5"
 var rename = "M4 20h4l10.5-10.5a2.8 2.8 0 0 0-4-4L4 16z M13.5 6.5l4 4"
+
+var fileExplorer = "M2.5 6.5a1 1 0 0 1 1-1h5.6l2 2.2h9.4a1 1 0 0 1 1 1v10.3a1 1 0 0 1-1 1h-17a1 1 0 0 1-1-1z M2.5 10h19"
+var fileExplorerDuo = "M2.5 10h19v8.8a1 1 0 0 1-1 1h-17a1 1 0 0 1-1-1z"
+var contextMenu = "M4 4h10v16H4z M7 8h4 M7 11.5h4 M7 15h4 M16 9l4 3-4 3"
+var command = "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M7 10l3 2-3 2 M12 15h5"

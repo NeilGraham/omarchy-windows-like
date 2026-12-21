@@ -59,9 +59,11 @@ if not settings_app.exists():
 real_home = Path.home()
 work = Path(tempfile.mkdtemp(prefix='owl-onscreen-', dir=real_home / '.cache'))
 OUTPUT = 'owl-shots'
+# Where the output is among the nested session's (OWL_OUTPUT_AT=0x2000: not at x 0).
+OUTPUT_AT = os.environ.get('OWL_OUTPUT_AT', '1280x0')
 
 EXTRA = f'''
-hl.monitor({{ output = "{OUTPUT}", mode = "1280x800@60", position = "1280x0", scale = 1 }})
+hl.monitor({{ output = "{OUTPUT}", mode = "1280x800@60", position = "{OUTPUT_AT}", scale = 1 }})
 hl.window_rule({{ name = "settings-size", match = {{ class = "windows-like-settings", title = "Settings" }}, float = true, size = {{ 1040, 720 }}, center = true }})
 hl.window_rule({{ name = "setup-size", match = {{ class = "windows-like-settings", title = "Setting up Windows" }}, float = true, size = {{ 460, 260 }}, center = true }})
 hl.window_rule({{ name = "task-manager-size", match = {{ class = "windows-like-task-manager" }}, float = true, size = {{ 1120, 740 }}, center = true }})
@@ -293,6 +295,8 @@ def file_explorer(screen):
   recent.write_text(f'<?xml version="1.0"?><xbel version="1.0">{marks}</xbel>')
   # Its warnings go to apps.log rather than the journal.
   env = dict(screen.n.env, HOME=str(home), QT_QPA_PLATFORM='wayland', QT_FORCE_STDERR_LOGGING='1')
+  if os.environ.get('QT_LOGGING_RULES'):
+    env['QT_LOGGING_RULES'] = os.environ['QT_LOGGING_RULES']
   for name in ('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME', 'DISPLAY'):
     env.pop(name, None)
 
@@ -308,8 +312,31 @@ def file_explorer(screen):
   screen.key('Down', wait=.6)
   screen.capture('explorer-selected')
   screen.key('Menu', wait=1)
+  screen.key('Down', wait=.6)
   screen.capture('explorer-menu')
+  screen.key('Escape', wait=.5)
+  # Open with: a submenu beside its line (keys first: a screenshot moves the
+  # window, which takes the keys back from the menu).
+  screen.key('Menu', wait=1)
+  screen.key('Down', wait=.3)
+  screen.key('Down', wait=.3)
+  screen.key('Right', wait=1)
+  screen.capture('explorer-submenu')
+  screen.key('Escape', wait=.3)
+  screen.key('Escape', wait=.3)
   screen.key('Escape')
+  # Windows' full menu: Shift + F10 opens it at once.
+  screen.key('shift', 'F10', wait=1)
+  screen.capture('explorer-menu-full')
+  screen.key('Escape')
+  # A folder's menu, and Open with Code where VS Code is installed.
+  screen.key('Home', wait=.5)
+  screen.key('Menu', wait=1)
+  screen.capture('explorer-folder-menu')
+  screen.key('Escape')
+  screen.key('Down', wait=.3)
+  screen.key('Down', wait=.3)
+  screen.key('Down', wait=.6)
   def info_window():
     """The Info window just opened, brought to the output the shots are of
     (it opens on the monitor under the pointer, here the hidden one)."""

@@ -16,6 +16,8 @@
 
 #include "drives.h"
 #include "explorer.h"
+#include "fileactions.h"
+#include "iconprovider.h"
 #include "filechooser.h"
 #include "filemanager.h"
 #include "foldermodel.h"
@@ -40,6 +42,20 @@ class FileExplorerTests : public QObject {
     {
         QFile file(path);
         return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+
+    // FileActions on scratch files only, running nothing.
+    static FileActions *scratchActions(const QString &dir, QObject *parent = nullptr)
+    {
+        FileActions::Tools tools;
+        tools.settingsFile = dir + "/actions/file-explorer.ini";
+        tools.startSettings = dir + "/actions/settings.json";
+        tools.pinDirectory = dir + "/actions/applications";
+        tools.applicationDirs = {dir + "/actions/applications"};
+        tools.editorFile = dir + "/actions/editor";
+        tools.bsdtar = QStandardPaths::findExecutable("bsdtar");
+        tools.dryRun = true;
+        return new FileActions(tools, parent);
     }
 
     static QStringList names(const FolderModel &model)
@@ -542,6 +558,8 @@ private slots:
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("drives", &drives);
         engine.rootContext()->setContextProperty("explorer", &explorer);
+        engine.rootContext()->setContextProperty("fileActions", scratchActions(QDir::tempPath() + "/owl-fe-tests", &engine));
+        engine.addImageProvider("icon", new IconProvider);
         engine.setInitialProperties({{"path", dir.filePath("song.txt")}});
         engine.load(QUrl("qrc:/FeInfo.qml"));
         QCOMPARE(engine.rootObjects().size(), 1);
@@ -623,6 +641,8 @@ private slots:
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("drives", &drives);
         engine.rootContext()->setContextProperty("explorer", &explorer);
+        engine.rootContext()->setContextProperty("fileActions", scratchActions(QDir::tempPath() + "/owl-fe-tests", &engine));
+        engine.addImageProvider("icon", new IconProvider);
         engine.rootContext()->setContextProperty("folder", &folder);
         engine.rootContext()->setContextProperty("startLocation", dir.filePath("Docs"));
         engine.load(QUrl("qrc:/FileExplorer.qml"));
@@ -673,6 +693,48 @@ private slots:
         QTest::keyClick(window, Qt::Key_H, Qt::ControlModifier);
         type(window, "re");
         QCOMPARE(eval("selection.map(i => i.name).join()").toString(), QString("report.txt"));
+
+        // The right-click menu, opened by a right-click on a file: the line
+        // under the pointer lights up.
+        const QVariantList row = eval("(function() { const i = folder.indexOf(folder.path + '/report.txt'); const it = folderView.activeView.itemAtIndex(i);"
+                                      " const p = it.mapToItem(null, 60, it.height / 2); return [p.x, p.y] })()").toList();
+        QCOMPARE(row.size(), 2);
+        QTest::mouseMove(window, QPoint(row[0].toInt(), row[1].toInt()));
+        QTest::mousePress(window, Qt::RightButton, {}, QPoint(row[0].toInt(), row[1].toInt()));
+        QTest::mouseRelease(window, Qt::RightButton, {}, QPoint(row[0].toInt(), row[1].toInt()));
+        QTRY_VERIFY(eval("itemMenu.opened").toBool());
+        const QVariantList at = eval("(function() { for (let i = 0; i < itemMenu.count; ++i) { const it = itemMenu.itemAt(i);"
+                                     " if (it && it.text === 'Copy as path') { const p = it.mapToItem(null, it.width / 2, it.height / 2);"
+                                     " return [i, p.x, p.y] } } return [] })()").toList();
+        QCOMPARE(at.size(), 3);
+        // A menu in a window of its own (it may reach past this one's
+        // edges): the pointer and the keys go to that window.
+        QWindow *menuWindow = nullptr;
+        for (QWindow *w : QGuiApplication::topLevelWindows())
+            if (w != window && w->isVisible() && (w->flags() & Qt::Popup) == Qt::Popup)
+                menuWindow = w;
+        QVERIFY2(menuWindow, "the menu has no window of its own");
+        QTest::mouseMove(menuWindow, QPoint(at[1].toInt() - 10, at[2].toInt()));
+        QTest::mouseMove(menuWindow, QPoint(at[1].toInt(), at[2].toInt()));
+        QTRY_VERIFY2(eval(QString("itemMenu.itemAt(%1).hovered").arg(at[0].toInt())).toBool(), "not hovered");
+        QTRY_VERIFY2(eval(QString("itemMenu.itemAt(%1).highlighted").arg(at[0].toInt())).toBool(), "not highlighted");
+        // Open with: the pointer on it opens its submenu.
+        const QVariantList openWith = eval("(function() { for (let i = 0; i < itemMenu.count; ++i) { const it = itemMenu.itemAt(i);"
+                                           " if (it && it.text === 'Open with') { const p = it.mapToItem(null, it.width / 2, it.height / 2);"
+                                           " return [i, p.x, p.y] } } return [] })()").toList();
+        if (openWith.size() == 3 && eval(QString("itemMenu.itemAt(%1).visible").arg(openWith[0].toInt())).toBool()) {
+            QTest::mouseMove(menuWindow, QPoint(openWith[1].toInt(), openWith[2].toInt()));
+            QTRY_VERIFY2(eval("openWithMenu.visible").toBool(), "Open with didn't open");
+        }
+        // Esc closes the submenu, then the menu.
+        QTest::keyClick(menuWindow, Qt::Key_Escape);
+        QTRY_VERIFY(!eval("openWithMenu.visible").toBool());
+        QTest::keyClick(menuWindow, Qt::Key_Escape);
+        QTRY_VERIFY(!eval("itemMenu.visible").toBool());
+        // The compositor gives the window the keys back; offscreen, the test does.
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(window));
 
         // Views, each of them.
         for (const QString mode : {"large", "medium", "small", "list", "tiles", "details"}) {
@@ -762,6 +824,28 @@ private slots:
         QTest::mouseDClick(window, Qt::LeftButton, {}, name);
         QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 300);
         QCOMPARE(eval("folderView.renaming").toString(), QString());
+
+        // The keys in the menu: → opens a line's submenu, Esc closes it.
+        eval("folderView.selectPaths(['" + dir.filePath("Docs/report.txt") + "']); updateSelection(); showItemMenu(folderView, 80, 80, false)");
+        QTRY_VERIFY(eval("itemMenu.opened").toBool());
+        {
+            QWindow *menuWindow = nullptr;
+            for (QWindow *w : QGuiApplication::topLevelWindows())
+                if (w != window && w->isVisible() && (w->flags() & Qt::Popup) == Qt::Popup)
+                    menuWindow = w;
+            QVERIFY(menuWindow);
+            const int line = eval("(function() { for (let i = 0; i < itemMenu.count; ++i) { const it = itemMenu.itemAt(i);"
+                                  " if (it && it.text === 'Open with' && it.visible) return i } return -1 })()").toInt();
+            if (line >= 0) {
+                eval(QString("itemMenu.currentIndex = %1").arg(line));
+                QTest::keyClick(menuWindow, Qt::Key_Right);
+                QTRY_VERIFY2(eval("openWithMenu.visible").toBool(), "Right didn't open Open with");
+                QTest::keyClick(menuWindow, Qt::Key_Escape);
+                QTRY_VERIFY(!eval("openWithMenu.visible").toBool());
+            }
+            QTest::keyClick(menuWindow, Qt::Key_Escape);
+            QTRY_VERIFY(!eval("itemMenu.visible").toBool());
+        }
 
         // A search, and Esc clears it.
         eval("search('report')");
@@ -881,6 +965,130 @@ private slots:
         QVERIFY(FolderModel::passesTypeFilter("anything", "", {}, {}, db));
     }
 
+    // ---------- Right-click menus ----------
+
+    void compressExtractAndShortcuts()
+    {
+        if (QStandardPaths::findExecutable("bsdtar").isEmpty())
+            QSKIP("bsdtar is not installed");
+        QTemporaryDir dir;
+        write(dir.filePath("work/Report.pdf"), "pdf");
+        write(dir.filePath("work/notes/a.txt"), "aaa");
+        FileActions::Tools tools;
+        tools.settingsFile = dir.filePath("explorer.ini");
+        tools.bsdtar = QStandardPaths::findExecutable("bsdtar");
+        FileActions actions(tools);
+        QSignalSpy done(&actions, &FileActions::finished);
+
+        // Compress to ZIP: named after the first, beside it.
+        actions.compress({dir.filePath("work/Report.pdf"), dir.filePath("work/notes")}, "zip");
+        QTRY_COMPARE(done.size(), 1);
+        QCOMPARE(done[0][0].toString(), QString());
+        QCOMPARE(done[0][1].toStringList(), QStringList{dir.filePath("work/Report.zip")});
+        // Again: Report (2).zip, as Windows numbers them.
+        actions.compress({dir.filePath("work/Report.pdf")}, "tar.gz");
+        QTRY_COMPARE(done.size(), 2);
+        QVERIFY(QFileInfo::exists(dir.filePath("work/Report.tar.gz")));
+
+        // Extract all: into a folder named after it, everything there.
+        QVERIFY(actions.isArchive(dir.filePath("work/Report.zip")));
+        QVERIFY(!actions.isArchive(dir.filePath("work/Report.pdf")));
+        actions.extract(dir.filePath("work/Report.zip"));
+        QTRY_COMPARE(done.size(), 3);
+        QCOMPARE(done[2][1].toStringList(), QStringList{dir.filePath("work/Report")});
+        QCOMPARE(readBytes(dir.filePath("work/Report/notes/a.txt")), QByteArray("aaa"));
+        QCOMPARE(readBytes(dir.filePath("work/Report/Report.pdf")), QByteArray("pdf"));
+        QCOMPARE(FileActions::archiveStem("photos.tar.zst"), QString("photos"));
+
+        // Create shortcut: a link beside it, numbered when there is one.
+        const QString link = actions.createShortcut(dir.filePath("work/Report.pdf"));
+        QCOMPARE(link, dir.filePath("work/Report - Shortcut.pdf"));
+        QCOMPARE(QFileInfo(link).symLinkTarget(), dir.filePath("work/Report.pdf"));
+        QCOMPARE(actions.createShortcut(dir.filePath("work/Report.pdf")), dir.filePath("work/Report - Shortcut (2).pdf"));
+        QCOMPARE(actions.createShortcut(dir.filePath("work/notes"), dir.filePath("Desktop")), dir.filePath("Desktop/notes - Shortcut"));
+    }
+
+    void startPinsFavoritesAndOpenWith()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("work/Plan.md"), "# plan");
+        write(dir.filePath("settings.json"), R"({"taskbar":{"pinned":["foot"]},"start":{"pinned":["foot"],"layout":"new"}})");
+        write(dir.filePath("apps/editor.desktop"), "[Desktop Entry]\nName=An Editor\nIcon=ed\nExec=ed %F\nMimeType=text/markdown;text/plain;\n");
+        write(dir.filePath("apps/viewer.desktop"), "[Desktop Entry]\nName=A Viewer\nExec=v %F\nMimeType=text/plain;\n");
+        write(dir.filePath("apps/hidden.desktop"), "[Desktop Entry]\nName=Hidden\nExec=h\nNoDisplay=true\nMimeType=text/markdown;\n");
+        write(dir.filePath("apps/images.desktop"), "[Desktop Entry]\nName=Images\nExec=i\nMimeType=image/png;\n");
+        FileActions::Tools tools;
+        tools.settingsFile = dir.filePath("explorer.ini");
+        tools.startSettings = dir.filePath("settings.json");
+        tools.pinDirectory = dir.filePath("apps");
+        tools.applicationDirs = {dir.filePath("apps")};
+        tools.dryRun = true;
+        FileActions actions(tools);
+
+        // Pin to Start: a launcher made for it, and its id among Start's
+        // pins; the rest of settings.json as it was.
+        const QString plan = dir.filePath("work/Plan.md");
+        QVERIFY(!actions.isPinnedToStart(plan));
+        QVERIFY(actions.setPinnedToStart(plan, true));
+        QVERIFY(actions.isPinnedToStart(plan));
+        QString id = actions.startId(plan);
+        QVERIFY(id.startsWith("windows-like-pin-"));
+        const QString launcher = QString::fromUtf8(readBytes(dir.filePath("apps/" + id)));
+        QVERIFY(launcher.contains("Name=Plan\n"));
+        QVERIFY(launcher.contains("NoDisplay=true"));
+        QVERIFY(launcher.contains("Exec=xdg-open \"" + plan + "\""));
+        id.chop(8);
+        QCOMPARE(actions.startPins(), QStringList({"foot", id}));
+        const QJsonObject saved = QJsonDocument::fromJson(readBytes(dir.filePath("settings.json"))).object();
+        QCOMPARE(saved.value("taskbar").toObject().value("pinned").toArray().first().toString(), QString("foot"));
+        QCOMPARE(saved.value("start").toObject().value("layout").toString(), QString("new"));
+        QVERIFY(actions.setPinnedToStart(plan, false));
+        QCOMPARE(actions.startPins(), QStringList({"foot"}));
+        QVERIFY(!QFileInfo::exists(dir.filePath("apps/" + actions.startId(plan))));
+        // An installed app's own entry is pinned as itself.
+        QCOMPARE(actions.startId(dir.filePath("apps/editor.desktop")), QString("editor.desktop"));
+        QCOMPARE(FileActions::execQuote("a \"b\" $c 100%"), QString("\"a \\\"b\\\" \\$c 100%%\""));
+
+        // Favorites: newest first, gone when the file is.
+        actions.setFavorite(plan, true);
+        actions.setFavorite(dir.filePath("work"), true);
+        QCOMPARE(actions.favorites(), QStringList({dir.filePath("work"), plan}));
+        actions.setFavorite(plan, false);
+        QCOMPARE(actions.favorites(), QStringList({dir.filePath("work")}));
+
+        // Open with: what says it opens Markdown, or text (what Markdown is
+        // a kind of), not hidden entries or other types.
+        QStringList apps;
+        for (const QVariant &v : actions.openWithApps(plan))
+            apps << v.toMap().value("name").toString();
+        QCOMPARE(apps, QStringList({"An Editor", "A Viewer"}));
+        QVERIFY(actions.openWith("editor.desktop", {plan}));
+        QCOMPARE(actions.ran().last().mid(0, 3), QStringList({"gtk-launch", "editor", plan}));
+
+        // Your own commands: {path} quoted, and only where they apply.
+        actions.setCustomCommands({QVariantMap{{"name", "Count lines"}, {"command", "wc -l {path}"}, {"files", true}, {"folders", false}}});
+        const QVariantList tools2 = actions.integrations();
+        QVERIFY(!tools2.isEmpty());
+        const QVariantMap mine = tools2.last().toMap();
+        QCOMPARE(mine.value("label").toString(), QString("Count lines"));
+        QCOMPARE(mine.value("folders").toBool(), false);
+        QVERIFY(actions.runIntegration(mine.value("id").toString(), {dir.filePath("work/it's.md")}));
+        QCOMPARE(actions.ran().last(), QStringList({"/bin/sh", "-c", "wc -l '" + dir.filePath("work/it'\\''s.md") + "'"}));
+        // Share goes to LocalSend through omarchy share, files and folders apart.
+        QVERIFY(actions.share({plan, dir.filePath("work")}));
+        QCOMPARE(actions.ran().last(), QStringList({"omarchy", "share", "folder", dir.filePath("work")}));
+        QCOMPARE(actions.ran().at(actions.ran().size() - 2), QStringList({"omarchy", "share", "file", plan}));
+
+        // Settings' switches.
+        QCOMPARE(actions.setting("classic", false).toBool(), false);
+        actions.setSetting("classic", true);
+        QCOMPARE(actions.setting("classic", false).toBool(), true);
+        actions.setSetting("view/showHidden", true);
+        QSettings ini(dir.filePath("explorer.ini"), QSettings::IniFormat);
+        QCOMPARE(ini.value("view/showHidden").toBool(), true);
+        QCOMPARE(ini.value("contextMenu/classic").toBool(), true);
+    }
+
     // sys.chooseFile's window in Settings: File Explorer's QML with an
     // Explorer and Drives of its own, answered as a person would.
     void dialogWindowOfItsOwn() {
@@ -894,6 +1102,7 @@ private slots:
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("fileActions", scratchActions(dir.path(), &engine));
         auto *request = new ChooserRequest("windows-like-settings",
                                            FileChooserService::parseOptions("OpenFile", "Choose", {{"current_folder", dir.filePath("Docs").toUtf8()}}), &engine);
         QSignalSpy finished(request, &ChooserRequest::finished);

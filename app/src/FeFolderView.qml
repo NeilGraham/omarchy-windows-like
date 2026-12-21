@@ -137,7 +137,8 @@ FocusScope {
     signal activated(var item)
     signal openSelection()
     // items: what was clicked (selected) or [] for the background; x, y in this item.
-    signal menuRequested(var items, real x, real y)
+    // full: Windows' full menu at once (Shift + right-click, Shift + F10).
+    signal menuRequested(var items, real x, real y, bool full)
     signal selectionMade()
     signal renamed(string path, string name)
     signal navigate(string direction)
@@ -409,11 +410,11 @@ FocusScope {
                 event.accepted = true
                 return
             case Qt.Key_Menu:
-                fv.showMenuAtCurrent()
+                fv.showMenuAtCurrent(false)
                 event.accepted = true
                 return
             case Qt.Key_F10:
-                if (shift) { fv.showMenuAtCurrent(); event.accepted = true }
+                if (shift) { fv.showMenuAtCurrent(true); event.accepted = true }
                 return
             }
             if (to !== -2) {
@@ -447,13 +448,13 @@ FocusScope {
         }
     }
 
-    function showMenuAtCurrent() {
+    function showMenuAtCurrent(full) {
         const i = folder.indexOf(currentPath)
         if (i >= 0 && !isSelected(currentPath))
             selectOnly(i)
         const item = i >= 0 ? activeView.itemAtIndex(i) : null
         const at = item ? item.mapToItem(fv, item.width / 2, item.height / 2) : Qt.point(40, 40)
-        menuRequested(i >= 0 ? selectedItems() : [], at.x, at.y)
+        menuRequested(i >= 0 ? selectedItems() : [], at.x, at.y, full === true)
     }
 
     // ---------- Mouse ----------
@@ -533,7 +534,7 @@ FocusScope {
                 else if (i < 0 && !ctrl)
                     fv.selectNone()
                 const at = pointer.mapToItem(fv, mouse.x, mouse.y)
-                fv.menuRequested(i >= 0 ? fv.selectedItems() : [], at.x, at.y)
+                fv.menuRequested(i >= 0 ? fv.selectedItems() : [], at.x, at.y, shift)
                 return
             }
             if (i < 0) {
@@ -705,7 +706,7 @@ FocusScope {
                         dragging = false
                         if (mouse.button === Qt.RightButton) {
                             const at = mapToItem(fv, mouse.x, mouse.y)
-                            columnMenu.popup(fv, at.x, at.y)
+                            columnMenu.openAt(fv, at.x, at.y)
                         }
                     }
                     onPositionChanged: mouse => {
@@ -781,7 +782,7 @@ FocusScope {
                 acceptedButtons: Qt.RightButton
                 onPressed: mouse => {
                     const at = mapToItem(fv, mouse.x, mouse.y)
-                    columnMenu.popup(fv, at.x, at.y)
+                    columnMenu.openAt(fv, at.x, at.y)
                 }
             }
 
@@ -820,7 +821,7 @@ FocusScope {
             }
         }
 
-        Menu {
+        FeMenu {
             id: columnMenu
             Repeater {
                 model: fv.columns

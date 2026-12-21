@@ -37,6 +37,22 @@ var link = "M3.5 20.5l5-5 M4.5 15.5h4v4"
 var recent = "M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z M12 7v5l3 2"
 var sidebar = "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M9 4v16"
 
+// Right-click menus
+var open = "M4 6h6l2 2h8v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z M12 12h5 M15 9.5l2.5 2.5-2.5 2.5"
+var openWith = "M5 5h6v6H5z M13 5h6v6h-6z M5 13h6v6H5z M14 16h5 M16.5 13.5v5"
+var share = "M13 4.5l6.5 6-6.5 6v-3.5c-4 0-7 1.2-8.5 4.5.5-5 3-8.5 8.5-9z"
+var compress = "M5 4h14v16H5z M12 4v2 M12 7.5v2 M12 11v2 M10.5 14.5h3V18h-3z"
+var extract = "M5 4h9l5 5v11H5z M14 4v5h5 M12 11v6 M9.5 14.5L12 17l2.5-2.5"
+var star = "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"
+var startPin = "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M16.5 13v7 M13 16.5h7"
+var copyPath = "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M7.5 9.5l-1 5 M10.5 9.5l-1 5 M13.5 14.5h4"
+var edit = "M4 20h4l10.5-10.5a2.8 2.8 0 0 0-4-4L4 16z M13.5 6.5l4 4"
+var deleteForever = "M4 7h16 M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13 M9 7V4h6v3 M9.5 11.5l5 5 M14.5 11.5l-5 5"
+var shortcut = "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M9 15l6-6 M10 9h5v5"
+var moreOptions = "M14 4h6v6 M20 4l-8 8 M11 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-6"
+var windows = "M4 5.2l7-1v7.3H4z M13 3.9l7-1v8.6h-7z M4 13.5h7v7.3l-7-1z M13 13.5h7v8.6l-7-1z"
+var command = "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M7 10l3 2-3 2 M12 15h5"
+
 // A page, with what kind of file it is drawn on it.
 var page = "M6.5 2.5h7.5l4.5 4.5v13.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z M14 2.5V7h4.5"
 var glyphs = {

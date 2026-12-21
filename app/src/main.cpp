@@ -68,6 +68,8 @@
 #include "drives.h"
 #include "explorer.h"
 #include "filechooser.h"
+#include "fileactions.h"
+#include "popupplacer.h"
 #include "filemanager.h"
 #include "foldermodel.h"
 #include "iconprovider.h"
@@ -223,6 +225,12 @@ int main(int argc, char *argv[]) {
         if (qstrcmp(argv[i], "--file-chooser-service") == 0)
             qputenv("QT_QPA_PLATFORMTHEME", "none");
 
+    // Hover on buttons, menus and the rest, as on Windows. Qt turns it on only
+    // where the platform theme asks for it, and Omarchy's (qtengine) doesn't:
+    // without this nothing would light up under the pointer.
+    if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_HOVER_ENABLED"))
+        qputenv("QT_QUICK_CONTROLS_HOVER_ENABLED", "1");
+
     QGuiApplication app(argc, argv);
     app.setApplicationName("windows-like-settings");
     app.setApplicationVersion("0.4.0");
@@ -304,6 +312,15 @@ int main(int argc, char *argv[]) {
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
+    // File Explorer's right-click menus (Open with, Compress to, Pin to Start,
+    // Open with Code, …), and Settings' File Explorer page for them.
+    FileActions fileActions;
+    engine.rootContext()->setContextProperty("fileActions", &fileActions);
+    // Menus in windows of their own open where asked, on Wayland too.
+    PopupPlacer popups;
+    engine.rootContext()->setContextProperty("popups", &popups);
+    // Apps' icons by name, for those menus and Task Manager.
+    engine.addImageProvider("icon", new IconProvider);
     if (fileChooser) {
         // File dialogs: one File Explorer window for each request, with a
         // folder of its own; the process stays while any is open, and a
@@ -405,7 +422,6 @@ int main(int argc, char *argv[]) {
         startupApps = std::make_unique<StartupApps>(false);
         startupApps->refresh();
         startup = std::make_unique<TmStartup>(startupApps.get(), processes.get());
-        engine.addImageProvider("icon", new IconProvider);
         engine.rootContext()->setContextProperty("startup", startup.get());
         engine.rootContext()->setContextProperty("startPageId", argumentAfter(app.arguments(), "--page"));
         engine.rootContext()->setContextProperty("processes", processes.get());
