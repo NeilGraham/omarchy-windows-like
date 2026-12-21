@@ -39,8 +39,6 @@ class RecycleBin : public QAbstractListModel {
     Q_PROPERTY(bool measuring READ measuring WRITE setMeasuring NOTIFY optionsChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString busyText READ busyText NOTIFY busyChanged)
-    // Something deleted from this window is still in the bin: Ctrl + Z.
-    Q_PROPERTY(bool canUndo READ canUndo NOTIFY undoChanged)
 
 public:
     enum Role {
@@ -94,7 +92,6 @@ public:
     void setMeasuring(bool on);
     bool busy() const { return m_jobs > 0; }
     QString busyText() const { return m_busyText; }
-    bool canUndo() const { return !m_undo.isEmpty(); }
 
     // {path (in the trash), name, isDir, size, title, original, origin, ...}
     Q_INVOKABLE QVariantMap get(int row) const;
@@ -107,15 +104,15 @@ public:
     Q_INVOKABLE QStringList conflicts(const QStringList &ids) const;
 
     // Back where they were (their folder made again if it is gone). What is
-    // there now stays (policy keep: "name (2)"), wins (skip), or goes to the
-    // bin itself (replace).
+    // there now stays (policy keep: "name (2)"), wins (skip, or refuse, which
+    // says so), or goes to the bin itself (replace).
     Q_INVOKABLE void restore(const QStringList &ids, const QString &policy = "keep");
     // For good.
     Q_INVOKABLE void remove(const QStringList &ids);
     Q_INVOKABLE void empty();
     Q_INVOKABLE void refresh();
-    // The last things deleted, back.
-    Q_INVOKABLE void undo();
+    // Exactly where they were, or not at all (UndoHistory): finished("undo").
+    void putBack(const QStringList &ids);
 
     // What a .trashinfo says: Path still percent-encoded.
     static bool parseInfo(const QByteArray &data, QByteArray *path, QDateTime *deleted);
@@ -133,15 +130,10 @@ public:
     static QList<Root> rootsOn(const QString &top);
     static QList<Root> roots(const Tools &tools);
 
-public slots:
-    // Where what was just deleted went (Explorer::trashed).
-    void remember(const QStringList &ids);
-
 signals:
     void countChanged();
     void optionsChanged();
     void busyChanged();
-    void undoChanged();
     // Done: what (restore, undo, delete, empty), what went wrong if anything
     // did, and what is back.
     void finished(const QString &what, const QString &error, const QStringList &made);
@@ -180,7 +172,6 @@ private:
     QHash<QString, int> m_index;
     QHash<QString, qint64> m_sizes; // folders', as counted
     QSet<QString> m_counting;
-    QList<QStringList> m_undo;
     QString m_sortKey = "name", m_search, m_busyText;
     bool m_sortDescending = false, m_measuring = false, m_loaded = false, m_scanning = false, m_again = false;
     int m_jobs = 0;

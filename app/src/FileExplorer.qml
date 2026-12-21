@@ -706,18 +706,23 @@ ApplicationWindow {
         }
     }
 
-    // Restored, or a delete undone: selected where it is back.
+    // Restored, undone or redone: what is back in this folder, selected.
+    function broughtBack(error, made) {
+        if (error !== "")
+            message = error
+        if (!atFolder)
+            return
+        folder.reload()
+        if (made.length > 0 && made.every(p => explorer.parentOf(p) === folderPath))
+            Qt.callLater(() => folderView.selectPaths(made))
+    }
     Connections {
         target: binView.bin
-        function onFinished(what, error, made) {
-            if (error !== "")
-                win.message = error
-            if (!win.atFolder || made.length === 0)
-                return
-            folder.reload()
-            if (made.every(p => explorer.parentOf(p) === win.folderPath))
-                Qt.callLater(() => folderView.selectPaths(made))
-        }
+        function onFinished(what, error, made) { if (what !== "undo") win.broughtBack(error, made) }
+    }
+    Connections {
+        target: win.undos
+        function onFinished(error, from, to) { win.broughtBack(error, to) }
     }
 
     Connections {
@@ -746,7 +751,9 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+V"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.paste() }
     Shortcut { sequence: "Delete"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.deleteSelection(false) }
     Shortcut { sequence: "Shift+Delete"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.deleteSelection(true) }
-    Shortcut { sequence: "Ctrl+Z"; context: Qt.WindowShortcut; enabled: win.keysFree && binView.bin !== null && binView.bin.canUndo; onActivated: binView.bin.undo() }
+    readonly property var undos: typeof undoHistory !== "undefined" ? undoHistory : null
+    Shortcut { sequence: "Ctrl+Z"; context: Qt.WindowShortcut; enabled: win.keysFree && win.undos !== null && win.undos.canUndo; onActivated: win.undos.undo() }
+    Shortcut { sequences: ["Ctrl+Y", "Ctrl+Shift+Z"]; context: Qt.WindowShortcut; enabled: win.keysFree && win.undos !== null && win.undos.canRedo; onActivated: win.undos.redo() }
     Shortcut { sequence: "F2"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.renameSelection() }
     Shortcut { sequence: "Ctrl+A"; context: Qt.WindowShortcut; enabled: win.keysFree && win.atFolder; onActivated: folderView.selectAll() }
     Shortcut { sequence: "Ctrl+Shift+N"; context: Qt.WindowShortcut; onActivated: win.newFolder() }
@@ -983,7 +990,8 @@ ApplicationWindow {
         FeMenuItem { text: qsTr("Refresh"); iconPath: FeIcons.refresh; hint: "F5"; onTriggered: win.refresh() }
         MenuSeparator {}
         FeMenuItem { text: qsTr("Paste"); iconPath: FeIcons.paste; hint: "Ctrl+V"; allowed: explorer.canPaste; onTriggered: win.paste() }
-        FeMenuItem { shown: binView.bin !== null && binView.bin.canUndo; text: qsTr("Undo Delete"); iconPath: FeIcons.restore; hint: "Ctrl+Z"; onTriggered: binView.bin.undo() }
+        FeMenuItem { shown: win.undos !== null && win.undos.canUndo; text: win.undos ? win.undos.undoText : ""; iconPath: FeIcons.restore; hint: "Ctrl+Z"; onTriggered: win.undos.undo() }
+        FeMenuItem { shown: win.undos !== null && win.undos.canRedo; text: win.undos ? win.undos.redoText : ""; iconPath: FeIcons.redo; hint: "Ctrl+Y"; onTriggered: win.undos.redo() }
         FeSubMenu {
             title: qsTr("New")
             iconPath: FeIcons.plus
@@ -1725,7 +1733,7 @@ ApplicationWindow {
                             "Ctrl + Shift + N", qsTr("New folder"),
                             "Ctrl + C, X, V", qsTr("Copy, cut, paste"),
                             "Delete", qsTr("Move to the Recycle Bin"),
-                            "Ctrl + Z", qsTr("Undo the last delete"),
+                            "Ctrl + Z, Ctrl + Y", qsTr("Undo, redo"),
                             "Shift + Delete", qsTr("Delete permanently"),
                             "Ctrl + A", qsTr("Select all"),
                             "Ctrl + H", qsTr("Show hidden items"),

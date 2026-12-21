@@ -26,6 +26,7 @@
 #include "filemanager.h"
 #include "foldermodel.h"
 #include "recyclebin.h"
+#include "undohistory.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -1438,7 +1439,7 @@ private slots:
             Explorer explorer(tools(dir));
             FolderModel folder;
             RecycleBin recycle(binTools(dir));
-            connect(&explorer, &Explorer::trashed, &recycle, &RecycleBin::remember);
+            UndoHistory undos(&explorer, &recycle);
             QQmlApplicationEngine engine;
             engine.rootContext()->setContextProperty("translator", &translator);
             engine.rootContext()->setContextProperty("theme", &theme);
@@ -1448,6 +1449,7 @@ private slots:
             engine.addImageProvider("icon", new IconProvider);
             engine.rootContext()->setContextProperty("folder", &folder);
             engine.rootContext()->setContextProperty("recycleBin", &recycle);
+            engine.rootContext()->setContextProperty("undoHistory", &undos);
             engine.rootContext()->setContextProperty("startLocation", dir.filePath("Docs"));
             engine.load(QUrl("qrc:/FileExplorer.qml"));
             QCOMPARE(engine.rootObjects().size(), 1);
@@ -1465,7 +1467,7 @@ private slots:
             QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
             QTRY_COMPARE(names(folder), (QStringList{"one.txt", "three.txt", "two.txt"}));
             QTRY_COMPARE(eval("selection.map(i => i.name).join()").toString(), QString("one.txt,two.txt"));
-            QVERIFY(!recycle.canUndo());
+            QVERIFY(!undos.canUndo());
 
             // To the bin by its name; Up from there is Home.
             eval("folderView.selectAll()");
@@ -1554,7 +1556,7 @@ private slots:
             folder.setPath(desk);
             DesktopShell shell(desk);
             RecycleBin recycle(binTools(dir));
-            connect(&explorer, &Explorer::trashed, &recycle, &RecycleBin::remember);
+            UndoHistory undos(&explorer, &recycle);
             QQmlApplicationEngine engine;
             engine.rootContext()->setContextProperty("translator", &translator);
             engine.rootContext()->setContextProperty("theme", &theme);
@@ -1566,6 +1568,7 @@ private slots:
             engine.rootContext()->setContextProperty("desktop", &shell);
             engine.rootContext()->setContextProperty("folder", &folder);
             engine.rootContext()->setContextProperty("recycleBin", &recycle);
+            engine.rootContext()->setContextProperty("undoHistory", &undos);
             engine.load(QUrl("qrc:/Desktop.qml"));
             QObject *made = nullptr;
             QMetaObject::invokeMethod(engine.rootObjects().first(), "objectAt", Q_RETURN_ARG(QObject *, made), Q_ARG(int, 0));
@@ -1590,7 +1593,7 @@ private slots:
             QCOMPARE(eval("renaming").toString(), QString());
             QVERIFY(!explorer.canPaste());
             QVERIFY(!eval("typing").toBool());
-            QVERIFY(!recycle.canUndo());
+            QVERIFY(!undos.canUndo());
             // Opened: File Explorer at the bin.
             eval("openSelection()");
             QTRY_COMPARE(readBytes(dir.filePath("opened.log")).trimmed(), QByteArray("recycle-bin"));
@@ -1598,7 +1601,7 @@ private slots:
             eval("selectOnly(items.find(i => i.name === 'a.txt').path); dropTarget = items.find(i => i.isBin); finishDrag()");
             QVERIFY(!QFile::exists(desk + "/a.txt"));
             QTRY_VERIFY(recycle.full());
-            eval("bin.undo()");
+            eval("undos.undo()");
             QTRY_VERIFY(QFile::exists(desk + "/a.txt"));
             QTRY_COMPARE(eval("selectedPaths.join()").toString(), desk + "/a.txt");
             // Hidden, and kept hidden.
@@ -1612,6 +1615,106 @@ private slots:
         qunsetenv("XDG_DATA_HOME");
         const QStringList qml = warnings.filter("qrc:/");
         QVERIFY2(qml.isEmpty(), qPrintable(qml.join("\n")));
+    }
+
+    // Undo and redo of each kind of change; nothing written over or lost.
+    void undoAndRedo()
+    {
+        QTemporaryDir dir;
+        qputenv("XDG_DATA_HOME", dir.filePath("data").toUtf8());
+        QDir().mkpath(dir.filePath("data"));
+        const QString a = dir.filePath("a"), b = dir.filePath("b");
+        write(a + "/one.txt", "one");
+        write(a + "/Folder/in.txt", "in");
+        QDir().mkpath(b);
+        {
+            Explorer explorer(tools(dir));
+            RecycleBin recycle(binTools(dir));
+            UndoHistory undos(&explorer, &recycle);
+            QSignalSpy done(&undos, &UndoHistory::finished), jobs(&explorer, &Explorer::jobFinished);
+            int steps = 0;
+            auto undo = [&] { undos.undo(); return QTest::qWaitFor([&] { return done.size() == steps + 1; }, 5000) && ++steps; };
+            auto redo = [&] { undos.redo(); return QTest::qWaitFor([&] { return done.size() == steps + 1; }, 5000) && ++steps; };
+            auto error = [&] { return done.last()[0].toString(); };
+            QVERIFY(!undos.canUndo());
+
+            // Move, there and back and there again.
+            explorer.moveTo({a + "/one.txt", a + "/Folder"}, b);
+            QVERIFY(finish(explorer, jobs));
+            QCOMPARE(undos.undoText(), QString("Undo Move"));
+            QVERIFY(undo());
+            QCOMPARE(error(), QString());
+            QCOMPARE(readBytes(a + "/Folder/in.txt"), QByteArray("in"));
+            QVERIFY(!QFile::exists(b + "/one.txt"));
+            QVERIFY(redo());
+            QCOMPARE(readBytes(b + "/one.txt"), QByteArray("one"));
+            // Its old place taken meanwhile: that one stays, the other goes back.
+            write(a + "/one.txt", "newer");
+            QVERIFY(undo());
+            QVERIFY(!error().isEmpty());
+            QCOMPARE(readBytes(a + "/one.txt"), QByteArray("newer"));
+            QCOMPARE(readBytes(b + "/one.txt"), QByteArray("one"));
+            QVERIFY(QFile::exists(a + "/Folder/in.txt"));
+
+            // Copy: the copy goes to the bin, and comes back.
+            jobs.clear();
+            explorer.copyTo({b + "/one.txt"}, a, "keep");
+            QVERIFY(finish(explorer, jobs));
+            QVERIFY(QFile::exists(a + "/one (2).txt"));
+            QVERIFY(!undos.canRedo());
+            QVERIFY(undo());
+            QVERIFY(!QFile::exists(a + "/one (2).txt"));
+            QVERIFY(QFile::exists(b + "/one.txt"));
+            QCOMPARE(QDir(dir.filePath("data/Trash/files")).entryList(QDir::Files), QStringList{"one (2).txt"});
+            QVERIFY(redo());
+            QCOMPARE(readBytes(a + "/one (2).txt"), QByteArray("one"));
+
+            // Rename, and one whose old name is taken.
+            QCOMPARE(explorer.rename(a + "/one (2).txt", "two.txt"), QString());
+            QCOMPARE(undos.undoText(), QString("Undo Rename"));
+            QVERIFY(undo());
+            QVERIFY(QFile::exists(a + "/one (2).txt"));
+            QVERIFY(redo());
+            QVERIFY(QFile::exists(a + "/two.txt"));
+            write(a + "/one (2).txt", "taken");
+            QVERIFY(undo());
+            QVERIFY(!error().isEmpty());
+            QCOMPARE(readBytes(a + "/two.txt"), QByteArray("one"));
+            QCOMPARE(readBytes(a + "/one (2).txt"), QByteArray("taken"));
+
+            // New folder; and a file made and gone some other way.
+            const QString made = explorer.createFolder(a);
+            QCOMPARE(undos.undoText(), QString("Undo New"));
+            QVERIFY(undo());
+            QVERIFY(!QFile::exists(made));
+            QVERIFY(redo());
+            QVERIFY(QFileInfo(made).isDir());
+            const QString text = explorer.createFile(a);
+            QFile::remove(text);
+            QVERIFY(undo());
+            QVERIFY(!error().isEmpty());
+
+            // Delete, back, gone again; then its place taken.
+            QCOMPARE(explorer.trash({a + "/two.txt"}), QStringList());
+            QVERIFY(undo());
+            QCOMPARE(readBytes(a + "/two.txt"), QByteArray("one"));
+            QVERIFY(redo());
+            QVERIFY(!QFile::exists(a + "/two.txt"));
+            write(a + "/two.txt", "other");
+            QVERIFY(undo());
+            QVERIFY(!error().isEmpty());
+            QCOMPARE(readBytes(a + "/two.txt"), QByteArray("other"));
+
+            // What replaced something isn't undone: that would lose it twice.
+            jobs.clear();
+            while (undos.canUndo())
+                QVERIFY(undo());
+            write(b + "/two.txt", "b's");
+            explorer.copyTo({b + "/two.txt"}, a, "replace");
+            QVERIFY(finish(explorer, jobs));
+            QVERIFY(!undos.canUndo());
+        }
+        qunsetenv("XDG_DATA_HOME");
     }
 };
 

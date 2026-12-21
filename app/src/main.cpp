@@ -75,6 +75,7 @@
 #include "drives.h"
 #include "explorer.h"
 #include "recyclebin.h"
+#include "undohistory.h"
 #include "filechooser.h"
 #include "fileactions.h"
 #include "popupplacer.h"
@@ -361,6 +362,7 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<Explorer> explorer;
     std::unique_ptr<FolderModel> folder;
     std::unique_ptr<RecycleBin> recycleBin;
+    std::unique_ptr<UndoHistory> undoHistory;
     std::unique_ptr<SystemTools> tools;
     std::unique_ptr<QLocalServer> server;
     std::unique_ptr<DesktopShell> desktopShell;
@@ -398,9 +400,10 @@ int main(int argc, char *argv[]) {
         engine.rootContext()->setContextProperty("explorer", explorer.get());
         engine.rootContext()->setContextProperty("folder", folder.get());
         recycleBin = std::make_unique<RecycleBin>();
-        QObject::connect(explorer.get(), &Explorer::trashed, recycleBin.get(), &RecycleBin::remember);
+        undoHistory = std::make_unique<UndoHistory>(explorer.get(), recycleBin.get());
         QObject::connect(drives.get(), &Drives::changed, recycleBin.get(), &RecycleBin::refresh);
         engine.rootContext()->setContextProperty("recycleBin", recycleBin.get());
+        engine.rootContext()->setContextProperty("undoHistory", undoHistory.get());
         QObject::connect(explorer.get(), &Explorer::launched, desktopShell.get(), &DesktopShell::letGo);
         QObject::connect(&fileActions, &FileActions::launched, desktopShell.get(), &DesktopShell::letGo);
         engine.load(QUrl("qrc:/Desktop.qml"));
@@ -490,9 +493,10 @@ int main(int argc, char *argv[]) {
             }
         } else {
             recycleBin = std::make_unique<RecycleBin>();
-            QObject::connect(explorer.get(), &Explorer::trashed, recycleBin.get(), &RecycleBin::remember);
+            undoHistory = std::make_unique<UndoHistory>(explorer.get(), recycleBin.get());
             QObject::connect(drives.get(), &Drives::changed, recycleBin.get(), &RecycleBin::refresh);
             engine.rootContext()->setContextProperty("recycleBin", recycleBin.get());
+            engine.rootContext()->setContextProperty("undoHistory", undoHistory.get());
             engine.load(QUrl("qrc:/FileExplorer.qml"));
         }
     } else if (taskManager) {

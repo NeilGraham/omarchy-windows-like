@@ -317,9 +317,9 @@ Window {
     Connections {
         target: win.bin
         function onFinished(what, error, made) {
-            if (error !== "")
+            if (error !== "" && what !== "undo")
                 win.message = error
-            if (made.length === 0)
+            if (what === "undo" || made.length === 0)
                 return
             folder.reload()
             win.selectedPaths = made
@@ -481,7 +481,8 @@ Window {
         FeMenuItem { text: qsTr("Refresh"); iconPath: FeIcons.refresh; hint: "F5"; onTriggered: folder.reload() }
         MenuSeparator {}
         FeMenuItem { shown: explorer.canPaste; text: qsTr("Paste"); iconPath: FeIcons.paste; hint: "Ctrl+V"; onTriggered: win.paste() }
-        FeMenuItem { shown: win.bin !== null && win.bin.canUndo; text: qsTr("Undo Delete"); iconPath: FeIcons.restore; hint: "Ctrl+Z"; onTriggered: win.bin.undo() }
+        FeMenuItem { shown: win.undos !== null && win.undos.canUndo; text: win.undos ? win.undos.undoText : ""; iconPath: FeIcons.restore; hint: "Ctrl+Z"; onTriggered: win.undos.undo() }
+        FeMenuItem { shown: win.undos !== null && win.undos.canRedo; text: win.undos ? win.undos.redoText : ""; iconPath: FeIcons.redo; hint: "Ctrl+Y"; onTriggered: win.undos.redo() }
         FeSubMenu {
             title: qsTr("New")
             iconPath: FeIcons.plus
@@ -569,7 +570,28 @@ Window {
     readonly property bool keysFree: !confirm.visible && renaming === "" && !itemMenus.opened && !desktopMenu.visible && !classicDesktopMenu.visible && !binMenu.visible
     Shortcut { sequence: "Delete"; enabled: win.keysFree; onActivated: win.deleteSelection(false) }
     Shortcut { sequence: "Shift+Delete"; enabled: win.keysFree; onActivated: win.deleteSelection(true) }
-    Shortcut { sequence: "Ctrl+Z"; enabled: win.keysFree && win.bin !== null && win.bin.canUndo; onActivated: win.bin.undo() }
+    readonly property var undos: typeof undoHistory !== "undefined" ? undoHistory : null
+    Shortcut { sequence: "Ctrl+Z"; enabled: win.keysFree && win.undos !== null && win.undos.canUndo; onActivated: win.undos.undo() }
+    Shortcut { sequences: ["Ctrl+Y", "Ctrl+Shift+Z"]; enabled: win.keysFree && win.undos !== null && win.undos.canRedo; onActivated: win.undos.redo() }
+    Connections {
+        target: win.undos
+        function onFinished(error, from, to) {
+            if (error !== "")
+                win.message = error
+            // A name changed back: its place goes with it.
+            const next = Object.assign({}, win.positions)
+            for (let i = 0; i < from.length; ++i) {
+                const old = explorer.nameOf(from[i]), now = explorer.nameOf(to[i])
+                if (old !== now && next[old] && explorer.parentOf(from[i]) === desktop.folder && explorer.parentOf(to[i]) === desktop.folder) {
+                    next[now] = next[old]
+                    delete next[old]
+                }
+            }
+            win.savePositions(next)
+            folder.reload()
+            win.selectedPaths = to
+        }
+    }
     Shortcut { sequence: "F2"; enabled: win.keysFree; onActivated: win.renameSelection() }
     Shortcut { sequence: "F5"; enabled: win.keysFree; onActivated: folder.reload() }
     Shortcut { sequence: "Ctrl+C"; enabled: win.keysFree; onActivated: win.copySelection() }

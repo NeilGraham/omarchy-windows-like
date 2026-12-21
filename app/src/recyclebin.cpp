@@ -445,16 +445,6 @@ void RecycleBin::gather() {
     for (const QString &dir : std::as_const(watch))
         if (!watched.contains(dir))
             m_watcher.addPath(dir);
-    // Emptied or put back some other way: nothing to undo.
-    QSet<QString> here;
-    for (const Item &item : std::as_const(m_items))
-        here.insert(item.id);
-    const qsizetype before = m_undo.size();
-    m_undo.removeIf([&](const QStringList &ids) {
-        return std::none_of(ids.begin(), ids.end(), [&](const QString &id) { return here.contains(id) || there(id); });
-    });
-    if (m_undo.size() != before)
-        emit undoChanged();
     rebuild();
 }
 
@@ -702,7 +692,7 @@ RecycleBin::Outcome RecycleBin::restoreAll(const QList<Item> &items, const QStri
             out.error = message;
     };
     if (items.isEmpty() && !ids.isEmpty())
-        fail(tr("What was deleted isn't in the Recycle Bin any more."));
+        fail(tr("That isn't in the Recycle Bin any more."));
     for (const Item &item : items) {
         if (item.original.isEmpty()) {
             fail(tr("Where '%1' was isn't known. Cut it, and paste it where it should go.").arg(item.title));
@@ -724,6 +714,10 @@ RecycleBin::Outcome RecycleBin::restoreAll(const QList<Item> &items, const QStri
         QString target = item.original;
         if (there(target) && policy == "skip")
             continue;
+        if (there(target) && policy == "refuse") {
+            fail(tr("'%1' was left in the Recycle Bin: there is something called that in %2 already.").arg(item.title, folder));
+            continue;
+        }
         if (there(target) && policy == "replace" && !QFile::moveToTrash(target)) {
             fail(tr("Couldn't replace %1.").arg(target));
             continue;
@@ -793,18 +787,6 @@ void RecycleBin::empty() {
     });
 }
 
-void RecycleBin::remember(const QStringList &ids) {
-    if (!ids.isEmpty()) {
-        m_undo << ids;
-        emit undoChanged();
-    }
-    scan();
-}
-
-void RecycleBin::undo() {
-    if (m_undo.isEmpty())
-        return;
-    const QStringList ids = m_undo.takeLast();
-    emit undoChanged();
-    run("undo", tr("Restoring…"), [known = known(), tools = m_tools, ids] { return restoreAll(locate(known, tools, ids), ids, "keep"); });
+void RecycleBin::putBack(const QStringList &ids) {
+    run("undo", tr("Restoring…"), [known = known(), tools = m_tools, ids] { return restoreAll(locate(known, tools, ids), ids, "refuse"); });
 }

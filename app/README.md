@@ -404,8 +404,15 @@ Omarchy's.
   skip, or keep both ("name (2)"); into the same folder, a copy is "name -
   Copy". Copies and moves run in the background with their progress in the
   status bar (and Cancel); a folder can't go into itself. **Delete** moves to
-  the Recycle Bin, and **Ctrl + Z** brings it back; **Shift + Delete** asks,
+  the Recycle Bin, and **Shift + Delete** asks,
   then deletes outright, as does anything on a drive without a trash.
+- **Undo and redo** (Ctrl + Z, Ctrl + Y, and *Undo Move* and the like in the
+  right-click menu of a folder's or the desktop's empty space): moves, copies,
+  renames, new things and deletes, the last 50 of the window they were done in
+  (undohistory.h). Undoing a copy or a new file puts it in the Recycle Bin, and
+  nothing is written over: what isn't where it was left, or whose old name is
+  taken, stays as it is and the window says so. Not undone: what replaced or
+  merged into something, compressing and extracting, and deleting for good.
 - **The Recycle Bin** (in the sidebar, *Recycle Bin* in the address bar, or
   `--file-explorer recycle-bin`) is freedesktop.org's trash, the one Files and
   `gio trash` use: your home's and those of every mounted drive (`.Trash/<uid>`
@@ -523,7 +530,7 @@ in show at once.
   named at once), **Explore background** (Omarchy's background picker),
   **Next background**, **Display settings**, **Personalize**, your editors and
   Open in Terminal, and **Show more options** (the classic menu).
-- The keys File Explorer has: Delete, Shift + Delete, Ctrl + Z, C, X, V, A,
+- The keys File Explorer has: Delete, Shift + Delete, Ctrl + Z, Y, C, X, V, A,
   Ctrl + Shift + N, Enter, Alt + Enter, Ctrl + Shift + C, F5, Shift + F10.
 - Double-click empty space for Omarchy's background picker, as before.
 - A click on the desktop gives it the keyboard; it goes back to your windows as
