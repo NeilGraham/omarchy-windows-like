@@ -493,9 +493,15 @@ std::string iconPathFor(const std::string &icon) {
   for (const auto &theme : themes) {
     std::string best;
     int bestScore = -1;
+    // One index says what every folder of the theme has: ~/.local/share/icons/
+    // hicolor, where Omarchy draws the apps' icons in the theme's colors, has
+    // none of its own.
+    std::string index;
+    for (const auto &base : bases)
+      if (index = readFile(base + "/" + theme + "/index.theme"); !index.empty())
+        break;
     for (const auto &base : bases) {
       const auto root = base + "/" + theme;
-      const auto index = readFile(root + "/index.theme");
       std::stringstream dirs(iniValue(index, "Directories") + "," + iniValue(index, "ScaledDirectories"));
       std::string dir;
       while (std::getline(dirs, dir, ',')) {
@@ -533,20 +539,28 @@ std::string iconPathFor(const std::string &icon) {
   return "";
 }
 
-std::unordered_map<std::string, SP<ITexture>> g_icons; // file@px -> texture (null when it didn't load)
+// file@px -> texture (null when it didn't load), and when the file was written:
+// a new Omarchy theme draws the apps' icons again in its own colors.
+struct SIcon {
+  SP<ITexture> texture;
+  std::filesystem::file_time_type written;
+};
+std::unordered_map<std::string, SIcon> g_icons;
 
 SP<ITexture> logoTexture(PHLWINDOW w, int px) {
   const auto &path = appFor(w->metadata().appID()).iconPath;
   if (path.empty())
     return nullptr;
   const auto key = std::format("{}@{}", path, px);
-  if (auto t = g_icons.find(key); t != g_icons.end())
-    return t->second;
+  std::error_code ec;
+  const auto written = std::filesystem::last_write_time(path, ec);
+  if (auto t = g_icons.find(key); t != g_icons.end() && (ec || t->second.written == written))
+    return t->second.texture;
   SP<ITexture> tex;
   Hyprgraphics::CImage image(path, Vector2D{static_cast<double>(px), static_cast<double>(px)});
   if (image.success() && image.cairoSurface())
     tex = g_pHyprRenderer->createTexture(image.cairoSurface()->cairo());
-  g_icons.emplace(key, tex);
+  g_icons.insert_or_assign(key, SIcon{tex, written});
   return tex;
 }
 

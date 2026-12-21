@@ -36,7 +36,7 @@ home = artifacts / 'home'
 shutil.rmtree(home, ignore_errors=True)
 
 # (Its home too: + runs File Explorer from the compositor.)
-with Nested(artifacts, extra_config=CONFIG, extra_env={'HOME': str(home), 'QT_QPA_PLATFORM': 'wayland'}) as n:
+with Nested(artifacts, extra_config=CONFIG, extra_env={'HOME': str(home), 'XDG_DATA_HOME': str(home / '.local/share'), 'QT_QPA_PLATFORM': 'wayland'}) as n:
   n.load_plugin(plugin)
   time.sleep(1)
   for d in ('Documents/Inner', 'Desktop', '.local/share/Trash/files/Old', '.local/share/Trash/info'):
@@ -71,8 +71,25 @@ with Nested(artifacts, extra_config=CONFIG, extra_env={'HOME': str(home), 'QT_QP
     assert ok, f'{what}: {got}'
     print(f'PASS: {what}', flush=True)
 
-  start('--file-explorer', str(home / 'Documents'))
-  n.capture('1-alone')
+  # Its icon as Omarchy draws it for the theme: in the home's icon folder, which
+  # has no index.theme; drawn again, it is the new one at once.
+  icon = home / '.local/share/icons/hicolor/scalable/apps/windows-like-file-explorer.svg'
+  icon.parent.mkdir(parents=True)
+
+  def logo(color, name):
+    icon.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><rect width="64" height="64" fill="{color}"/></svg>')
+    if explorers():
+      n.ctl('dispatch', 'hl.dsp.force_renderer_reload()')
+    else:
+      start('--file-explorer', str(home / 'Documents'))
+    time.sleep(.6)
+    n.capture(name)
+    x, y, w, h = json.loads(n.ctl('windowslike-tabs'))[0]['logo']
+    return subprocess.run(['magick', str(artifacts / f'{name}.png'), '-crop', f'1x1+{x + w // 2}+{y + h // 2}', '-depth', '8', 'txt:-'],
+                          capture_output=True, text=True).stdout.upper()
+
+  first, second = logo('#FF0000', '1-alone'), logo('#00FF00', '1-new-theme')
+  check('its icon is the one drawn for the theme, and the next theme\'s', '#FF0000' in first and '#00FF00' in second, (first, second))
   drawn = json.loads(n.ctl('windowslike-tabs'))
   check('one alone has its tab in the title bar', 'Documents' in json.dumps(drawn), drawn)
   # A middle click on the first folder: a tab behind this one.
