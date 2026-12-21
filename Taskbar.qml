@@ -794,6 +794,13 @@ BarWidget {
           root.toggleMenu("")
         else if (event.data === "windows-like-start-apps")
           root.toggleMenu("all")
+        else if (event.data === "windows-like-quick")
+          root.toggleQuick()
+      } else if (event.name === "custom" && root.part === "apps" && root.hyprMonitor && event.data === "windows-like-bar-menu:" + root.hyprMonitor.name) {
+        // Taskbar options, from Start's quick menu.
+        root.closePreview()
+        barMenuAnchor.x = 0
+        root.barMenuOpen = true
       }
     }
   }
@@ -810,6 +817,39 @@ BarWidget {
     }
     root.menuView = view
     root.menuOpen = true
+  }
+
+  // ---------- Start's right-click menu (Super + X) ----------
+
+  property bool quickOpen: false
+  function toggleQuick() {
+    root.menuOpen = false
+    root.quickOpen = !root.quickOpen
+  }
+  // What it leaves to the taskbar (QuickMenu.js).
+  function quickChosen(id) {
+    if (id === "search")
+      root.toggleMenu("")
+    else if (id === "desktop")
+      Quickshell.execDetached(["hyprctl", "eval", "if __windows_like_show_desktop then __windows_like_show_desktop() end"])
+    else if (id === "taskbar" && root.hyprMonitor)
+      Quickshell.execDetached(["hyprctl", "eval", "hl.dispatch(hl.dsp.event('windows-like-bar-menu:" + root.hyprMonitor.name + "'))"])
+  }
+  QtObject {
+    id: quickOwner
+    function close() {
+      root.quickOpen = false
+    }
+  }
+  Loader {
+    active: root.part === "start" && (root.quickOpen || item !== null)
+    sourceComponent: QuickMenu {
+      anchorItem: startButton
+      bar: root.bar
+      owner: quickOwner
+      open: root.quickOpen
+      host: root
+    }
   }
 
   // The popup's owner: it closes through here. The weather part's popup
@@ -967,10 +1007,14 @@ BarWidget {
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
-      onClicked: {
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
+      onClicked: function(mouse) {
         if (root.bar)
           root.bar.hideTooltip(startButton)
-        root.toggleMenu("")
+        if (mouse.button === Qt.RightButton)
+          root.toggleQuick()
+        else
+          root.toggleMenu("")
       }
       onContainsMouseChanged: {
         if (!root.bar)

@@ -359,6 +359,13 @@ Omarchy's layouts keep Omarchy's own):
 - **Super + E** opens File Explorer (Files at This PC without the Settings
   app).
 - **Super + V** opens the clipboard history (Omarchy's clipboard manager).
+- **Super + X**, or a right-click on Start, opens Windows' quick menu:
+  Installed apps, Power options, System, network and storage settings, Terminal,
+  Task Manager, File Explorer, Search, Run, Shut down or sign out, Desktop. The
+  underlined letters pick a line (U, then U, shuts down). *Taskbar options* in
+  it is the taskbar's own menu, which a right-click on empty taskbar still
+  opens. On a Windows workspace this takes Omarchy's universal cut (Ctrl + X
+  still cuts); `keys.quickMenu` off gives it back.
 - **Super + R** opens the Run box (`keys.run`): a program or a command, a
   folder, a document or a web address, with what was opened before (F4 lists
   it). It knows a few of Windows' names: `cmd`, `explorer`, `taskmgr`,
@@ -720,7 +727,7 @@ python -I tests/test_multi_monitor.py
 python -I tests/test_keys.py native/drag-events/drag-events.so
 python -I tests/test_snap_fill.py native/drag-events/drag-events.so
 python -I tests/test_joint_resize.py native/drag-events/drag-events.so
-node --test tests/taskbar_model.test.js tests/layouts.test.js
+node --test tests/taskbar_model.test.js tests/layouts.test.js tests/quick_menu.test.js
 cargo test --manifest-path compat/Cargo.toml
 python -I tests/test_setup.py <folder of a Prebuilt run's files>
 app/bin/test

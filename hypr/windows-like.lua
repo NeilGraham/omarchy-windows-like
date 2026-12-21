@@ -894,6 +894,9 @@ local function show_desktop()
   desktop_shown[id] = { windows = windows, focused = active and tostring(active.address) or nil }
 end
 
+-- For Desktop in Start's right-click menu (Taskbar.qml).
+__windows_like_show_desktop = show_desktop
+
 if windows_layout_on then
   -- Super + M minimizes to the taskbar (Omarchy's minimize does nothing while
   -- its dock is off, as it is under the taskbar).
@@ -923,6 +926,16 @@ if windows_layout_on then
   if setting("keys.superV", true) then
     windows_key("SUPER + V", "Clipboard history", function() hl.exec_cmd("omarchy-shell shell toggle omarchy.clipboard") end,
       o.universal_paste)
+  end
+  -- Super + X: Start's right-click menu, as Win + X (Taskbar.qml). Omarchy's
+  -- layouts keep it as their universal cut, sent as Omarchy sends it.
+  if setting("keys.quickMenu", true) then
+    windows_key("SUPER + X", "Quick menu", shell_event("windows-like-quick"), function()
+      hl.dispatch(hl.dsp.send_key_state({ mods = "CTRL", key = "X", state = "down" }))
+      hl.timer(function()
+        hl.dispatch(hl.dsp.send_key_state({ mods = "CTRL", key = "X", state = "up" }))
+      end, { timeout = 50, type = "oneshot" })
+    end)
   end
   -- Super + R: the Run box, which comes with Settings; without it, and on
   -- Omarchy's layouts, which leave the key free, it is the app's.

@@ -110,6 +110,7 @@
     "enabled": true
   },
   "keys": {
+    "quickMenu": true,
     "run": true,
     "emoji": true
   }

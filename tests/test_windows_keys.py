@@ -229,6 +229,20 @@ with Nested(artifacts, extra_config=CONFIG, extra_env=ENV) as n:
   assert n.client(left['address'])['at'][0] > n.client(right['address'])['at'][0], 'Super + Shift + Right swaps the tiles'
   press(n, 'Super_L', 'd')
   assert geo(n, left)[3] == '3' and geo(n, right)[3] == '3', 'Super + D minimizes nothing'
+  # Super + X cuts there: the window is sent Ctrl + X. On Windows, the menu.
+  got = n.scratch / 'got'
+  n.ctl('dispatch', 'hl.dsp.focus({ workspace = "3" })')
+  n.open_window(title='keys', app_id='keys', command=('sh', '-c', f'stty raw -echo; cat > {got}'))
+  before = len(n.custom('windows-like-quick'))
+  press(n, 'Super_L', 'x')
+  assert got.read_bytes() == b'\x18' and len(n.custom('windows-like-quick')) == before, got.read_bytes()
+  n.ctl('dispatch', 'hl.dsp.focus({ workspace = "1" })')
+  time.sleep(.4)
+  press(n, 'Super_L', 'x')
+  assert len(n.custom('windows-like-quick')) == before + 1, 'Super + X asks for the quick menu'
+  n.ctl('dispatch', 'hl.dsp.focus({ workspace = "3" })')
+  time.sleep(.4)
+  print('PASS: Super + X is the quick menu on a Windows workspace, and cuts elsewhere', flush=True)
   calls.write_text('')
   press(n, 'Super_L', 'r')
   press(n, 'Super_L', 'period')
