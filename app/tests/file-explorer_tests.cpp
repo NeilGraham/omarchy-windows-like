@@ -27,6 +27,7 @@
 #include "foldermodel.h"
 #include "recyclebin.h"
 #include "undohistory.h"
+#include "launcherprogress.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -1615,6 +1616,22 @@ private slots:
         qunsetenv("XDG_DATA_HOME");
         const QStringList qml = warnings.filter("qrc:/");
         QVERIFY2(qml.isEmpty(), qPrintable(qml.join("\n")));
+    }
+
+    // What the taskbar is told (nothing is sent here).
+    void progressForTheTaskbar()
+    {
+        const QDBusMessage half = LauncherProgress::message(true, 0.5, false);
+        QCOMPARE(half.interface(), QString("com.canonical.Unity.LauncherEntry"));
+        QCOMPARE(half.member(), QString("Update"));
+        QCOMPARE(half.arguments()[0].toString(), QString("application://windows-like-file-explorer.desktop"));
+        QCOMPARE(half.arguments()[1].toMap().value("progress").toDouble(), 0.5);
+        QCOMPARE(half.arguments()[1].toMap().value("progress-visible").toBool(), true);
+        QCOMPARE(half.arguments()[1].toMap().value("progress-state").toString(), QString("normal"));
+        const QVariantMap counting = LauncherProgress::message(true, -1, false).arguments()[1].toMap();
+        QCOMPARE(counting.value("progress").toDouble(), 0.0);
+        QCOMPARE(counting.value("progress-state").toString(), QString("indeterminate"));
+        QCOMPARE(LauncherProgress::message(true, 1, true).arguments()[1].toMap().value("urgent").toBool(), true);
     }
 
     // Undo and redo of each kind of change; nothing written over or lost.

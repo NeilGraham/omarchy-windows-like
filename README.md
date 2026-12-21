@@ -118,6 +118,13 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
   click goes to the window that asked. With such an app behind **•••**, the
   tile and number are on that too. `taskbar.badges`, *Show badges on taskbar
   apps* in Settings.
+- **Progress on the taskbar.** While an app downloads or copies, its button
+  fills from the left, as on Windows: green, yellow when paused, red when it
+  went wrong, and a sweep while there is no telling how far. Browsers and
+  others say so with the `com.canonical.Unity.LauncherEntry` signal, and so
+  does File Explorer for its copies, moves and deletes; one `busctl monitor`
+  listens for all the taskbars, and what an app showed goes when it does.
+  `taskbar.progress`, *Show progress on taskbar apps* in Settings.
 - **The pointer stays where it is.** Hyprland carries the pointer to a
   window or workspace it is told to focus; nothing here lets it: clicking an
   app's button (to bring it forward or minimize it), a preview, a workspace,

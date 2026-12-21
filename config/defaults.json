@@ -17,7 +17,8 @@
     "quickSettings": true,
     "largeIcons": true,
     "showLabels": false,
-    "badges": true
+    "badges": true,
+    "progress": true
   },
   "start": {
     "layout": "new",

@@ -5,8 +5,8 @@ TEMPLATE = app
 
 INCLUDEPATH += ../src
 
-HEADERS += ../src/backend.h ../src/compat.h ../src/desktopshell.h ../src/drives.h ../src/explorer.h ../src/fileactions.h ../src/popupplacer.h ../src/iconprovider.h ../src/filechooser.h ../src/filemanager.h ../src/foldermodel.h ../src/recyclebin.h ../src/undohistory.h ../src/theme.h ../src/translator.h
-SOURCES += file-explorer_tests.cpp ../src/backend.cpp ../src/compat.cpp ../src/desktopshell.cpp ../src/drives.cpp ../src/explorer.cpp ../src/fileactions.cpp ../src/popupplacer.cpp ../src/iconprovider.cpp ../src/filechooser.cpp ../src/filemanager.cpp ../src/foldermodel.cpp ../src/recyclebin.cpp ../src/undohistory.cpp ../src/theme.cpp ../src/translator.cpp
+HEADERS += ../src/backend.h ../src/compat.h ../src/desktopshell.h ../src/drives.h ../src/explorer.h ../src/fileactions.h ../src/popupplacer.h ../src/iconprovider.h ../src/filechooser.h ../src/filemanager.h ../src/foldermodel.h ../src/recyclebin.h ../src/undohistory.h ../src/launcherprogress.h ../src/theme.h ../src/translator.h
+SOURCES += file-explorer_tests.cpp ../src/backend.cpp ../src/compat.cpp ../src/desktopshell.cpp ../src/drives.cpp ../src/explorer.cpp ../src/fileactions.cpp ../src/popupplacer.cpp ../src/iconprovider.cpp ../src/filechooser.cpp ../src/filemanager.cpp ../src/foldermodel.cpp ../src/recyclebin.cpp ../src/undohistory.cpp ../src/launcherprogress.cpp ../src/theme.cpp ../src/translator.cpp
 RESOURCES += ../src/resources.qrc
 DEFINES += SRCDIR=\\\"$$PWD\\\"
 LIBS += -lLayerShellQtInterface

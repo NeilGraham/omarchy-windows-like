@@ -76,6 +76,7 @@
 #include "explorer.h"
 #include "recyclebin.h"
 #include "undohistory.h"
+#include "launcherprogress.h"
 #include "filechooser.h"
 #include "fileactions.h"
 #include "popupplacer.h"
@@ -363,6 +364,7 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<FolderModel> folder;
     std::unique_ptr<RecycleBin> recycleBin;
     std::unique_ptr<UndoHistory> undoHistory;
+    std::unique_ptr<LauncherProgress> launcherProgress;
     std::unique_ptr<SystemTools> tools;
     std::unique_ptr<QLocalServer> server;
     std::unique_ptr<DesktopShell> desktopShell;
@@ -401,6 +403,7 @@ int main(int argc, char *argv[]) {
         engine.rootContext()->setContextProperty("folder", folder.get());
         recycleBin = std::make_unique<RecycleBin>();
         undoHistory = std::make_unique<UndoHistory>(explorer.get(), recycleBin.get());
+        launcherProgress = std::make_unique<LauncherProgress>(explorer.get());
         QObject::connect(drives.get(), &Drives::changed, recycleBin.get(), &RecycleBin::refresh);
         engine.rootContext()->setContextProperty("recycleBin", recycleBin.get());
         engine.rootContext()->setContextProperty("undoHistory", undoHistory.get());
@@ -494,6 +497,7 @@ int main(int argc, char *argv[]) {
         } else {
             recycleBin = std::make_unique<RecycleBin>();
             undoHistory = std::make_unique<UndoHistory>(explorer.get(), recycleBin.get());
+            launcherProgress = std::make_unique<LauncherProgress>(explorer.get());
             QObject::connect(drives.get(), &Drives::changed, recycleBin.get(), &RecycleBin::refresh);
             engine.rootContext()->setContextProperty("recycleBin", recycleBin.get());
             engine.rootContext()->setContextProperty("undoHistory", undoHistory.get());

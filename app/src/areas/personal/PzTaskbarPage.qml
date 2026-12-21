@@ -103,6 +103,16 @@ SettingsPage {
         keywords: "badge unread count notifications messages teams slack"
     }
 
+    SettingSwitch {
+        path: "taskbar.progress"
+        enabled: page.on
+        iconPath: PIcons.badge
+        iconDuo: PIcons.badgeDuo
+        title: qsTr("Show progress on taskbar apps")
+        description: qsTr("An app's button fills in green while it downloads or copies, yellow when that is paused, red when it went wrong.")
+        keywords: "progress download copy green bar"
+    }
+
     SectionHeader { text: qsTr("Pinned apps") }
     PinnedList {
         path: "taskbar.pinned"

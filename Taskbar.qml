@@ -394,6 +394,18 @@ BarWidget {
     onFileChanged: reload()
   }
 
+  // ---------- Apps' progress (taskbar.progress) ----------
+
+  // Downloads, copies: how far they are, filling the app's button.
+  TaskbarProgress {
+    id: progressFeed
+    on: root.part === "apps" && cfg.get("taskbar.progress", true)
+    keyOf: function(app) {
+      var entry = root.entryForAppId(app)
+      return entry ? entry.id : app
+    }
+  }
+
   // The number on a button's corner.
   component CountBadge: Rectangle {
     id: countBadge
@@ -1434,6 +1446,13 @@ BarWidget {
           }
         }
 
+        ButtonProgress {
+          width: highlight.frontWidth
+          height: parent.height
+          radius: button.radius
+          progress: progressFeed.byKey[button.modelData.key] || null
+        }
+
         Image {
           id: icon
           x: button.labeled ? Math.round(root.slot * 0.2) : Math.round((button.width - width) / 2)
@@ -1979,6 +1998,12 @@ BarWidget {
             height: root.slot
             radius: Math.max(Style.cornerRadius, 4)
             color: modelData.fresh > 0 ? root.attentionFill(cellMouse.pressed, cellMouse.containsMouse) : cellMouse.pressed ? Style.pressedFill : (cellMouse.containsMouse ? Style.hoverFill : "transparent")
+
+            ButtonProgress {
+              anchors.fill: parent
+              radius: cell.radius
+              progress: progressFeed.byKey[cell.modelData.key] || null
+            }
 
             Image {
               anchors.centerIn: parent
