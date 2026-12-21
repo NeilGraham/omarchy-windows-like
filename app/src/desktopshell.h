@@ -23,6 +23,8 @@ class DesktopShell : public QObject {
     // Tests only (OWL_DESKTOP_DEMO): a menu to open by itself once the icons
     // are laid out, where nothing can click: "menu", "classic", "item", "new".
     Q_PROPERTY(QString demo READ demo CONSTANT)
+    // An icon is being dragged: the keyboard stays, over the windows too.
+    Q_PROPERTY(bool dragging MEMBER m_dragging)
 
 public:
     // The desktop folder is desktopFolder() unless given (tests).
@@ -73,14 +75,17 @@ private:
         bool inside = false;
         bool busy = false;
         bool after = false; // once the menu opened with a right-click closes
+        bool ready = false; // the button is down: on demand, not asked for yet
     };
     void ask(QQuickWindow *window, bool held);
+    void prepare(QQuickWindow *window);
     void letGoSoon(QQuickWindow *window);
     void raise();
     void watchActiveWindow();
     QHash<QQuickWindow *, Keyboard> m_keyboards;
     QLocalSocket *m_events = nullptr;
     bool m_menuClosing = false;
+    bool m_dragging = false;
     // Told only when the screens really change: a new list remakes every window.
     void screensMayHaveChanged();
     QString m_folder;

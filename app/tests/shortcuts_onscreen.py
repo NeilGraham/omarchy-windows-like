@@ -193,9 +193,9 @@ with Nested(artifacts, extra_config=CONFIG) as n:
   n.capture('explorer')
   fe = n.client(fe['address'])
   # New, the first button of the command bar.
-  click(fe['at'][0] + 50, fe['at'][1] + 24)
+  click(fe['at'][0] + 40, fe['at'][1] + 64)
   n.capture('explorer-new')
-  for key in ('Down', 'Return'):
+  for key in ('Down', 'Down', 'Return'):
     n.shortcut(key)
   time.sleep(1)
   n.capture('explorer-wizard')

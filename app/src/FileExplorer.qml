@@ -742,10 +742,14 @@ ApplicationWindow {
             if (saving)
                 Qt.callLater(() => { nameField.forceActiveFocus(); nameField.select(0, dot > 0 ? dot : nameField.text.length) })
         }
-        folder.showHidden = explorer.setting("view/showHidden", false)
-        folder.showExtensions = explorer.setting("view/showExtensions", true)
-        folder.sortKey = explorer.setting("view/sortKey", "name")
-        folder.sortDescending = explorer.setting("view/sortDescending", false)
+        // Read before any is set: each one set has all of them saved.
+        const kept = {
+            showHidden: explorer.setting("view/showHidden", false), showExtensions: explorer.setting("view/showExtensions", true),
+            sortKey: explorer.setting("view/sortKey", "name"), sortDescending: explorer.setting("view/sortDescending", false),
+            groupKey: explorer.setting("view/groupKey", ""), groupDescending: explorer.setting("view/groupDescending", false)
+        }
+        for (const option in kept)
+            folder[option] = kept[option]
         go(startTarget(), false)
     }
 
@@ -758,6 +762,8 @@ ApplicationWindow {
             explorer.setSetting("view/showExtensions", folder.showExtensions)
             explorer.setSetting("view/sortKey", folder.sortKey)
             explorer.setSetting("view/sortDescending", folder.sortDescending)
+            explorer.setSetting("view/groupKey", folder.groupKey)
+            explorer.setSetting("view/groupDescending", folder.groupDescending)
         }
         function onCountChanged() { win.updateSelection() }
     }
@@ -940,6 +946,8 @@ ApplicationWindow {
         MenuSeparator {}
         Check_ { text: qsTr("Ascending"); checked: !folder.sortDescending; onTriggered: { folder.sortDescending = false; checked = Qt.binding(() => !folder.sortDescending) } }
         Check_ { text: qsTr("Descending"); checked: folder.sortDescending; onTriggered: { folder.sortDescending = true; checked = Qt.binding(() => folder.sortDescending) } }
+        MenuSeparator {}
+        FeGroupMenu {}
     }
 
     FeMenu {
@@ -1071,6 +1079,7 @@ ApplicationWindow {
             FeMenuItem { text: qsTr("Ascending"); checkable: true; checked: !folder.sortDescending; onTriggered: { folder.sortDescending = false; checked = Qt.binding(() => !folder.sortDescending) } }
             FeMenuItem { text: qsTr("Descending"); checkable: true; checked: folder.sortDescending; onTriggered: { folder.sortDescending = true; checked = Qt.binding(() => folder.sortDescending) } }
         }
+        FeGroupMenu {}
         FeMenuItem { text: qsTr("Refresh"); iconPath: FeIcons.refresh; hint: "F5"; onTriggered: win.refresh() }
         MenuSeparator {}
         FeMenuItem { text: qsTr("Paste"); iconPath: FeIcons.paste; hint: "Ctrl+V"; allowed: explorer.canPaste; onTriggered: win.paste() }
@@ -1212,54 +1221,8 @@ ApplicationWindow {
                 make({ path: path })
     }
 
-    // Pasting over what is there: Windows' Replace or Skip Files.
-    Dialog {
-        id: conflictDialog
-        property string folderPath: ""
-        property var names: []
-        function ask(dir, conflicts) {
-            folderPath = dir
-            names = conflicts
-            open()
-        }
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        width: Math.min(500, parent ? parent.width - 32 : 500)
-        title: qsTr("Replace or skip files")
-        onOpened: keepButton.forceActiveFocus()
-        ColumnLayout {
-            width: parent.width
-            spacing: 10
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: conflictDialog.names.length === 1
-                      ? qsTr("The destination already has a file named '%1'.").arg(conflictDialog.names[0])
-                      : qsTr("The destination has %n item(s) with the same names.", "", conflictDialog.names.length)
-            }
-            Button {
-                Layout.fillWidth: true
-                text: qsTr("Replace them")
-                onClicked: { conflictDialog.close(); explorer.paste(conflictDialog.folderPath, "replace") }
-            }
-            Button {
-                Layout.fillWidth: true
-                text: qsTr("Skip them")
-                onClicked: { conflictDialog.close(); explorer.paste(conflictDialog.folderPath, "skip") }
-            }
-            Button {
-                id: keepButton
-                Layout.fillWidth: true
-                highlighted: true
-                text: qsTr("Keep both (number the new ones)")
-                onClicked: { conflictDialog.close(); explorer.paste(conflictDialog.folderPath, "keep") }
-            }
-        }
-        footer: DialogButtonBox {
-            Button { text: qsTr("Cancel"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
-        }
-    }
+    // Pasting or dropping over what is there.
+    FeConflictDialog { id: conflictDialog }
 
     // Save As over a file that is there: Windows asks, with No as the default.
     Dialog {
@@ -1590,6 +1553,7 @@ ApplicationWindow {
                         visible: win.atFolder
                         mode: win.viewMode
                         compact: win.compact
+                        canDrag: !win.choosing
                         cutPaths: explorer.clipboardCut ? explorer.clipboardPaths : []
                         onSelectionMade: win.updateSelection()
                         onActivated: item => win.activate(item)
@@ -1838,6 +1802,28 @@ ApplicationWindow {
                     onClicked: win.setView("large")
                 }
             }
+        }
+
+        // Files dropped on the window (not on a file dialog).
+        FeDrops {
+            anchors.fill: parent
+            enabled: !win.choosing
+            blocked: win.popupOpen || win.helpVisible
+            places: [folderView, navPane, address]
+            asks: conflictDialog
+            onBinned: list => {
+                const failed = explorer.trash(list)
+                folder.reload()
+                if (failed.length > 0)
+                    win.message = qsTr("%n item(s) can't go to the Recycle Bin (the drive has none).", "", failed.length)
+            }
+            onRested: target => win.go(target)
+            onLinked: (made, dir) => {
+                folder.reload()
+                if (dir === win.folderPath)
+                    folderView.selectPaths(made)
+            }
+            onFailed: message => win.message = message
         }
 
         // Keyboard shortcuts (F1)

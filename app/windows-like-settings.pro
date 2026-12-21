@@ -12,10 +12,11 @@ HEADERS += \
     src/drives.h \
     src/explorer.h \
     src/fileactions.h \
+    src/filedrag.h \
     src/popupplacer.h \
     src/filechooser.h \
     src/filemanager.h \
-    src/foldermodel.h \
+    src/foldergroups.h src/foldermodel.h \
     src/recyclebin.h \
     src/undohistory.h \
     src/launcherprogress.h \
@@ -45,10 +46,11 @@ SOURCES += \
     src/drives.cpp \
     src/explorer.cpp \
     src/fileactions.cpp \
+    src/filedrag.cpp \
     src/popupplacer.cpp \
     src/filechooser.cpp \
     src/filemanager.cpp \
-    src/foldermodel.cpp \
+    src/foldergroups.cpp src/foldermodel.cpp \
     src/recyclebin.cpp \
     src/undohistory.cpp \
     src/launcherprogress.cpp \

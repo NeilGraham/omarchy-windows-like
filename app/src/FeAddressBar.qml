@@ -23,6 +23,17 @@ Rectangle {
     signal typed(string text)
     signal refresh()
 
+    // Dropped on (FeDrops): any folder of the trail.
+    property string dropLight: ""
+    function dropTargetAt(x, y) {
+        const p = trail.mapFromItem(bar, x, y)
+        const crumb = editing ? null : trail.itemAt(p.x + trail.contentX, p.y)
+        if (!crumb)
+            return null
+        const to = crumb.modelData.target
+        return { path: to.startsWith("/") ? to : "", light: to, open: to }
+    }
+
     implicitHeight: 34
     radius: Math.min(6, theme.radius)
     color: theme.card
@@ -118,7 +129,8 @@ Rectangle {
                     }
                     background: Rectangle {
                         radius: 4
-                        color: parent.hovered ? Qt.rgba(bar.tint.r, bar.tint.g, bar.tint.b, 0.08) : "transparent"
+                        color: bar.dropLight !== "" && bar.dropLight === crumb.modelData.target ? Qt.alpha(theme.accent, 0.4)
+                             : parent.hovered ? Qt.rgba(bar.tint.r, bar.tint.g, bar.tint.b, 0.08) : "transparent"
                     }
                 }
                 ToolButton {

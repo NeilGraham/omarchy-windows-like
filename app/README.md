@@ -402,6 +402,14 @@ Omarchy's.
   Ctrl + click, Shift + click, a box drawn over the background, Ctrl + A, the
   arrows, Home, End, Page Up/Down, or the first letters of a name. Ctrl +
   wheel makes the icons bigger or smaller.
+- **Group by** (under Sort, and in the background's right-click menu): name,
+  date modified, type or size, and which group comes first, in every view.
+  The headings are Windows' (*Today*, *Last week*; *Tiny* to *Gigantic*;
+  *A – H*), each with its count. Click one to select what is under it, its
+  arrow (or a double click) to fold it; the arrow keys go through the headings
+  too, ← and → folding them, Space selecting. Sorting is within each group.
+  (`foldergroups.*` says which group and lays them out, making only what is on
+  screen; `FeGroups.qml` shows it. Grouped, List runs across, then down.)
 - **Details' columns**, as Windows has them: click a heading to sort by it,
   drag its edge to resize it (Name too; a double click on an edge puts the
   width back), drag the heading itself to move the column, and
@@ -438,6 +446,19 @@ Omarchy's.
   What a drive's trash says is not trusted: it can only put things back on that
   drive, and deleting never follows a link. A network drive that doesn't answer
   keeps nothing else waiting (recyclebin.h).
+- **Dragging files**, as in Windows: out of the list (one, or all that is
+  selected) into another File Explorer window, onto the desktop or into
+  another app, and from other apps into it. They can be dropped on the open
+  folder, a folder in the list, a pinned folder or drive in the navigation
+  pane, and a folder of the address bar; what would be dropped on lights up,
+  and beside the pointer it says what will happen (*Move to Documents*). On
+  the same drive files move, to another they are copied; **Ctrl** copies,
+  **Shift** moves, **Alt** (or Ctrl + Shift) makes a shortcut, **Esc** stops.
+  Names that are there already are asked about, as in pasting; dropped where
+  they are, nothing happens. Resting on a folder or a place for a second opens
+  it, and near an edge the list scrolls. Another app is offered a copy, and a
+  web address dropped here isn't taken. (`filedrag.*` starts drags and
+  decides; `FeDrops.qml` takes them in, for each of its `places`.)
 - **Get Info** (Properties: Alt + Enter, Ctrl + I, or the right-click menu)
   is a window of its own for each thing, as on a Mac: narrow and tall, the
   same size whatever is open in it (the page scrolls), and read top to
@@ -531,7 +552,7 @@ Chrome and Qt apps (through Omarchy's qtengine theme) ask the portal anyway.
 `--file-chooser-demo open|save|folder --screenshot <file.png>` shows one
 without D-Bus.
 
-The window's choices (view, sort, hidden items, extensions, columns, the pane
+The window's choices (view, sort and group, hidden items, extensions, columns, the pane
 and its width), Get Info's open sections and Quick access are kept in
 `~/.config/omarchy-windows-like/file-explorer.ini`. Each window is a process of
 its own (Ctrl + N opens another); `--file-explorer this-pc` starts at This PC.
@@ -543,8 +564,8 @@ tab's. `FeTabs.qml` keeps the others', swapping them in with `takeTab()` and
 `FolderModel.exchange()`, and `FeTabStrip.qml` draws them. `openTab(folder,
 background)` opens one.
 
-What isn't there: dragging files between windows, network discovery, and the
-details pane (Get Info has what it shows).
+What isn't there: network discovery, and the details pane (Get Info has what
+it shows).
 
 ## The desktop
 
@@ -557,7 +578,9 @@ in show at once.
 
 - **Icons stay where they're put:** drag one (or a rubber-band selection) to
   any cell; onto a taken one it goes to the next free cell below; onto a
-  folder it moves into it. Click, Ctrl + click and drag over empty space
+  folder it moves into it. Dragged over a window, it goes there, and files
+  dragged here from a window or another app land where they are dropped
+  (File Explorer's *Dragging files*). Click, Ctrl + click and drag over empty space
   select; double-click opens (folders in File Explorer); F2 renames in
   place.
 - **The Recycle Bin** is an icon among them, with paper in it when there is
@@ -585,8 +608,7 @@ The shell plugin starts it on a bottom layer (layer-shell) of every screen and
 again if it stops; **Personalization > Desktop icons** turns it off
 (`desktop.enabled`). Where the icons are and the View choices are kept with
 File Explorer's in `file-explorer.ini`, under `[desktop]` (`screen=` picks
-the screen for the icons). Not there: Bitmap image under New,
-and dragging files in from other apps.
+the screen for the icons). Not there: Bitmap image under New.
 
 ## Task Manager
 

@@ -15,9 +15,14 @@
         <file alias="EnvironmentCard.qml">EnvironmentCard.qml</file>
         <file alias="FeAddressBar.qml">FeAddressBar.qml</file>
         <file alias="FeButton.qml">FeButton.qml</file>
+        <file alias="FeConflictDialog.qml">FeConflictDialog.qml</file>
+        <file alias="FeDragSource.qml">FeDragSource.qml</file>
         <file alias="FeDriveTile.qml">FeDriveTile.qml</file>
+        <file alias="FeDrops.qml">FeDrops.qml</file>
         <file alias="FeFileIcon.qml">FeFileIcon.qml</file>
         <file alias="FeFolderView.qml">FeFolderView.qml</file>
+        <file alias="FeGroupMenu.qml">FeGroupMenu.qml</file>
+        <file alias="FeGroups.qml">FeGroups.qml</file>
         <file alias="FeHome.qml">FeHome.qml</file>
         <file alias="FeIcons.js">FeIcons.js</file>
         <file alias="FeInfo.qml">FeInfo.qml</file>

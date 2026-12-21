@@ -840,6 +840,27 @@ local function windows_key(keys, description, on_windows, ...)
   end)
 end
 
+-- What Omarchy has on a key that depends on the region the machine was
+-- installed for (Super + Shift + S is Google Maps, or Amap in China): its file
+-- of them gone through again, keeping the one asked for and binding none.
+local function regional_key(keys)
+  if _G.omarchy_default_bindings == false or not o.region or not o.preinstalled_bindings_enabled() then
+    return nil
+  end
+  local file = package.searchpath("default.hypr.bindings.regions." .. o.region(), package.path)
+  local found, bind = nil, hl.bind
+  if file then
+    hl.bind = function(bound, dispatcher)
+      if bound == keys then
+        found = dispatcher
+      end
+    end
+    pcall(dofile, file)
+    hl.bind = bind
+  end
+  return found
+end
+
 local function shell_event(name)
   return function()
     hl.dispatch(hl.dsp.event(name))
@@ -957,6 +978,10 @@ if windows_layout_on then
     local found, keyboard = pcall(require, "default.hypr.keyboard")
     windows_key("SUPER + " .. (found and keyboard.key("PERIOD") or "PERIOD"), "Emojis",
       function() hl.exec_cmd("omarchy-shell shell toggle omarchy.emojis") end)
+  end
+  -- Super + Shift + S: a snip (Snip.qml), as Windows has it.
+  if setting("keys.snip", true) then
+    windows_key("SUPER + SHIFT + S", "Snip the screen", shell_event("windows-like-snip"), regional_key("SUPER + SHIFT + S"))
   end
   -- Alt + Tab: the switcher, with a picture of each window (WindowsLike.qml),
   -- while Alt is held; letting go of Alt picks. Omarchy's looks keep cycling.
@@ -1091,6 +1116,8 @@ end
 -- The snap preview, layout picker and snap assist (WindowsLike.qml) fade
 -- themselves; Hyprland's layer fade would run on top of that.
 hl.layer_rule({ match = { namespace = "^windows-like$" }, no_anim = true, animation = "none" })
+-- The snip's bar is gone at once: fading, it would be in the picture.
+hl.layer_rule({ match = { namespace = "^windows-like-snip$" }, no_anim = true, animation = "none" })
 
 -- ---------- Tabs ----------
 

@@ -30,6 +30,13 @@ Menu {
         menu.x = at.x - leftInset
         menu.y = at.y - topInset
         menu.open()
+        settle.restart()
+    }
+    // Opens with no line lit: as its window appears Hyprland has the pointer
+    // somewhere else in it for a moment, and the line there stayed lit.
+    property Timer settle: Timer {
+        interval: 80
+        onTriggered: menu.currentIndex = -1
     }
 
     // Opens there in place of a menu this was chosen from (Show more

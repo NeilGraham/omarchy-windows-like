@@ -1276,6 +1276,8 @@ Item {
                 root.requestSnapshot("key");
             } else if (data.indexOf("windows-like-switch:") === 0) {
                 switcher.handle(data.slice("windows-like-switch:".length));
+            } else if (data === "windows-like-snip") {
+                snip.toggle();
             }
         }
     }
@@ -1673,6 +1675,11 @@ Item {
     onOpenedChanged: if (root.opened) root.overlayMade = true
     onDragOverlayChanged: if (root.dragOverlay) root.overlayMade = true
 
+    // Super + Shift + S (Snip.qml).
+    Snip {
+        id: snip
+        host: root
+    }
     // Alt + Tab (Switcher.qml).
     Switcher {
         id: switcher

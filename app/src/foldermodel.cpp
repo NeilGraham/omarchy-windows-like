@@ -2,6 +2,7 @@
 
 #include "desktopentry.h"
 #include "drives.h"
+#include "foldergroups.h"
 
 #include <QCollator>
 #include <QDir>
@@ -77,7 +78,7 @@ QString tildeFolder(const QString &path) {
 
 } // namespace
 
-FolderModel::FolderModel(QObject *parent) : QAbstractListModel(parent) {
+FolderModel::FolderModel(QObject *parent) : QAbstractListModel(parent), m_layout(new GroupLayout(this)) {
     m_reloadSoon.setSingleShot(true);
     m_reloadSoon.setInterval(150);
     connect(&m_reloadSoon, &QTimer::timeout, this, [this] {
@@ -344,6 +345,38 @@ void FolderModel::setSortDescending(bool descending) {
     applyRows(filtered(m_all), true);
 }
 
+QAbstractListModel *FolderModel::layout() const { return m_layout; }
+
+void FolderModel::setGroupKey(const QString &key) {
+    static const QStringList keys{"", "name", "modified", "type", "size"};
+    if (key == m_groupKey || !keys.contains(key))
+        return;
+    m_groupKey = key;
+    applyRows(filtered(m_all), false);
+    emit optionsChanged();
+}
+
+void FolderModel::setGroupDescending(bool descending) {
+    if (descending == m_groupDescending)
+        return;
+    m_groupDescending = descending;
+    emit optionsChanged();
+    if (!m_groupKey.isEmpty())
+        applyRows(filtered(m_all), false);
+}
+
+void FolderModel::findGroups() {
+    m_groups.clear();
+    if (m_groupKey.isEmpty())
+        return;
+    const FolderGrouper grouper(m_groupKey);
+    for (int i = 0; i < m_rows.size(); ++i) {
+        if (i == 0 || grouper.compare(m_rows.at(i - 1), m_rows.at(i)) != 0)
+            m_groups << Group{grouper.id(m_rows.at(i)), grouper.label(m_rows.at(i)), i, 0};
+        ++m_groups.last().count;
+    }
+}
+
 void FolderModel::setKinds(const QStringList &kinds) {
     if (kinds == m_kinds)
         return;
@@ -447,7 +480,12 @@ void FolderModel::sortEntries(QList<Entry> &entries) const {
     const QCollator collator = FolderModel::collator();
     const QString key = m_sortKey;
     const bool descending = m_sortDescending;
+    const FolderGrouper grouper(m_groupKey);
+    const bool grouped = !m_groupKey.isEmpty(), groupsDescending = m_groupDescending;
     std::stable_sort(entries.begin(), entries.end(), [&](const Entry &a, const Entry &b) {
+        if (grouped)
+            if (const int order = grouper.compare(a, b))
+                return groupsDescending ? order > 0 : order < 0;
         if (a.dir != b.dir)
             return a.dir;
         int order = 0;
@@ -506,9 +544,11 @@ void FolderModel::list(bool samePath) {
 }
 
 void FolderModel::applyRows(QList<Entry> rows, bool keepPlace) {
-    if (!keepPlace || m_rows.isEmpty() || rows.isEmpty()) {
+    // Grouped, the layout keeps the place itself.
+    if (!keepPlace || m_rows.isEmpty() || rows.isEmpty() || !m_groupKey.isEmpty()) {
         beginResetModel();
         m_rows = rows;
+        findGroups();
         endResetModel();
         emit countChanged();
         return;
@@ -566,6 +606,7 @@ void FolderModel::startSearch() {
     m_all.clear();
     beginResetModel();
     m_rows.clear();
+    m_groups.clear();
     endResetModel();
     emit countChanged();
     m_searching = true;
@@ -654,6 +695,11 @@ void FolderModel::addFound(const QList<Entry> &found) {
         if (accepts(entry))
             shown << entry;
     }
+    // Grouped, each goes under its heading.
+    if (!shown.isEmpty() && !m_groupKey.isEmpty()) {
+        applyRows(filtered(m_all), true);
+        return;
+    }
     if (!shown.isEmpty()) {
         beginInsertRows({}, int(m_rows.size()), int(m_rows.size() + shown.size()) - 1);
         m_rows << shown;
@@ -681,6 +727,8 @@ int FolderModel::exchange(int other) {
     was.error = m_error;
     was.sortKey = m_sortKey;
     was.sortDescending = m_sortDescending;
+    was.groupKey = m_groupKey;
+    was.groupDescending = m_groupDescending;
     was.showHidden = m_showHidden;
     was.searching = m_searching;
     was.searchLimited = m_searchLimited;
@@ -694,6 +742,8 @@ int FolderModel::exchange(int other) {
     Parked next;
     next.sortKey = m_sortKey;
     next.sortDescending = m_sortDescending;
+    next.groupKey = m_groupKey;
+    next.groupDescending = m_groupDescending;
     next.showHidden = m_showHidden;
     if (m_parked.contains(other))
         next = m_parked.take(other);
@@ -707,6 +757,8 @@ int FolderModel::exchange(int other) {
     m_error = next.error;
     m_sortKey = next.sortKey;
     m_sortDescending = next.sortDescending;
+    m_groupKey = next.groupKey;
+    m_groupDescending = next.groupDescending;
     m_kinds = next.kinds;
     m_searching = next.searching;
     m_searchLimited = next.searchLimited;
@@ -719,6 +771,10 @@ int FolderModel::exchange(int other) {
     // Hidden items are shown or not in every tab alike.
     if (next.showHidden != m_showHidden && !searchAgain)
         m_rows = filtered(m_all);
+    // Those found meanwhile each go under their heading.
+    else if (!next.late.isEmpty() && !m_groupKey.isEmpty())
+        m_rows = filtered(m_all);
+    findGroups();
     endResetModel();
     emit pathChanged();
     emit searchChanged();

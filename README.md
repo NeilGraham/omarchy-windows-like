@@ -393,6 +393,12 @@ Omarchy's layouts keep Omarchy's own):
   `control`, `ms-settings:display`, `notepad`, `calc`, `appwiz.cpl`.
 - **Super + .** opens the emoji picker (Omarchy's, as Super + Ctrl + E does;
   `keys.emoji`).
+- **Super + Shift + S** snips the screen: a small bar offers **Rectangle**,
+  **Window** and **Full screen** (the pointer, the arrows and Enter, or R, W
+  and F; Escape leaves it). The picture goes on the clipboard and into the
+  screenshots folder, and a click on the notification opens it to draw on.
+  All of that is Omasnap's, Omarchy's screenshot tool, which stays on Print;
+  `keys.snip` turns it off. Omarchy's layouts keep the key's web app (Maps).
 
 **The pointer stays where it is** on a Windows workspace, as on Windows: a
 window that opens or is focused doesn't carry it to its middle
@@ -745,6 +751,7 @@ python -I tests/test_minimized_activate.py
 python -I tests/test_windows_keys.py
 python -I tests/test_notification_centre.py native/drag-events/drag-events.so
 node tests/notices.test.js
+python -I tests/test_snip.py
 python -I tests/test_jump_list.py
 python -I tests/test_multi_monitor.py
 python -I tests/test_keys.py native/drag-events/drag-events.so

@@ -11,6 +11,7 @@
 #include <functional>
 #include <memory>
 
+class FileDrag;
 class QMimeData;
 
 // File Explorer's side of things that aren't a folder's list: the clipboard
@@ -30,6 +31,8 @@ class Explorer : public QObject {
     Q_PROPERTY(QString jobText READ jobText NOTIFY jobChanged)
     // 0 to 1, or -1 while what there is to do is still being counted.
     Q_PROPERTY(double jobProgress READ jobProgress NOTIFY jobChanged)
+    // Files dragged between windows (filedrag.h).
+    Q_PROPERTY(QObject *drag READ drag CONSTANT)
 
 public:
     struct Tools {
@@ -57,6 +60,7 @@ public:
     bool busy() const { return m_running != nullptr; }
     QString jobText() const;
     double jobProgress() const;
+    QObject *drag() const;
 
     // Settings: view, sort, hidden items, extensions, panes.
     Q_INVOKABLE QVariant setting(const QString &key, const QVariant &fallback = {}) const;
@@ -183,6 +187,7 @@ private:
     QString create(const QString &folder, const QString &name, bool file);
 
     Tools m_tools;
+    FileDrag *m_drag;
     QStringList m_clipPaths;
     bool m_clipCut = false;
     QString m_lastError;

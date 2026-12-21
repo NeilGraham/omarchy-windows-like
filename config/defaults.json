@@ -68,6 +68,9 @@
     "scrollUnfocused": true,
     "taskManager": true
   },
+  "keys": {
+    "snip": true
+  },
   "files": {
     "fileManager": "explorer"
   },
