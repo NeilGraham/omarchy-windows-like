@@ -48,7 +48,7 @@ ApplicationWindow {
     minimumHeight: 260
     visible: true
     // "… Info" floats on any workspace (hypr/windows-like.lua).
-    title: qsTr("%1 Info").arg(drive ? drive.title : several ? qsTr("%n item(s)", "", paths.length) : (facts.name || explorer.nameOf(path)))
+    title: qsTr("%1 Info").arg(drive ? drive.title : several ? qsTr("%n item(s)", "", paths.length) : (facts.label || facts.name || explorer.nameOf(path)))
     color: theme.window
     background: Rectangle { color: theme.window }
 
@@ -94,10 +94,12 @@ ApplicationWindow {
     // selected, as in File Explorer; Enter or a click away keeps it, Esc not.
     function startRename() {
         renameError = ""
-        nameEdit.text = facts.name || ""
+        // A shortcut by the Name it shows (Shortcuts.rename).
+        const label = facts.isLink ? "" : facts.label || ""
+        nameEdit.text = label || facts.name || ""
         nameEdit.visible = true
         nameEdit.forceActiveFocus()
-        const dot = facts.isDir ? -1 : nameEdit.text.lastIndexOf(".")
+        const dot = facts.isDir || label !== "" ? -1 : nameEdit.text.lastIndexOf(".")
         nameEdit.select(0, dot > 0 ? dot : nameEdit.text.length)
     }
 
@@ -108,10 +110,11 @@ ApplicationWindow {
         const wanted = nameEdit.text.trim()
         if (!keep || wanted === "" || wanted === facts.name)
             return
-        const error = explorer.rename(path, wanted)
+        const shortcut = fileActions.shortcuts.rename(path, wanted)
+        const error = shortcut.handled ? shortcut.error : explorer.rename(path, wanted)
         renameError = error
         if (error === "") {
-            path = explorer.parentOf(path) + "/" + wanted
+            path = shortcut.path || explorer.parentOf(path) + "/" + wanted
             load()
         }
     }
@@ -166,7 +169,8 @@ ApplicationWindow {
                      [qsTr("Contains"), f.isDir && measured ? contains(measured) : ""],
                      [qsTr("Where"), f.folder],
                      [qsTr("Link to"), f.isLink ? f.linkTarget : ""],
-                     [qsTr("Opens with"), f.isDir ? "" : inspected ? (inspected.opensWith || qsTr("Nothing set")) : "…"],
+                     [qsTr("Target"), f.shortcutTarget],
+                     [qsTr("Opens with"), f.isDir || f.shortcutTarget ? "" : inspected ? (inspected.opensWith || qsTr("Nothing set")) : "…"],
                      [qsTr("Created"), f.created || qsTr("Not recorded by this drive")],
                      [qsTr("Modified"), f.modified],
                      [qsTr("Last opened"), f.accessed],
@@ -293,6 +297,7 @@ ApplicationWindow {
                     isDir: info.single && info.facts.isDir === true
                     isImage: info.single && info.facts.isImage === true
                     isLink: info.single && info.facts.isLink === true
+                    appIcon: info.single ? info.facts.appIcon || "" : ""
                     path: info.single ? info.path : ""
                     thumbnail: true
                 }
@@ -312,7 +317,8 @@ ApplicationWindow {
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: !nameEdit.visible
-                                text: info.drive ? info.drive.title : info.several ? qsTr("%n item(s)", "", info.paths.length) : (info.facts.name || "")
+                                text: info.drive ? info.drive.title : info.several ? qsTr("%n item(s)", "", info.paths.length) : (info.facts.label || info.facts.name || "")
+                                textFormat: Text.PlainText
                                 font.pixelSize: 15
                                 font.weight: Font.DemiBold
                                 elide: Text.ElideMiddle

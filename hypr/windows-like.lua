@@ -894,6 +894,9 @@ local function show_desktop()
   desktop_shown[id] = { windows = windows, focused = active and tostring(active.address) or nil }
 end
 
+-- For Desktop in Start's right-click menu (Taskbar.qml).
+__windows_like_show_desktop = show_desktop
+
 if windows_layout_on then
   -- Super + M minimizes to the taskbar (Omarchy's minimize does nothing while
   -- its dock is off, as it is under the taskbar).
@@ -928,6 +931,32 @@ if windows_layout_on then
   -- (NotificationCentre.qml), as on Windows.
   if setting("keys.superN", true) and setting("taskbar.notificationCentre", true) then
     windows_key("SUPER + N", "Notification center", shell_event("windows-like-notifications"))
+  end
+  -- Super + X: Start's right-click menu, as Win + X (Taskbar.qml). Omarchy's
+  -- layouts keep it as their universal cut, sent as Omarchy sends it.
+  if setting("keys.quickMenu", true) then
+    windows_key("SUPER + X", "Quick menu", shell_event("windows-like-quick"), function()
+      hl.dispatch(hl.dsp.send_key_state({ mods = "CTRL", key = "X", state = "down" }))
+      hl.timer(function()
+        hl.dispatch(hl.dsp.send_key_state({ mods = "CTRL", key = "X", state = "up" }))
+      end, { timeout = 50, type = "oneshot" })
+    end)
+  end
+  -- Super + R: the Run box, which comes with Settings; without it, and on
+  -- Omarchy's layouts, which leave the key free, it is the app's.
+  if setting("keys.run", true) then
+    local app = io.open("/usr/share/applications/windows-like-settings.desktop", "r")
+    if app then
+      app:close()
+      windows_key("SUPER + R", "Run", function() hl.exec_cmd("uwsm-app -- windows-like-settings --run") end)
+    end
+  end
+  -- Super + . is Windows' emoji panel: Omarchy's own, which its Super + Ctrl +
+  -- E opens. Omarchy leaves the key free, so its layouts leave it to the app.
+  if setting("keys.emoji", true) then
+    local found, keyboard = pcall(require, "default.hypr.keyboard")
+    windows_key("SUPER + " .. (found and keyboard.key("PERIOD") or "PERIOD"), "Emojis",
+      function() hl.exec_cmd("omarchy-shell shell toggle omarchy.emojis") end)
   end
   -- Alt + Tab: the switcher, with a picture of each window (WindowsLike.qml),
   -- while Alt is held; letting go of Alt picks. Omarchy's looks keep cycling.

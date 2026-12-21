@@ -13,6 +13,9 @@ Item {
     property bool isDir: kind === "folder"
     property bool isLink: false
     property bool isImage: false
+    // A shortcut to a program or a web address: its own icon (FolderModel).
+    property string appIcon: ""
+    readonly property bool shortcut: isLink || appIcon !== ""
     property string path: ""
     // desktop, documents, downloads, music, pictures, videos, programs, home
     property string special: isDir && path !== "" ? specialOf(path) : ""
@@ -66,7 +69,7 @@ Item {
 
     Icon {
         anchors.centerIn: parent
-        visible: !root.showThumb && (root.drive !== null || !root.isDir)
+        visible: !root.showThumb && !own.visible && (root.drive !== null || !root.isDir)
         size: root.size
         path: root.drive ? Icons.forItem(root.drive) : FeIcons.forKind(root.kind)
         color: root.drive ? theme.accent : FeIcons.tone(theme, root.kind)
@@ -89,12 +92,31 @@ Item {
         path: root.special === "home" ? FeIcons.home : Icons.forItem({ kind: "folder", folder: root.special })
         color: theme.accent
     }
-    Icon {
-        visible: root.isLink
+    Image {
+        id: own
+        anchors.fill: parent
+        visible: root.appIcon !== "" && status === Image.Ready
+        source: root.appIcon !== "" ? "image://icon/" + root.appIcon : ""
+        sourceSize: Qt.size(Math.ceil(root.size * 2), Math.ceil(root.size * 2))
+        fillMode: Image.PreserveAspectFit
+    }
+    // A shortcut's arrow, on a corner of its own as Windows', so it is seen
+    // over any icon and any wallpaper.
+    Rectangle {
+        visible: root.shortcut
         anchors.left: parent.left
         anchors.bottom: parent.bottom
-        size: Math.max(10, root.size * 0.45)
-        path: FeIcons.link
-        color: theme.foreground
+        width: Math.max(10, Math.min(22, Math.round(root.size * 0.36)))
+        height: width
+        radius: Math.min(3, theme.radius)
+        color: theme.card
+        border.width: root.size >= 32 ? 1 : 0
+        border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.3)
+        Icon {
+            anchors.centerIn: parent
+            size: parent.width - 1
+            path: "M6 18L17 7 M8.5 6.5h9v9"
+            color: theme.accent
+        }
     }
 }

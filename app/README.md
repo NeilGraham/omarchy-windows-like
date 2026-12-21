@@ -487,6 +487,26 @@ which opens the window (with the file selected) and goes after a minute idle.
 Omarchy's Super + Shift + F (and Super + Alt + Shift + F, in the focused
 terminal's folder) open File Explorer too.
 
+**Shortcuts.** **New › Shortcut**, here and on the desktop, is Windows' Create
+Shortcut wizard: what to open (a file, a folder, a program or a command with
+its arguments, or a web address; **Browse…** picks one), then its name. A file
+or a folder gets a link; a program or an address a `.desktop` file, with the
+program's own icon when it is installed. Both show with an arrow in the corner,
+and the `.desktop` ones by their name, which F2 changes. Opening one starts the
+program (`gio launch`) or the browser; Get Info has its target. A `.desktop`
+file that isn't executable, as a downloaded one isn't, shows as the plain file
+it is and **asks before it runs anything**, with the command it would run:
+*Allow launching* makes it executable, and it isn't asked about again. (Those
+installed in an `applications` folder are trusted. A web shortcut opens only
+http and https addresses.)
+
+**The Run box** (`windows-like-settings --run`, Super + R on a Windows
+workspace) is Windows' Win + R, at the bottom left of the screen in use. What is
+typed is read as the shortcut wizard reads it; a command's words go to the
+program as they are, never through a shell, and one that has no window runs in
+a terminal. The last 26 are kept in
+`~/.local/state/omarchy-windows-like/run-history.json`.
+
 **Open and Save As dialogs.** With File Explorer picked, every app's file
 dialog is File Explorer, laid out as Windows' Open and Save As: the address
 row, the navigation pane and the folder, and at the bottom the file name, the
@@ -550,8 +570,8 @@ in show at once.
 - **Right-click the desktop** for Windows 11's menu: **View** (Large, Medium,
   Small icons, Ctrl + Shift + 2/3/4; Auto arrange icons; Align icons to grid;
   Show desktop icons), **Sort by** (Name, Size, Item type, Date modified:
-  lined up once, as Windows does), Refresh, Paste, **New** (Folder, Text
-  Document, Compressed (zipped) Folder, placed where you right-clicked and
+  lined up once, as Windows does), Refresh, Paste, **New** (Folder,
+  Shortcut, Text Document, Compressed (zipped) Folder, placed where you right-clicked and
   named at once), **Explore background** (Omarchy's background picker),
   **Next background**, **Display settings**, **Personalize**, your editors and
   Open in Terminal, and **Show more options** (the classic menu).
@@ -565,7 +585,7 @@ The shell plugin starts it on a bottom layer (layer-shell) of every screen and
 again if it stops; **Personalization > Desktop icons** turns it off
 (`desktop.enabled`). Where the icons are and the View choices are kept with
 File Explorer's in `file-explorer.ini`, under `[desktop]` (`screen=` picks
-the screen for the icons). Not there: Shortcut and Bitmap image under New,
+the screen for the icons). Not there: Bitmap image under New,
 and dragging files in from other apps.
 
 ## Task Manager

@@ -1,5 +1,6 @@
 #include "foldermodel.h"
 
+#include "desktopentry.h"
 #include "drives.h"
 
 #include <QCollator>
@@ -137,6 +138,7 @@ QVariant FolderModel::data(const QModelIndex &index, int role) const {
     case CreatedTextRole: return e.created.isValid() ? QLocale().toString(e.created, QLocale::ShortFormat) : QString();
     case OwnerRole: return userName(e.uid);
     case PermissionsRole: return permissionText(e.mode);
+    case AppIconRole: return e.appIcon;
     }
     return {};
 }
@@ -148,7 +150,7 @@ QHash<int, QByteArray> FolderModel::roleNames() const {
             {ModifiedTextRole, "modifiedText"}, {TypeTextRole, "typeText"}, {MimeRole, "mime"},
             {KindRole, "kind"},         {LocationRole, "location"},       {IsImageRole, "isImage"},
             {SuffixRole, "suffix"},       {CreatedRole, "created"},         {CreatedTextRole, "createdText"},
-            {OwnerRole, "owner"},       {PermissionsRole, "permissions"}};
+            {OwnerRole, "owner"},       {PermissionsRole, "permissions"}, {AppIconRole, "appIcon"}};
 }
 
 QVariantMap FolderModel::get(int row) const {
@@ -212,6 +214,11 @@ FolderModel::Entry FolderModel::entryFor(const QFileInfo &info, const QMimeDatab
             e.typeText = e.suffix.isEmpty() ? tr("File") : tr("%1 File").arg(e.suffix.toUpper());
         e.size = info.size();
         e.image = drawable().contains(e.mime);
+        if (const DesktopEntry::Shown shown = DesktopEntry::shown(info); !shown.label.isEmpty()) {
+            e.label = shown.label;
+            e.appIcon = shown.icon;
+            e.typeText = tr("Shortcut");
+        }
     }
     e.kind = kindOf(e.mime, e.dir);
     return e;
@@ -239,6 +246,8 @@ QString FolderModel::kindOf(const QString &mime, bool dir) {
 }
 
 QString FolderModel::displayName(const Entry &entry, bool showExtensions) {
+    if (!entry.label.isEmpty())
+        return entry.label;
     if (showExtensions || entry.dir || entry.suffix.isEmpty())
         return entry.name;
     const QString base = entry.name.left(entry.name.size() - entry.suffix.size() - 1);
@@ -451,7 +460,7 @@ void FolderModel::sortEntries(QList<Entry> &entries) const {
         else if (key == "size")
             order = a.size < b.size ? -1 : a.size > b.size ? 1 : 0;
         if (order == 0)
-            order = collator.compare(a.name, b.name);
+            order = collator.compare(a.label.isEmpty() ? a.name : a.label, b.label.isEmpty() ? b.name : b.label);
         if (order == 0)
             order = QString::compare(a.path, b.path);
         return descending ? order > 0 : order < 0;

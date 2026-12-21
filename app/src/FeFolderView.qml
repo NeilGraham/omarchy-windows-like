@@ -368,11 +368,13 @@ FocusScope {
         renameField.x = iconLayout ? Math.max(4, Math.min(at.x + label.width / 2 - renameField.width / 2, fv.width - renameField.width - 4)) : at.x - 6
         renameField.y = at.y + label.height / 2 - renameField.height / 2
         const entry = folder.get(i)
-        renameField.text = entry.name
+        // A shortcut by the Name it shows (Shortcuts.rename).
+        const name = entry.appIcon !== "" && !entry.isLink ? entry.displayName : entry.name
+        renameField.text = name
         renameField.forceActiveFocus()
         // The name without its extension, as Windows selects it.
-        const dot = entry.isDir ? -1 : entry.name.lastIndexOf(".")
-        renameField.select(0, dot > 0 ? dot : entry.name.length)
+        const dot = entry.isDir || name !== entry.name ? -1 : name.lastIndexOf(".")
+        renameField.select(0, dot > 0 ? dot : name.length)
     }
 
     function finishRename(keep) {
@@ -910,6 +912,7 @@ FocusScope {
                     required property bool isLink
                     required property bool hidden
                     required property string kind
+                    required property string appIcon
                     readonly property Item nameItem: nameLabel
                     width: fv.rowWidth
                     height: fv.rowHeight
@@ -934,6 +937,7 @@ FocusScope {
                                 size: 18
                                 kind: row.kind
                                 isLink: row.isLink
+                                appIcon: row.appIcon
                                 path: row.path
                             }
                             Label {
@@ -944,6 +948,7 @@ FocusScope {
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: row.displayName
+                                textFormat: Text.PlainText
                                 elide: Text.ElideRight
                                 font.pixelSize: 13
                                 opacity: fv.renaming === row.path ? 0 : 1
@@ -1004,6 +1009,7 @@ FocusScope {
                     required property bool isImage
                     required property bool hidden
                     required property string kind
+                    required property string appIcon
                     required property string typeText
                     required property string sizeText
                     required property string modifiedText
@@ -1033,6 +1039,7 @@ FocusScope {
                             size: fv.iconSize
                             kind: cell.kind
                             isLink: cell.isLink
+                            appIcon: cell.appIcon
                             isImage: cell.isImage
                             path: cell.path
                             thumbnail: cell.iconLayout
@@ -1042,6 +1049,7 @@ FocusScope {
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
                             text: cell.displayName
+                            textFormat: Text.PlainText
                             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                             maximumLineCount: 2
                             elide: Text.ElideRight
@@ -1061,6 +1069,7 @@ FocusScope {
                             size: 18
                             kind: cell.kind
                             isLink: cell.isLink
+                            appIcon: cell.appIcon
                             path: cell.path
                         }
                         Label {
@@ -1068,6 +1077,7 @@ FocusScope {
                             anchors.verticalCenter: parent.verticalCenter
                             width: cell.width - 46
                             text: cell.displayName
+                            textFormat: Text.PlainText
                             elide: Text.ElideRight
                             font.pixelSize: 13
                             opacity: fv.renaming === cell.path ? 0 : 1
@@ -1085,6 +1095,7 @@ FocusScope {
                             size: fv.iconSize
                             kind: cell.kind
                             isLink: cell.isLink
+                            appIcon: cell.appIcon
                             isImage: cell.isImage
                             path: cell.path
                             thumbnail: fv.mode === "tiles"
@@ -1097,6 +1108,7 @@ FocusScope {
                                 id: tileName
                                 width: parent.width
                                 text: cell.displayName
+                                textFormat: Text.PlainText
                                 elide: Text.ElideRight
                                 font.pixelSize: 13
                                 opacity: fv.renaming === cell.path ? 0 : 1

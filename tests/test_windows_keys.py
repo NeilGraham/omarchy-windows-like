@@ -2,7 +2,7 @@
 maximized and back, minimized, on to the screen beside), Super + Shift +
 Left/Right move a window to the screen beside, Super + D shows the desktop
 and the windows again, Super + M minimizes, Super + E opens File Explorer
-(Files at This PC), Super + V the clipboard history, Super + N the notification centre, and Alt + Tab switches
+(Files at This PC), Super + V the clipboard history, Super + N the notification centre, Super + R the Run box, Super + . the emojis, and Alt + Tab switches
 windows: a quick one to the window before, held with a picture of each.
 
 hypr/windows-like.lua with Omarchy's workspace modes and WindowsLike.qml in a
@@ -172,6 +172,17 @@ with Nested(artifacts, extra_config=CONFIG, extra_env=ENV) as n:
   press(n, 'Super_L', 'n')
   assert n.custom('windows-like-notifications'), n.events[-10:]
   print('PASS: Super + N asks for the notification centre', flush=True)
+  calls.write_text('')
+  press(n, 'Super_L', 'r')
+  # (It comes with Settings.)
+  if os.path.exists('/usr/share/applications/windows-like-settings.desktop'):
+    assert calls.read_text() == 'uwsm-app -- windows-like-settings --run\n', calls.read_text()
+    print('PASS: Super + R opens the Run box', flush=True)
+
+  calls.write_text('')
+  press(n, 'Super_L', 'period')
+  assert calls.read_text() == 'omarchy-shell shell toggle omarchy.emojis\n', calls.read_text()
+  print('PASS: Super + . opens the emojis', flush=True)
 
   # Alt + Tab. Used last: c, then a (b is minimized).
   n.ctl('dispatch', f'hl.dsp.focus({{ window = "address:{a["address"]}" }})')
@@ -221,6 +232,24 @@ with Nested(artifacts, extra_config=CONFIG, extra_env=ENV) as n:
   assert n.client(left['address'])['at'][0] > n.client(right['address'])['at'][0], 'Super + Shift + Right swaps the tiles'
   press(n, 'Super_L', 'd')
   assert geo(n, left)[3] == '3' and geo(n, right)[3] == '3', 'Super + D minimizes nothing'
+  # Super + X cuts there: the window is sent Ctrl + X. On Windows, the menu.
+  got = n.scratch / 'got'
+  n.ctl('dispatch', 'hl.dsp.focus({ workspace = "3" })')
+  n.open_window(title='keys', app_id='keys', command=('sh', '-c', f'stty raw -echo; cat > {got}'))
+  before = len(n.custom('windows-like-quick'))
+  press(n, 'Super_L', 'x')
+  assert got.read_bytes() == b'\x18' and len(n.custom('windows-like-quick')) == before, got.read_bytes()
+  n.ctl('dispatch', 'hl.dsp.focus({ workspace = "1" })')
+  time.sleep(.4)
+  press(n, 'Super_L', 'x')
+  assert len(n.custom('windows-like-quick')) == before + 1, 'Super + X asks for the quick menu'
+  n.ctl('dispatch', 'hl.dsp.focus({ workspace = "3" })')
+  time.sleep(.4)
+  print('PASS: Super + X is the quick menu on a Windows workspace, and cuts elsewhere', flush=True)
+  calls.write_text('')
+  press(n, 'Super_L', 'r')
+  press(n, 'Super_L', 'period')
+  assert calls.read_text() == '', 'Super + R and Super + . are left to the app'
   before = active(n)
   keys(n, 'down Alt_L', 'tap Tab', 'wait 400')
   time.sleep(.2)

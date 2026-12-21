@@ -8,6 +8,7 @@ HEADERS += \
     src/backend.h \
     src/compat.h \
     src/desktopshell.h src/hyprfocus.h \
+    src/desktopentry.h \
     src/drives.h \
     src/explorer.h \
     src/fileactions.h \
@@ -27,7 +28,9 @@ HEADERS += \
     src/procfs.h \
     src/rowmodel.h \
     src/services.h \
+    src/runbox.h \
     src/setup.h \
+    src/shortcuts.h \
     src/systools.h \
     src/areas.h \
     src/theme.h \
@@ -38,6 +41,7 @@ SOURCES += \
     src/backend.cpp \
     src/compat.cpp \
     src/desktopshell.cpp \
+    src/desktopentry.cpp \
     src/drives.cpp \
     src/explorer.cpp \
     src/fileactions.cpp \
@@ -57,7 +61,9 @@ SOURCES += \
     src/procfs.cpp \
     src/rowmodel.cpp \
     src/services.cpp \
+    src/runbox.cpp \
     src/setup.cpp \
+    src/shortcuts.cpp \
     src/systools.cpp \
     src/theme.cpp \
     src/translator.cpp

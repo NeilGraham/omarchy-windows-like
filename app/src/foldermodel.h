@@ -47,7 +47,8 @@ public:
     enum Role {
         NameRole = Qt::UserRole + 1, DisplayNameRole, PathRole, IsDirRole, IsLinkRole, HiddenRole, SizeRole,
         SizeTextRole, ModifiedRole, ModifiedTextRole, TypeTextRole, MimeRole, KindRole, LocationRole,
-        IsImageRole, SuffixRole, CreatedRole, CreatedTextRole, OwnerRole, PermissionsRole
+        IsImageRole, SuffixRole, CreatedRole, CreatedTextRole, OwnerRole, PermissionsRole,
+        AppIconRole
     };
 
     struct Entry {
@@ -56,9 +57,12 @@ public:
         qint64 size = -1;
         QDateTime modified, created;
         uint uid = 0, mode = 0;
+        // A shortcut that is a .desktop file: its Name and its icon (desktopentry.h).
+        QString label, appIcon;
         bool operator==(const Entry &o) const {
             return path == o.path && name == o.name && size == o.size && modified == o.modified && mime == o.mime
                    && created == o.created && uid == o.uid && mode == o.mode
+                   && label == o.label && appIcon == o.appIcon
                    && dir == o.dir && link == o.link && hidden == o.hidden && location == o.location;
         }
     };
