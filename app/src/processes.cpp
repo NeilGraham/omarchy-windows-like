@@ -1,4 +1,5 @@
 #include "processes.h"
+#include "hyprfocus.h"
 #include "filemanager.h"
 
 #include <QCoreApplication>
@@ -959,12 +960,7 @@ void Processes::focusWindow(const QString &address) {
 }
 
 QString Processes::focusLua(const QString &selector) {
-    // The same wrapping as keepPointer in the taskbar's TaskbarModel.js.
-    return QString("local c = hl.get_config('cursor.no_warps'); local s = hl.get_config('cursor.warp_on_change_workspace'); "
-                   "hl.config({ cursor = { no_warps = true, warp_on_change_workspace = 0 } }); "
-                   "local ok, err = pcall(function() hl.dispatch(hl.dsp.focus({ window = \"%1\" })) end); "
-                   "hl.config({ cursor = { no_warps = c, warp_on_change_workspace = s } }); "
-                   "if not ok then error(err) end").arg(selector);
+    return hyprFocusLua(selector);
 }
 
 void Processes::setError(const QString &error) {

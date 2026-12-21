@@ -509,6 +509,8 @@ in show at once.
 - The keys File Explorer has: Delete, Shift + Delete, Ctrl + C, X, V, A,
   Ctrl + Shift + N, Enter, Alt + Enter, Ctrl + Shift + C, F5, Shift + F10.
 - Double-click empty space for Omarchy's background picker, as before.
+- A click on the desktop gives it the keyboard; it goes back to your windows as
+  the pointer leaves, or as a window is clicked, opened or brought forward.
 
 The shell plugin starts it on a bottom layer (layer-shell) of every screen and
 again if it stops; **Personalization > Desktop icons** turns it off

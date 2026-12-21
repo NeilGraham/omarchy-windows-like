@@ -203,6 +203,10 @@ SEdgeHit edgeAt(const Vector2D &pos) {
   if (!w || !validMapped(w) || !w->isFloating() || (w->backend().isX11() && w->backend().traits().overrideRedirect) ||
       Fullscreen::controller()->isFullscreen(w) || w->hasPopupAt(pos))
     return {};
+  // An open menu has the pointer to itself: no resize cursor on the edge of
+  // another window under it (or beside it), and no resize from there.
+  if (g_pSeatManager->m_seatGrab && !g_pSeatManager->m_seatGrab->accepts(w->resource()))
+    return {};
 
   const CBox box = outerBox(w);
   const double grab = w->presentation().borderSize() + *EXTENDGRAB;

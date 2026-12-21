@@ -136,6 +136,8 @@ public:
     static QString permissionText(uint mode);
 
 signals:
+    // Another program was started: a file opened, a terminal, a window.
+    void launched();
     void pinnedChanged();
     void clipboardChanged();
     void jobChanged();

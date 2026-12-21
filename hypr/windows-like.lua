@@ -707,10 +707,30 @@ end
 
 -- Only where windows are focused by a click: where the pointer passing over
 -- the fullscreen window focuses it, the window in front would be lost to that.
+--
+-- And on a Windows workspace the active window is the one in front, as on
+-- Windows, however it became active: a click raises it by itself, but a
+-- browser handed a link, or Settings asked for a page, only got the keyboard
+-- and stayed behind. Under a fullscreen window it stays where it is.
+local function raise_active(window)
+  local workspace = window and window.workspace
+  if not workspace or not window.floating or (window.fullscreen or 0) ~= 0 or layout_of(workspace.id) ~= "windows" then
+    return
+  end
+  for _, other in ipairs(hl.get_workspace_windows(workspace)) do
+    if (other.fullscreen or 0) >= 2 then
+      return
+    end
+  end
+  hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = "address:" .. window.address }))
+end
+
 hl.on("window.active", function()
   hl.timer(function()
     if hl.get_config("input.follow_mouse") ~= 1 then
-      __windows_like_fullscreen_front(hl.get_active_window())
+      local window = hl.get_active_window()
+      raise_active(window)
+      __windows_like_fullscreen_front(window)
     end
   end, { type = "oneshot", timeout = 1 })
 end)

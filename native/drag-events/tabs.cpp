@@ -1981,10 +1981,15 @@ void exit() {
   g_pending.reset();
 }
 
-void onMouseMove(const Vector2D &pos) {
+void onMouseMove(const Vector2D &at) {
+  // Tabs light up only under the pointer itself: not through a window, panel
+  // or open menu over them. A tab being dragged follows it anywhere.
+  auto pos = at;
+  if (!g_drag && std::ranges::any_of(g_bars, [&](const auto &b) { return b && b->visible() && b->boxGlobal().containsPoint(at); }) && !barAt(at))
+    pos = {-1, -1};
   const auto old = g_pointer;
   g_pointer = pos;
-  dragMotion(pos);
+  dragMotion(at);
   // The tooltip: the bar whose logo the pointer is on, if any.
   WP<CTabBar> onLogo;
   for (const auto &b : g_bars)

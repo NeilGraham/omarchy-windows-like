@@ -114,6 +114,8 @@ public:
     QList<QStringList> ran() const { return m_ran; }
 
 signals:
+    // Another program was started.
+    void launched();
     void favoritesChanged();
     void startPinsChanged();
     void busyChanged();

@@ -605,11 +605,12 @@ KeyboardPanel {
     return Quickshell.iconPath(item.icon, "application-x-executable")
   }
 
-  // The power symbol, drawn in the menu's text color: the icon theme's is
-  // dark, and all but disappears on a dark theme.
+  // The power symbol, drawn in the theme's accent as Settings' gear and the
+  // folders beside it are: the icon theme's is dark, and all but disappears
+  // on a dark theme.
   component PowerGlyph: Canvas {
     id: power
-    readonly property color ink: Commons.Color.popups.text
+    readonly property color ink: Commons.Color.accent
     readonly property real stroke: Math.max(1.6, width / 11)
     onInkChanged: requestPaint()
     onWidthChanged: requestPaint()
@@ -975,11 +976,12 @@ KeyboardPanel {
     id: line
     property string path
     property real size: 20
+    property color color: Commons.Color.popups.text
     width: size
     height: size
     preferredRendererType: Shape.CurveRenderer
     ShapePath {
-      strokeColor: Commons.Color.popups.text
+      strokeColor: line.color
       strokeWidth: 1.6 * 24 / line.size
       fillColor: "transparent"
       capStyle: ShapePath.RoundCap
@@ -1873,6 +1875,7 @@ KeyboardPanel {
               visible: !!parent.modelData.path
               anchors.centerIn: parent
               size: Style.space(19)
+              color: Commons.Color.accent
               path: parent.modelData.path || ""
             }
             PowerGlyph {

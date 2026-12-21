@@ -299,6 +299,8 @@ def file_explorer(screen):
     env['OWL_POPUP_DEBUG'] = '1'
   if os.environ.get('QT_LOGGING_RULES'):
     env['QT_LOGGING_RULES'] = os.environ['QT_LOGGING_RULES']
+  if os.environ.get('WAYLAND_DEBUG'):
+    env['WAYLAND_DEBUG'] = os.environ['WAYLAND_DEBUG']
   for name in ('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME', 'DISPLAY'):
     env.pop(name, None)
 

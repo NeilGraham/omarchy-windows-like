@@ -60,9 +60,12 @@
 #include <QQuickWindow>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QThread>
 #include <QUrl>
 #include <memory>
 
+#include <csignal>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #include "areas.h"
@@ -140,6 +143,45 @@ static QString argumentAfter(const QStringList &arguments, const QString &flag) 
     return value.startsWith("--") ? QString() : value;
 }
 
+// Whether a process has a window open, as Hyprland says (without Hyprland to
+// ask, it is taken to).
+static bool hasWindow(qint64 pid) {
+    QProcess hyprctl;
+    hyprctl.start("hyprctl", {"clients", "-j"});
+    if (!hyprctl.waitForFinished(1500) || hyprctl.exitCode() != 0)
+        return true;
+    const QJsonDocument clients = QJsonDocument::fromJson(hyprctl.readAllStandardOutput());
+    if (!clients.isArray())
+        return true;
+    for (const QJsonValue &client : clients.array())
+        if (client.toObject().value("pid").toInteger() == pid)
+            return true;
+    return false;
+}
+
+// The one already running, when it has no window: started while the graphics
+// memory was full, it goes on without one, and would keep every later start
+// from opening. Given a few seconds (it may only just be starting), then
+// ended; true when it is gone.
+static bool endWindowless(qint64 pid) {
+    if (pid <= 0 || pid == getpid())
+        return false;
+    for (int tries = 0; tries < 12; ++tries) {
+        if (hasWindow(pid))
+            return false;
+        QThread::msleep(250);
+    }
+    kill(pid_t(pid), SIGTERM);
+    for (int tries = 0; tries < 20; ++tries) {
+        if (kill(pid_t(pid), 0) != 0)
+            return true;
+        QThread::msleep(100);
+    }
+    kill(pid_t(pid), SIGKILL);
+    QThread::msleep(200);
+    return true;
+}
+
 static QString settingsServerName() {
     return QString("windows-like-settings-%1").arg(getuid());
 }
@@ -149,6 +191,10 @@ static bool forwardToRunning(const QString &serverName, const QString &page, con
     QLocalSocket socket;
     socket.connectToServer(serverName);
     if (!socket.waitForConnected(300))
+        return false;
+    ucred peer{};
+    socklen_t size = sizeof(peer);
+    if (getsockopt(int(socket.socketDescriptor()), SOL_SOCKET, SO_PEERCRED, &peer, &size) == 0 && endWindowless(peer.pid))
         return false;
     const QJsonObject ask{{"page", page}, {"setting", setting}};
     socket.write(QJsonDocument(ask).toJson(QJsonDocument::Compact) + "\n");
@@ -281,7 +327,10 @@ int main(int argc, char *argv[]) {
     QLockFile only((runtime.isEmpty() ? QDir::tempPath() : runtime) + "/windows-like-task-manager.lock");
     only.setStaleLockTime(0);
     const bool taskManagerShot = taskManager && app.arguments().contains("--screenshot");
-    if (taskManager && !taskManagerShot && !only.tryLock()) {
+    qint64 running = 0;
+    QString host, name;
+    if (taskManager && !taskManagerShot && !only.tryLock()
+        && !(only.getLockInfo(&running, &host, &name) && endWindowless(running) && only.tryLock(1000))) {
         QProcess::startDetached("hyprctl", {"eval", Processes::focusLua("class:^windows-like-task-manager$")});
         return 0;
     }
@@ -346,6 +395,8 @@ int main(int argc, char *argv[]) {
         engine.rootContext()->setContextProperty("drives", drives.get());
         engine.rootContext()->setContextProperty("explorer", explorer.get());
         engine.rootContext()->setContextProperty("folder", folder.get());
+        QObject::connect(explorer.get(), &Explorer::launched, desktopShell.get(), &DesktopShell::letGo);
+        QObject::connect(&fileActions, &FileActions::launched, desktopShell.get(), &DesktopShell::letGo);
         engine.load(QUrl("qrc:/Desktop.qml"));
         // The windows go first, while what their menus read is still there.
         QObject::connect(&app, &QCoreApplication::aboutToQuit, &engine, [&engine] {

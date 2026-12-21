@@ -18,8 +18,7 @@ void PopupPlacer::expect(qreal x, qreal y) {
     m_beside = false;
 }
 
-// The window everything is placed against: the app's own, under any menus.
-void PopupPlacer::expectBeside(QQuickItem *line) {
+void PopupPlacer::expectBeside(QQuickItem *line, qreal over, qreal up) {
     if (!line || !line->window())
         return;
     // The line in its menu's window: the submenu's parent surface, which
@@ -28,7 +27,10 @@ void PopupPlacer::expectBeside(QQuickItem *line) {
     // The line's top edge only: Qt's shell anchors to the rectangle's bottom
     // where it is asked for its top, so one pixel high is right either way.
     const QRect rect = inMenu.toAlignedRect();
-    m_rect = QRect(rect.x(), rect.y(), rect.width(), 1);
+    // Narrower than the line by `over` at each end, so the submenu lies that
+    // much over the menu on whichever side there is room.
+    const int in = qBound(0, qRound(over), qMax(0, rect.width() / 2 - 1));
+    m_rect = QRect(rect.x() + in, rect.y() - qRound(up), rect.width() - 2 * in, 1);
     m_pending = true;
     m_beside = true;
 }
@@ -56,8 +58,7 @@ bool PopupPlacer::eventFilter(QObject *watched, QEvent *event) {
                                                                                      : Qt::Edges(Qt::TopEdge | Qt::LeftEdge)));
             window->setProperty("_q_waylandPopupGravity", QVariant::fromValue(Qt::Edges(Qt::BottomEdge | Qt::RightEdge)));
             // xdg_positioner: slide_x 1, slide_y 2, flip_x 4, flip_y 8.
-            // (Hyprland slides a popup back onto the screen; it doesn't flip
-            // one, so a submenu without room on the right overlaps its menu.)
+            // Without room on the right a submenu opens on the left.
             window->setProperty("_q_waylandPopupConstraintAdjustment", 1u | 2u | 4u | 8u);
         }
     }

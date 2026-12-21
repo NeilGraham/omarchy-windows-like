@@ -116,6 +116,7 @@ bool FileActions::launch(const QString &program, const QStringList &arguments, c
         return true;
     }
     const QString first = command.takeFirst();
+    emit launched();
     return QProcess::startDetached(first, command, dir.isEmpty() ? QDir::homePath() : dir);
 }
 

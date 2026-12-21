@@ -7,7 +7,7 @@ TEMPLATE = app
 HEADERS += \
     src/backend.h \
     src/compat.h \
-    src/desktopshell.h \
+    src/desktopshell.h src/hyprfocus.h \
     src/drives.h \
     src/explorer.h \
     src/fileactions.h \

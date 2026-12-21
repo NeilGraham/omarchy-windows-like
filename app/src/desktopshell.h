@@ -1,8 +1,10 @@
 #pragma once
 
+#include <QHash>
 #include <QObject>
 #include <QStringList>
 
+class QLocalSocket;
 class QQuickWindow;
 
 // The desktop, as Windows has it: the files in the desktop folder as icons
@@ -43,11 +45,42 @@ public:
     Q_INVOKABLE void showInfo(const QStringList &paths);
     // A command, left to run (Next background, Display settings).
     Q_INVOKABLE void run(const QStringList &command);
+    // For a name to type or a question to answer.
+    Q_INVOKABLE void takeKeyboard(QQuickWindow *window);
+    Q_INVOKABLE void menuClosed();
+    // A name being typed or a menu open on it: the keyboard stays.
+    Q_INVOKABLE void setBusy(QQuickWindow *window, bool busy);
+    // The keyboard back to the window used last, or the one about to open;
+    // whether the desktop had it.
+    Q_INVOKABLE bool letGo();
+    bool hasKeyboard(QQuickWindow *window) const { return m_keyboards.value(window).held; }
 
 signals:
     void screensChanged();
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
+    // The keyboard is asked for with a click on the desktop, not kept: a
+    // layer that would take it always is given it by Hyprland whenever the
+    // pointer passes over the wallpaper, and a click in the window used
+    // before doesn't bring it back. Let go of as the pointer leaves (not
+    // while a name is typed or a menu is open), as something is opened, and
+    // as any window becomes the active one.
+    struct Keyboard {
+        bool held = false;
+        bool inside = false;
+        bool busy = false;
+        bool after = false; // once the menu opened with a right-click closes
+    };
+    void ask(QQuickWindow *window, bool held);
+    void letGoSoon(QQuickWindow *window);
+    void raise();
+    void watchActiveWindow();
+    QHash<QQuickWindow *, Keyboard> m_keyboards;
+    QLocalSocket *m_events = nullptr;
+    bool m_menuClosing = false;
     // Told only when the screens really change: a new list remakes every window.
     void screensMayHaveChanged();
     QString m_folder;

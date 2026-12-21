@@ -29,8 +29,9 @@ public:
     // belongs to (window coordinates).
     Q_INVOKABLE void expect(qreal x, qreal y);
     // The next popup window shown is a submenu of this line (an item in a
-    // menu's own window): beside it, on the left if there is no room.
-    Q_INVOKABLE void expectBeside(QQuickItem *line);
+    // menu's own window): beside it, on the left if there is no room, lying
+    // `over` the line's end and `up` above its top by that much.
+    Q_INVOKABLE void expectBeside(QQuickItem *line, qreal over = 0, qreal up = 0);
 
     bool eventFilter(QObject *watched, QEvent *event) override;
 

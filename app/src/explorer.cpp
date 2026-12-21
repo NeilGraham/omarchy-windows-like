@@ -522,6 +522,8 @@ bool Explorer::open(const QString &path) {
     QStringList arguments = m_tools.opener.mid(1);
     arguments << path;
     const bool ok = QProcess::startDetached(m_tools.opener.first(), arguments, QFileInfo(path).absolutePath());
+    if (ok)
+        emit launched();
     m_lastError = ok ? QString() : tr("Couldn't open %1.").arg(QFileInfo(path).fileName());
     return ok;
 }
@@ -534,12 +536,14 @@ bool Explorer::openTerminal(const QString &folder) {
     QStringList arguments;
     for (const QString &argument : m_tools.terminal.mid(1))
         arguments << QString(argument).replace("{dir}", folder);
+    emit launched();
     return QProcess::startDetached(m_tools.terminal.first(), arguments, folder);
 }
 
 bool Explorer::openWindow(const QString &path) {
     if (m_tools.newWindow.isEmpty())
         return false;
+    emit launched();
     return QProcess::startDetached(m_tools.newWindow.first(), m_tools.newWindow.mid(1) << path);
 }
 

@@ -12,6 +12,9 @@ Menu {
     // Room around the card for its shadow (the popup's own window is that much bigger).
     readonly property int shade: 12
     readonly property color ink: theme.foreground
+    // Read as the menu opens: a submenu is made before "theme" can be.
+    property real lineRadius: 4
+    onAboutToShow: lineRadius = Math.min(4, theme.radius)
 
     // Opens with the card's corner at (x, y) of item, as a right-click
     // menu opens under the pointer: what popup(item, x, y) gets wrong for a

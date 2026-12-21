@@ -37,6 +37,14 @@ Window {
         layoutLater.restart()
     }
 
+    // The keyboard stays with the desktop while these are up (DesktopShell).
+    readonly property bool menuOpen: itemMenus.opened || desktopMenu.visible || classicDesktopMenu.visible
+    onMenuOpenChanged: if (!menuOpen) desktop.menuClosed()
+    readonly property bool typing: renaming !== "" || confirm.visible
+    readonly property bool busy: typing || menuOpen
+    onBusyChanged: desktop.setBusy(win, busy)
+    onTypingChanged: if (typing) desktop.takeKeyboard(win)
+
     // ---------- Settings ----------
 
     function flag(key, fallback) {
@@ -631,7 +639,10 @@ Window {
                         font.pixelSize: win.metrics.font
                         topPadding: 2
                         bottomPadding: 2
-                        onVisibleChanged: if (visible) {
+                        // (A new thing's icon comes with its name to type.)
+                        onVisibleChanged: if (visible) begin()
+                        Component.onCompleted: if (visible) begin()
+                        function begin() {
                             text = tile.modelData.name
                             forceActiveFocus()
                             // The name without its extension, as Windows selects it.

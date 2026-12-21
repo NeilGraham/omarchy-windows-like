@@ -13,6 +13,9 @@ MenuItem {
     property string appIcon: ""
     property string hint: ""
     readonly property color ink: Material.foreground
+    // Not the theme itself: the lines a menu makes for its submenus are made
+    // before "theme" can be read there.
+    readonly property color lit: Material.accent
     // A submenu's own icon (FeSubMenu).
     readonly property string pathShown: subMenu && subMenu.iconPath !== undefined ? subMenu.iconPath : iconPath
 
@@ -46,7 +49,7 @@ MenuItem {
                 anchors.centerIn: parent
                 visible: line.appIcon === "" && line.pathShown !== ""
                 path: line.pathShown
-                color: theme ? theme.accent : "transparent"
+                color: line.lit
                 size: 17
             }
             Image {
@@ -59,7 +62,7 @@ MenuItem {
                 anchors.centerIn: parent
                 visible: line.checkable && line.checked && line.pathShown === "" && line.appIcon === ""
                 path: "M5 12.5l4.5 4.5L19 7.5"
-                color: theme ? theme.accent : "transparent"
+                color: line.lit
                 size: 15
             }
         }
@@ -78,13 +81,12 @@ MenuItem {
         }
     }
     indicator: Item {}
-    // (The theme is checked before it is read: lines a menu drops are read
-    // once more after their context has gone.)
     // Its submenu opens beside it: told while the line is lit, before Qt
     // shows the submenu's window (popups places windows of their own).
     function placeSubMenu() {
         if (line.subMenu && typeof popups !== "undefined" && line.subMenu.popupType === Popup.Window)
-            popups.expectBeside(line)
+            // Its card a little over this menu's, as Windows 11 has it.
+            popups.expectBeside(line, line.subMenu.leftInset + 2, line.subMenu.topInset)
     }
     onHighlightedChanged: if (highlighted) placeSubMenu()
     onHoveredChanged: if (hovered) placeSubMenu()
@@ -95,7 +97,7 @@ MenuItem {
         implicitHeight: 36
         x: 4
         width: parent.width - 8
-        radius: theme ? Math.min(4, theme.radius) : 4
+        radius: line.menu && line.menu.lineRadius !== undefined ? line.menu.lineRadius : 4
         color: Qt.rgba(line.ink.r, line.ink.g, line.ink.b, line.down ? 0.12 : line.highlighted || line.hovered ? 0.08 : 0)
     }
 }
