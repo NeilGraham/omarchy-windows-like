@@ -924,6 +924,11 @@ if windows_layout_on then
     windows_key("SUPER + V", "Clipboard history", function() hl.exec_cmd("omarchy-shell shell toggle omarchy.clipboard") end,
       o.universal_paste)
   end
+  -- Super + N opens the notification centre behind the clock
+  -- (NotificationCentre.qml), as on Windows.
+  if setting("keys.superN", true) and setting("taskbar.notificationCentre", true) then
+    windows_key("SUPER + N", "Notification center", shell_event("windows-like-notifications"))
+  end
   -- Alt + Tab: the switcher, with a picture of each window (WindowsLike.qml),
   -- while Alt is held; letting go of Alt picks. Omarchy's looks keep cycling.
   if setting("keys.altTab", true) then

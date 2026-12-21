@@ -2,7 +2,7 @@
 maximized and back, minimized, on to the screen beside), Super + Shift +
 Left/Right move a window to the screen beside, Super + D shows the desktop
 and the windows again, Super + M minimizes, Super + E opens File Explorer
-(Files at This PC), Super + V the clipboard history, and Alt + Tab switches
+(Files at This PC), Super + V the clipboard history, Super + N the notification centre, and Alt + Tab switches
 windows: a quick one to the window before, held with a picture of each.
 
 hypr/windows-like.lua with Omarchy's workspace modes and WindowsLike.qml in a
@@ -168,6 +168,10 @@ with Nested(artifacts, extra_config=CONFIG, extra_env=ENV) as n:
           else 'uwsm-app -- folio' in said), said
   assert 'omarchy-shell shell toggle omarchy.clipboard' in said, said
   print('PASS: Super + E opens File Explorer (or Files), Super + V the clipboard history', flush=True)
+
+  press(n, 'Super_L', 'n')
+  assert n.custom('windows-like-notifications'), n.events[-10:]
+  print('PASS: Super + N asks for the notification centre', flush=True)
 
   # Alt + Tab. Used last: c, then a (b is minimized).
   n.ctl('dispatch', f'hl.dsp.focus({{ window = "address:{a["address"]}" }})')

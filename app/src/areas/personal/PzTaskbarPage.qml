@@ -54,6 +54,14 @@ SettingsPage {
         description: qsTr("The network, volume and battery as one button beside the clock, as on Windows 11. It opens Bluetooth, Display, Agents and the rest of Omarchy's icons. Off puts each icon on the taskbar.")
         keywords: "wifi wi-fi internet network sound volume audio bluetooth display agents tray icons"
     }
+    SettingSwitch {
+        path: "taskbar.notificationCentre"
+        enabled: page.on
+        iconPath: PIcons.tray
+        title: qsTr("Notification center")
+        description: qsTr("A click on the clock, or Super + N, opens your notifications and the calendar, as on Windows 11. New ones are counted on the clock. Off, the clock opens Omarchy's calendar.")
+        keywords: "notifications clock calendar do not disturb bell super n"
+    }
 
     SectionHeader { text: qsTr("Taskbar behaviors") }
     SettingChoice {
