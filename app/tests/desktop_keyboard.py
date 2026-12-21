@@ -9,6 +9,7 @@ Usage: python -I app/tests/desktop_keyboard.py [artifacts-dir]   (after app/bin/
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -78,6 +79,36 @@ with Nested(artifacts, extra_config=CONFIG) as n:
     print(f'PASS: a right-click on {what} opens its menu', flush=True)
     n.shortcut('Escape')
     time.sleep(.5)
+
+  def more_options(x, y, what, held=False):
+    """Show more options, clicked: the full menu opens and stays."""
+    if not held:
+      focus('A')
+    log.flush()
+    seen = len((artifacts / 'app.log').read_text(errors='replace'))
+    click(x, y, 'r')
+    time.sleep(.6)
+    # The menu's last line, by where Hyprland put its window.
+    new = (artifacts / 'app.log').read_text(errors='replace')[seen:]
+    mx, my, mw, mh = map(int, re.findall(r'xdg_popup#\d+\.configure\((-?\d+), (-?\d+), (\d+), (\d+)\)', new)[-1])
+    click(mx + 120, my + mh - 38)
+    time.sleep(1.2)
+    n.capture('more-' + what.replace(' ', '-'))
+    new = (artifacts / 'app.log').read_text(errors='replace')[seen:]
+    assert new.count('get_xdg_surface(') >= 2 or new.count('.grab(') >= 2, f'Show more options of {what} should open the full menu'
+    # Only the first menu's window is gone.
+    gone = len(re.findall(r'xdg_popup#\d+\.destroy\(', new))
+    assert gone == 1 and 'popup_done' not in new, f'the full menu of {what} closed by itself'
+    print(f'PASS: Show more options of {what} opens the full menu', flush=True)
+    n.shortcut('Escape')
+    time.sleep(.5)
+
+  for again in range(3):
+    more_options(100, 200, 'the desktop')
+    more_options(55, 40, 'a file')
+  click(100, 600)
+  more_options(100, 200, 'the desktop clicked before', held=True)
+  more_options(55, 40, 'a file on the desktop clicked before', held=True)
 
   opens_a_menu(100, 600, 'the desktop')
   opens_a_menu(55, 40, 'a file')

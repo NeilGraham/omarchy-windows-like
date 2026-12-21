@@ -253,12 +253,13 @@ FeMenu {
     MenuSeparator { visible: host.atFolder && menus.menuPermanent; height: visible ? implicitHeight : 0 }
     FeMenuItem { shown: host.atFolder && menus.menuPermanent; text: qsTr("Delete permanently"); iconPath: FeIcons.deleteForever; hint: "Shift+Delete"; onTriggered: host.deleteSelection(true) }
     MenuSeparator {}
-    FeMenuItem { text: qsTr("Show more options"); iconPath: FeIcons.moreOptions; hint: "Shift+F10"; onTriggered: Qt.callLater(() => classicMenu.openAt(menus.menuAnchor.item, menus.menuAnchor.x, menus.menuAnchor.y)) }
+    FeMenuItem { text: qsTr("Show more options"); iconPath: FeIcons.moreOptions; hint: "Shift+F10"; onTriggered: classicMenu.openAfter(itemMenu, menus.menuAnchor.item, menus.menuAnchor.x, menus.menuAnchor.y) }
 }
 
 // The full menu, as Windows' "Show more options" has it.
 FeMenu {
     id: classicMenu
+    plain: true
     width: 260 + 2 * shade
     Item_ { text: qsTr("Open"); font.bold: true; onTriggered: host.openSelection() }
     Item_ { shown: menus.menuOneFolder; text: qsTr("Open in new window"); onTriggered: explorer.openWindow(menus.menuPaths[0]) }

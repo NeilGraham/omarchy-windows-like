@@ -36,13 +36,16 @@ MenuItem {
             event.accepted = true
         }
     }
-    leftPadding: 12
+    // In a menu without icons (the full ones), no room for one.
+    readonly property bool plain: line.menu !== null && line.menu.plain === true
+    leftPadding: plain ? 16 : 12
     rightPadding: subMenu ? 30 : 14
 
     contentItem: RowLayout {
         spacing: 12
         opacity: line.enabled ? 1 : 0.45
         Item {
+            visible: !line.plain
             implicitWidth: 18
             implicitHeight: 18
             Icon {

@@ -11,6 +11,7 @@ Menu {
     id: menu
     // Room around the card for its shadow (the popup's own window is that much bigger).
     readonly property int shade: 12
+    property bool plain: false
     readonly property color ink: theme.foreground
     // Read as the menu opens: a submenu is made before "theme" can be.
     property real lineRadius: 4
@@ -29,6 +30,24 @@ Menu {
         menu.x = at.x - leftInset
         menu.y = at.y - topInset
         menu.open()
+    }
+
+    // Opens there in place of a menu this was chosen from (Show more
+    // options), once that has gone: Hyprland has the menus open together
+    // close together, so one opened while it is going would go with it.
+    function openAfter(other, item, x, y) {
+        function open() {
+            other.closed.disconnect(open)
+            instead.at = () => openAt(item, x, y)
+            instead.restart()
+        }
+        other.closed.connect(open)
+    }
+    // (Its window goes a moment after it says it is closed.)
+    property Timer instead: Timer {
+        property var at: null
+        interval: 50
+        onTriggered: at()
     }
 
     popupType: Popup.Window

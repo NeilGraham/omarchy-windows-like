@@ -450,7 +450,7 @@ Window {
         }
         FeMenuItem { id: terminalLine; text: qsTr("Open in Terminal"); iconPath: FeIcons.terminal; onTriggered: explorer.openTerminal(desktop.folder) }
         MenuSeparator {}
-        FeMenuItem { text: qsTr("Show more options"); iconPath: FeIcons.moreOptions; hint: "Shift+F10"; onTriggered: Qt.callLater(() => classicDesktopMenu.openAt(win.contentItem, win.menuPoint.x, win.menuPoint.y)) }
+        FeMenuItem { text: qsTr("Show more options"); iconPath: FeIcons.moreOptions; hint: "Shift+F10"; onTriggered: classicDesktopMenu.openAfter(desktopMenu, win.contentItem, win.menuPoint.x, win.menuPoint.y) }
     }
 
     // Show more options: the full one, as Windows 10 had it.
