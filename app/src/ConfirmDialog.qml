@@ -32,7 +32,9 @@ Dialog {
     anchors.centerIn: parent
     modal: true
     width: Math.min(480, parent ? parent.width - 32 : 480)
-    onOpened: cancelButton.forceActiveFocus()
+    onOpened: { cancelButton.forceActiveFocus(); focusAgain.restart() }
+    // A menu it was chosen from gives the keys back to what had them as it goes.
+    property Timer focusAgain: Timer { interval: 150; onTriggered: if (dialog.opened && !footer.activeFocus) cancelButton.forceActiveFocus() }
 
     // Its own background in the theme's colors, as Windows' dialogs have,
     // rather than Material's (which some renderers leave see-through).

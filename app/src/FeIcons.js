@@ -47,6 +47,7 @@ var star = "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5
 var startPin = "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M16.5 13v7 M13 16.5h7"
 var copyPath = "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M7.5 9.5l-1 5 M10.5 9.5l-1 5 M13.5 14.5h4"
 var edit = "M4 20h4l10.5-10.5a2.8 2.8 0 0 0-4-4L4 16z M13.5 6.5l4 4"
+var restore = "M4 9h10a5.5 5.5 0 0 1 0 11H8 M8.5 4.5L4 9l4.5 4.5"
 var deleteForever = "M4 7h16 M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13 M9 7V4h6v3 M9.5 11.5l5 5 M14.5 11.5l-5 5"
 var shortcut = "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M9 15l6-6 M10 9h5v5"
 var moreOptions = "M14 4h6v6 M20 4l-8 8 M11 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-6"

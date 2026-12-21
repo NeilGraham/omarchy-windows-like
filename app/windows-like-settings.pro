@@ -15,6 +15,7 @@ HEADERS += \
     src/filechooser.h \
     src/filemanager.h \
     src/foldermodel.h \
+    src/recyclebin.h \
     src/iconprovider.h \
     src/monitors.h \
     src/performance.h \
@@ -42,6 +43,7 @@ SOURCES += \
     src/filechooser.cpp \
     src/filemanager.cpp \
     src/foldermodel.cpp \
+    src/recyclebin.cpp \
     src/iconprovider.cpp \
     src/monitors.cpp \
     src/performance.cpp \

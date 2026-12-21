@@ -49,15 +49,17 @@ ApplicationWindow {
     readonly property string acceptText: chooserOptions.acceptLabel ? String(chooserOptions.acceptLabel).replace(/_/g, "")
         : pickingFolder ? qsTr("Select Folder") : saving || chooserMode === "saveFiles" ? qsTr("Save") : qsTr("Open")
 
-    // home, thispc, or a folder's path
+    // home, thispc, recycle-bin, or a folder's path
     property string location: ""
     property var backStack: []
     property var forwardStack: []
     property var visited: []
-    readonly property bool atFolder: location !== "" && location !== "home" && location !== "thispc"
+    readonly property bool atFolder: location !== "" && location !== "home" && location !== "thispc" && !atBin
+    readonly property bool atBin: location === "recycle-bin"
     readonly property string folderPath: atFolder ? location : ""
     readonly property string locationName: location === "home" ? qsTr("Home")
                                          : location === "thispc" ? qsTr("This PC")
+                                         : atBin ? qsTr("Recycle Bin")
                                          : location === explorer.home ? explorer.nameOf(location)
                                          : explorer.nameOf(location)
 
@@ -77,7 +79,7 @@ ApplicationWindow {
     readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
     // A menu or a dialog has the keys while it is open.
     readonly property bool popupOpen: [newMenu, sortMenu, viewMenu, filterMenu, moreMenu, itemMenu, classicMenu, backgroundMenu, driveMenu,
-                                       navMenu, confirm, conflictDialog].some(p => p.visible) || address.menuOpen
+                                       navMenu, confirm, conflictDialog].some(p => p.visible) || address.menuOpen || binView.popupOpen
     readonly property bool keysFree: !typing && !popupOpen
 
     readonly property var viewModes: [
@@ -116,6 +118,8 @@ ApplicationWindow {
             return "home"
         if (start === "this-pc" || start === "thispc")
             return "thispc"
+        if (start === "recycle-bin" && binView.bin)
+            return start
         const dir = explorer.resolve(start, explorer.home)
         if (dir !== "")
             return dir
@@ -131,7 +135,7 @@ ApplicationWindow {
     function go(target, record) {
         if (target === "")
             return
-        if (target !== "home" && target !== "thispc" && !explorer.isDir(target)) {
+        if (target !== "home" && target !== "thispc" && target !== "recycle-bin" && !explorer.isDir(target)) {
             message = qsTr("%1 isn't there any more.").arg(target)
             return
         }
@@ -143,6 +147,8 @@ ApplicationWindow {
         }
         location = target
         searchField.text = ""
+        if (binView.bin)
+            binView.bin.search = ""
         folder.kinds = []
         if (atFolder) {
             if (folder.path === target)
@@ -182,7 +188,7 @@ ApplicationWindow {
     function upTarget() {
         if (location === "home")
             return ""
-        if (location === "thispc")
+        if (location === "thispc" || atBin)
             return "home"
         if (location === "/" || driveAt(location, true) !== null)
             return "thispc"
@@ -215,6 +221,8 @@ ApplicationWindow {
     readonly property var crumbs: {
         if (location === "home")
             return [{ label: qsTr("Home"), target: "home", icon: FeIcons.home }]
+        if (atBin)
+            return [{ label: qsTr("Recycle Bin"), target: "recycle-bin", icon: FeIcons.trash }]
         if (location === "thispc" || location === "")
             return [{ label: qsTr("This PC"), target: "thispc", icon: FeIcons.pc }]
         const home = explorer.home
@@ -246,6 +254,8 @@ ApplicationWindow {
             selection = folderView.selectedItems()
         else if (location === "home" && homeView.chosen !== "")
             selection = [explorer.info(homeView.chosen)]
+        else if (atBin)
+            selection = binView.selectedItems()
         else
             selection = []
     }
@@ -305,6 +315,8 @@ ApplicationWindow {
             folderView.focusView()
         else if (location === "thispc")
             pcView.forceActiveFocus()
+        else if (atBin)
+            binView.focusView()
         else
             homeView.forceActiveFocus()
     }
@@ -315,7 +327,7 @@ ApplicationWindow {
     }
 
     function copySelection() {
-        if (selection.length > 0)
+        if (selection.length > 0 && !atBin)
             explorer.copy(selectedPaths())
     }
 
@@ -336,6 +348,10 @@ ApplicationWindow {
     }
 
     function deleteSelection(permanently) {
+        if (atBin) {
+            binView.deleteSelected()
+            return
+        }
         const paths = selectedPaths()
         if (paths.length === 0)
             return
@@ -343,7 +359,7 @@ ApplicationWindow {
         if (permanently) {
             confirm.ask({
                 title: qsTr("Delete permanently?"),
-                text: qsTr("Are you sure you want to permanently delete %1? They don't go to the Trash and can't be brought back.").arg(what),
+                text: qsTr("Are you sure you want to permanently delete %1? They don't go to the Recycle Bin and can't be brought back.").arg(what),
                 confirmText: qsTr("Delete"),
                 accepted: () => explorer.remove(paths)
             })
@@ -355,7 +371,7 @@ ApplicationWindow {
         if (failed.length > 0)
             confirm.ask({
                 title: qsTr("Delete permanently?"),
-                text: qsTr("%n item(s) can't go to the Trash (the drive has none). Delete them permanently instead?", "", failed.length),
+                text: qsTr("%n item(s) can't go to the Recycle Bin (the drive has none). Delete them permanently instead?", "", failed.length),
                 confirmText: qsTr("Delete"),
                 accepted: () => explorer.remove(failed)
             })
@@ -386,6 +402,10 @@ ApplicationWindow {
     }
 
     function showProperties() {
+        if (atBin) {
+            binView.showProperties()
+            return
+        }
         const drive = chosenDrive()
         if (drive) {
             win.openInfo({ drive: drive })
@@ -400,12 +420,14 @@ ApplicationWindow {
 
     // The folder a folder command means: the one selected, else where you are.
     function targetFolder() {
-        if (selection.length === 1 && selection[0].isDir)
+        if (selection.length === 1 && selection[0].isDir && !atBin)
             return selection[0].path
         return folderPath !== "" ? folderPath : explorer.home
     }
 
     function copyPaths() {
+        if (atBin)
+            return
         const paths = selectedPaths()
         explorer.copyText((paths.length > 0 ? paths : [targetFolder()]).map(p => "\"" + p + "\"").join("\n"))
     }
@@ -445,6 +467,10 @@ ApplicationWindow {
     }
 
     function search(text) {
+        if (atBin) {
+            binView.bin.search = text
+            return
+        }
         if (!atFolder) {
             go(explorer.home)
             searchField.text = text
@@ -462,6 +488,10 @@ ApplicationWindow {
         }
         if (t.toLowerCase() === qsTr("This PC").toLowerCase()) {
             go("thispc")
+            return
+        }
+        if (binView.bin && (t.toLowerCase() === qsTr("Recycle Bin").toLowerCase() || t === "recycle-bin" || t.startsWith("trash:"))) {
+            go("recycle-bin")
             return
         }
         const dir = explorer.resolve(t, folderPath)
@@ -676,6 +706,20 @@ ApplicationWindow {
         }
     }
 
+    // Restored, or a delete undone: selected where it is back.
+    Connections {
+        target: binView.bin
+        function onFinished(what, error, made) {
+            if (error !== "")
+                win.message = error
+            if (!win.atFolder || made.length === 0)
+                return
+            folder.reload()
+            if (made.every(p => explorer.parentOf(p) === win.folderPath))
+                Qt.callLater(() => folderView.selectPaths(made))
+        }
+    }
+
     Connections {
         target: drives
         function onMounted(id, path) { win.go(path) }
@@ -702,6 +746,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+V"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.paste() }
     Shortcut { sequence: "Delete"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.deleteSelection(false) }
     Shortcut { sequence: "Shift+Delete"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.deleteSelection(true) }
+    Shortcut { sequence: "Ctrl+Z"; context: Qt.WindowShortcut; enabled: win.keysFree && binView.bin !== null && binView.bin.canUndo; onActivated: binView.bin.undo() }
     Shortcut { sequence: "F2"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.renameSelection() }
     Shortcut { sequence: "Ctrl+A"; context: Qt.WindowShortcut; enabled: win.keysFree && win.atFolder; onActivated: folderView.selectAll() }
     Shortcut { sequence: "Ctrl+Shift+N"; context: Qt.WindowShortcut; onActivated: win.newFolder() }
@@ -724,6 +769,8 @@ ApplicationWindow {
                 win.search("")
             else if (win.atFolder)
                 folderView.selectNone()
+            else if (win.atBin)
+                binView.selectNone()
         }
     }
     Instantiator {
@@ -741,6 +788,8 @@ ApplicationWindow {
             folder.reload()
         else if (location === "home")
             homeView.refresh()
+        else if (atBin)
+            binView.bin.refresh()
         drives.refresh()
     }
 
@@ -842,15 +891,15 @@ ApplicationWindow {
 
     FeMenu {
         id: moreMenu
-        Item_ { text: qsTr("Select all"); allowed: win.atFolder; onTriggered: folderView.selectAll() }
-        Item_ { text: qsTr("Select none"); allowed: win.atFolder; onTriggered: folderView.selectNone() }
-        Item_ { text: qsTr("Invert selection"); allowed: win.atFolder; onTriggered: folderView.invert() }
+        Item_ { text: qsTr("Select all"); allowed: win.atFolder || win.atBin; onTriggered: (win.atBin ? binView : folderView).selectAll() }
+        Item_ { text: qsTr("Select none"); allowed: win.atFolder || win.atBin; onTriggered: (win.atBin ? binView : folderView).selectNone() }
+        Item_ { text: qsTr("Invert selection"); allowed: win.atFolder || win.atBin; onTriggered: (win.atBin ? binView : folderView).invert() }
         MenuSeparator {}
         Item_ { text: qsTr("Open in Terminal"); onTriggered: explorer.openTerminal(win.targetFolder()) }
         Item_ { text: qsTr("New window"); onTriggered: explorer.openWindow(win.atFolder ? win.folderPath : win.location) }
-        Item_ { text: qsTr("Copy as path"); onTriggered: win.copyPaths() }
+        Item_ { text: qsTr("Copy as path"); allowed: !win.atBin; onTriggered: win.copyPaths() }
         Item_ {
-            shown: win.atFolder || (win.selection.length === 1 && win.selection[0].isDir)
+            shown: win.atFolder || (win.selection.length === 1 && win.selection[0].isDir && !win.atBin)
             text: explorer.pinned.indexOf(win.targetFolder()) >= 0 ? qsTr("Unpin from Quick access") : qsTr("Pin to Quick access")
             onTriggered: win.togglePin()
         }
@@ -934,6 +983,7 @@ ApplicationWindow {
         FeMenuItem { text: qsTr("Refresh"); iconPath: FeIcons.refresh; hint: "F5"; onTriggered: win.refresh() }
         MenuSeparator {}
         FeMenuItem { text: qsTr("Paste"); iconPath: FeIcons.paste; hint: "Ctrl+V"; allowed: explorer.canPaste; onTriggered: win.paste() }
+        FeMenuItem { shown: binView.bin !== null && binView.bin.canUndo; text: qsTr("Undo Delete"); iconPath: FeIcons.restore; hint: "Ctrl+Z"; onTriggered: binView.bin.undo() }
         FeSubMenu {
             title: qsTr("New")
             iconPath: FeIcons.plus
@@ -1159,13 +1209,13 @@ ApplicationWindow {
                 FeButton { visible: win.choosing; iconPath: FeIcons.plus; label: qsTr("New folder"); enabled: win.atFolder; onClicked: win.newFolder() }
                 Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 24; Layout.leftMargin: 4; Layout.rightMargin: 4; color: Qt.rgba(win.tint.r, win.tint.g, win.tint.b, 0.14) }
                 FeButton { visible: !win.choosing; iconPath: FeIcons.cut; tip: qsTr("Cut (Ctrl+X)"); enabled: win.selection.length > 0; onClicked: win.cutSelection() }
-                FeButton { visible: !win.choosing; iconPath: FeIcons.copy; tip: qsTr("Copy (Ctrl+C)"); enabled: win.selection.length > 0; onClicked: win.copySelection() }
+                FeButton { visible: !win.choosing; iconPath: FeIcons.copy; tip: qsTr("Copy (Ctrl+C)"); enabled: win.selection.length > 0 && !win.atBin; onClicked: win.copySelection() }
                 FeButton { visible: !win.choosing; iconPath: FeIcons.paste; tip: qsTr("Paste (Ctrl+V)"); enabled: win.atFolder && explorer.canPaste; onClicked: win.paste() }
                 FeButton { visible: !win.choosing; iconPath: FeIcons.rename; tip: qsTr("Rename (F2)"); enabled: win.atFolder && win.selection.length === 1; onClicked: win.renameSelection() }
                 FeButton { visible: !win.choosing; iconPath: FeIcons.properties; tip: qsTr("Properties (Alt+Enter)"); enabled: win.atFolder || win.selection.length > 0 || win.chosenDrive() !== null; onClicked: win.showProperties() }
-                FeButton { visible: !win.choosing; iconPath: FeIcons.trash; tip: qsTr("Delete (Delete)"); enabled: win.atFolder && win.selection.length > 0; onClicked: win.deleteSelection(false) }
+                FeButton { visible: !win.choosing; iconPath: FeIcons.trash; tip: qsTr("Delete (Delete)"); enabled: (win.atFolder || win.atBin) && win.selection.length > 0; onClicked: win.deleteSelection(false) }
                 Rectangle { visible: !win.choosing; Layout.preferredWidth: 1; Layout.preferredHeight: 24; Layout.leftMargin: 4; Layout.rightMargin: 4; color: Qt.rgba(win.tint.r, win.tint.g, win.tint.b, 0.14) }
-                FeButton { iconPath: FeIcons.sort; label: qsTr("Sort"); dropdown: true; enabled: win.atFolder; onClicked: sortMenu.openAt(this, 0, height) }
+                FeButton { iconPath: FeIcons.sort; label: qsTr("Sort"); dropdown: true; enabled: win.atFolder || win.atBin; onClicked: win.atBin ? binView.openSortMenu(this) : sortMenu.openAt(this, 0, height) }
                 FeButton { iconPath: FeIcons.view; label: qsTr("View"); dropdown: true; onClicked: viewMenu.openAt(this, 0, height) }
                 FeButton {
                     visible: !win.choosing
@@ -1177,6 +1227,23 @@ ApplicationWindow {
                     onClicked: filterMenu.openAt(this, 0, height)
                 }
                 Rectangle { visible: !win.choosing; Layout.preferredWidth: 1; Layout.preferredHeight: 24; Layout.leftMargin: 4; Layout.rightMargin: 4; color: Qt.rgba(win.tint.r, win.tint.g, win.tint.b, 0.14) }
+                // The Recycle Bin's own, as Windows has them; their names while there is room.
+                FeButton {
+                    visible: win.atBin
+                    iconPath: FeIcons.trash
+                    label: win.width > 1000 ? qsTr("Empty Recycle Bin") : ""
+                    tip: qsTr("Empty Recycle Bin")
+                    enabled: win.atBin && binView.bin.full
+                    onClicked: binView.empty()
+                }
+                FeButton {
+                    visible: win.atBin
+                    iconPath: FeIcons.restore
+                    label: win.width > 1000 ? tip : ""
+                    tip: win.selection.length > 0 ? qsTr("Restore the selected items") : qsTr("Restore all items")
+                    enabled: win.atBin && binView.bin.full
+                    onClicked: win.selection.length > 0 ? binView.restoreSelected() : binView.restoreAll()
+                }
                 FeButton { visible: !win.choosing; iconPath: FeIcons.more; tip: qsTr("See more"); onClicked: moreMenu.openAt(this, 0, height) }
                 Item { Layout.fillWidth: true }
                 FeButton { visible: !win.choosing; iconPath: FeIcons.terminal; tip: qsTr("Open in Terminal"); onClicked: explorer.openTerminal(win.targetFolder()) }
@@ -1204,7 +1271,7 @@ ApplicationWindow {
                             model: win.visited
                             delegate: MenuItem {
                                 required property string modelData
-                                text: modelData === "home" ? qsTr("Home") : modelData === "thispc" ? qsTr("This PC") : modelData
+                                text: modelData === "home" ? qsTr("Home") : modelData === "thispc" ? qsTr("This PC") : modelData === "recycle-bin" ? qsTr("Recycle Bin") : modelData
                                 checkable: true
                                 checked: modelData === win.location
                                 onTriggered: win.go(modelData)
@@ -1223,7 +1290,7 @@ ApplicationWindow {
                     Layout.rightMargin: 8
                     crumbs: win.crumbs
                     editText: win.atFolder ? win.folderPath : win.locationName
-                    visited: win.visited.map(v => ({ label: v === "home" ? qsTr("Home") : v === "thispc" ? qsTr("This PC") : v, target: v }))
+                    visited: win.visited.map(v => ({ label: v === "home" ? qsTr("Home") : v === "thispc" ? qsTr("This PC") : v === "recycle-bin" ? qsTr("Recycle Bin") : v, target: v }))
                     onGo: target => win.go(target)
                     onTyped: text => win.typedAddress(text)
                     onRefresh: win.refresh()
@@ -1325,6 +1392,10 @@ ApplicationWindow {
                     onMenuRequested: (entry, x, y) => {
                         if (entry.type === "separator" || entry.type === "network")
                             return
+                        if (entry.type === "bin") {
+                            binView.openBinMenu(navPane, x, y, true)
+                            return
+                        }
                         navMenu.entry = entry
                         navMenu.openAt(navPane, x, y)
                     }
@@ -1382,6 +1453,17 @@ ApplicationWindow {
                             driveMenu.drive = drive
                             driveMenu.openAt(pcView, x, y)
                         }
+                    }
+
+                    FeRecycleBin {
+                        id: binView
+                        anchors.fill: parent
+                        anchors.topMargin: 4
+                        visible: win.atBin
+                        compact: win.compact
+                        onSelectionMade: win.updateSelection()
+                        onNavigate: direction => direction === "back" ? win.back() : win.forward()
+                        onOpenRequested: win.go("recycle-bin")
                     }
 
                     FeFolderView {
@@ -1538,6 +1620,7 @@ ApplicationWindow {
                     font.pixelSize: 12
                     opacity: 0.75
                     text: win.location === "thispc" ? qsTr("%n item(s)", "", drives.drives.length + drives.network.length)
+                        : win.atBin ? qsTr("%n item(s)", "", binView.count)
                         : !win.atFolder ? ""
                         : folder.kinds.length > 0 ? qsTr("%1 of %2").arg(folder.count).arg(qsTr("%n item(s)", "", folder.unfilteredCount))
                         : qsTr("%n item(s)", "", folder.count)
@@ -1561,6 +1644,11 @@ ApplicationWindow {
                 }
                 Item { Layout.fillWidth: true }
 
+                Label {
+                    visible: binView.bin !== null && binView.bin.busy
+                    text: visible ? binView.bin.busyText : ""
+                    font.pixelSize: 12
+                }
                 // A copy, a move or a delete under way.
                 RowLayout {
                     visible: explorer.busy
@@ -1636,7 +1724,8 @@ ApplicationWindow {
                             "F2", qsTr("Rename"),
                             "Ctrl + Shift + N", qsTr("New folder"),
                             "Ctrl + C, X, V", qsTr("Copy, cut, paste"),
-                            "Delete", qsTr("Move to the Trash"),
+                            "Delete", qsTr("Move to the Recycle Bin"),
+                            "Ctrl + Z", qsTr("Undo the last delete"),
                             "Shift + Delete", qsTr("Delete permanently"),
                             "Ctrl + A", qsTr("Select all"),
                             "Ctrl + H", qsTr("Show hidden items"),

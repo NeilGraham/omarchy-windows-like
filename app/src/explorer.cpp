@@ -867,13 +867,19 @@ QString Explorer::createFolder(const QString &folder, const QString &name) { ret
 QString Explorer::createFile(const QString &folder, const QString &name) { return create(folder, name, true); }
 
 QStringList Explorer::trash(const QStringList &paths) {
-    QStringList failed;
+    QStringList failed, gone;
     for (const QString &path : paths) {
-        if (!QFile::moveToTrash(path))
+        QString inTrash;
+        if (!QFile::moveToTrash(path, &inTrash)) {
             failed << path;
-        else if (pinned().contains(clean(path)))
+            continue;
+        }
+        if (!inTrash.isEmpty())
+            gone << inTrash;
+        if (pinned().contains(clean(path)))
             unpin(path);
     }
+    emit trashed(gone);
     return failed;
 }
 

@@ -138,6 +138,8 @@ public:
 signals:
     // Another program was started: a file opened, a terminal, a window.
     void launched();
+    // Where in the trash what was just deleted is (RecycleBin::remember).
+    void trashed(const QStringList &paths);
     void pinnedChanged();
     void clipboardChanged();
     void jobChanged();
