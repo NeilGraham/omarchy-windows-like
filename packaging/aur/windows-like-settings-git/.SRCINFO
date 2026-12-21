@@ -12,6 +12,7 @@ pkgbase = windows-like-settings-git
 	depends = qt6-base
 	depends = qt6-declarative
 	depends = qt6-wayland
+	depends = layer-shell-qt
 	depends = hicolor-icon-theme
 	depends = jq
 	optdepends = udisks2: mount and eject drives from This PC and File Explorer

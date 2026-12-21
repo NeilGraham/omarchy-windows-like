@@ -14,10 +14,12 @@
 #include <QtQml>
 #include <QtTest>
 
+#include "desktopshell.h"
 #include "drives.h"
 #include "explorer.h"
 #include "fileactions.h"
 #include "iconprovider.h"
+#include "popupplacer.h"
 #include "filechooser.h"
 #include "filemanager.h"
 #include "foldermodel.h"
@@ -862,6 +864,93 @@ private slots:
 
         qInstallMessageHandler(previous);
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+
+    // The desktop: the folder's files as icons, down then across; an icon
+    // moved stays where it was put (the next free cell when that one is
+    // taken); Sort by lines them up again; New puts a folder where the menu
+    // was opened, and its name can be typed at once.
+    void theDesktopShowsMovesSortsAndMakes()
+    {
+        QTemporaryDir dir;
+        const QString desk = dir.filePath("Desktop");
+        write(desk + "/a.txt", "a");
+        write(desk + "/b.txt", QByteArray(4096, 'b'));
+        QDir().mkpath(desk + "/Folder");
+        warnings.clear();
+        const auto previous = qInstallMessageHandler(collectWarnings);
+
+        Translator translator(dir.filePath("language"), ":/i18n");
+        Theme theme(dir.path());
+        Drives::Tools driveTools;
+        driveTools.watch = false;
+        Drives drives(driveTools);
+        Explorer explorer(tools(dir));
+        FolderModel folder;
+        folder.setPath(desk);
+        DesktopShell shell(desk);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("drives", &drives);
+        engine.rootContext()->setContextProperty("explorer", &explorer);
+        engine.rootContext()->setContextProperty("fileActions", scratchActions(QDir::tempPath() + "/owl-fe-tests", &engine));
+        engine.rootContext()->setContextProperty("popups", new PopupPlacer(&engine));
+        engine.addImageProvider("icon", new IconProvider);
+        engine.rootContext()->setContextProperty("desktop", &shell);
+        engine.rootContext()->setContextProperty("folder", &folder);
+        engine.load(QUrl("qrc:/Desktop.qml"));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        QObject *made = nullptr;
+        QMetaObject::invokeMethod(engine.rootObjects().first(), "objectAt", Q_RETURN_ARG(QObject *, made), Q_ARG(int, 0));
+        auto *window = qobject_cast<QQuickWindow *>(made);
+        QVERIFY(window);
+        window->resize(1000, 700);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
+        auto at = [&](const QString &name) {
+            return eval("(i => i ? i.x + ',' + i.y : 'none')(items.find(i => i.name === '" + name + "'))").toString();
+        };
+        const int w = eval("metrics.w").toInt(), h = eval("metrics.h").toInt(), pad = eval("pad").toInt();
+        auto cell = [&](int c, int r) { return QString("%1,%2").arg(pad + c * w).arg(pad + r * h); };
+
+        QTRY_COMPARE(eval("items.length").toInt(), 3);
+        QCOMPARE(eval("items.map(i => i.name).join('/')").toString(), QString("Folder/a.txt/b.txt"));
+        QCOMPARE(at("Folder"), cell(0, 0));
+        QCOMPARE(at("a.txt"), cell(0, 1));
+        QCOMPARE(at("b.txt"), cell(0, 2));
+
+        // Dragged three cells across: kept there, in the settings too.
+        eval("selectOnly(items.find(i => i.name === 'a.txt').path); dragDX = 3 * metrics.w + 10; dragDY = 5; finishDrag(); layout()");
+        QCOMPARE(at("a.txt"), cell(3, 1));
+        QVERIFY(explorer.setting("desktop/positions", "").toString().contains("a.txt"));
+        // The rest close up behind it.
+        QCOMPARE(at("b.txt"), cell(0, 1));
+        // Onto a.txt's cell: the next free one below it.
+        eval("(b => { selectOnly(b.path); dragDX = 3 * metrics.w; dragDY = 0; finishDrag(); layout() })(items.find(i => i.name === 'b.txt'))");
+        QCOMPARE(at("b.txt"), cell(3, 2));
+
+        // Sort by size: lined up again, the biggest first.
+        eval("sortBy('size')");
+        QTRY_COMPARE(at("b.txt"), cell(0, 1));
+        QCOMPARE(at("a.txt"), cell(0, 2));
+
+        // New ▸ Folder at the menu's point, named at once.
+        eval("menuPoint = Qt.point(pad + 5 * metrics.w, pad); newFolder()");
+        const QString renaming = eval("renaming").toString();
+        QVERIFY(renaming.startsWith(desk + "/"));
+        eval("finishRename(renaming, 'Projects')");
+        QVERIFY(QFileInfo(desk + "/Projects").isDir());
+        QTRY_COMPARE(at("Projects"), cell(5, 0));
+        QCOMPARE(eval("selectedPaths[0]").toString(), desk + "/Projects");
+
+        // Large icons: a bigger grid.
+        eval("iconSize = 'large'");
+        QVERIFY(eval("metrics.w").toInt() > w);
+
+        qInstallMessageHandler(previous);
+        for (const QString &warning : std::as_const(warnings))
+            QVERIFY2(!warning.contains("qrc:/"), qPrintable(warning));
     }
 
     // ---------- The file dialog (the portal's FileChooser) ----------

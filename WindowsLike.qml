@@ -1602,6 +1602,29 @@ Item {
 
     // As the shell starts (or this plugin loads), Hyprland says which look
     // the focused workspace wants.
+    // The desktop: the desktop folder's icons and its right-click menu, on
+    // every screen's bottom layer (windows-like-settings --desktop). Run from
+    // here so a shell restart puts it back above Omarchy's background; again
+    // if it crashes, a few times; not at all without the app.
+    readonly property bool desktopWanted: wl.get("desktop.enabled", true) === true
+    property int desktopCrashes: 0
+    Process {
+        id: desktopProc
+        command: ["sh", "-c", "command -v windows-like-settings >/dev/null || exit 127; exec windows-like-settings --desktop"]
+        running: root.desktopWanted
+        onExited: function(code) {
+            if (root.desktopWanted && code !== 0 && code !== 127 && root.desktopCrashes < 5) {
+                root.desktopCrashes++;
+                desktopRestart.restart();
+            }
+        }
+    }
+    Timer {
+        id: desktopRestart
+        interval: 2000
+        onTriggered: if (root.desktopWanted) desktopProc.running = true
+    }
+
     Process {
         id: announceProc
         command: ["hyprctl", "eval", "windows_like_announce()"]

@@ -2294,6 +2294,17 @@
     },
     {
         "category": "personalization",
+        "description": "Files in ~/Desktop on the desktop, and the desktop's right-click menu",
+        "keywords": "desktop icons files right click menu wallpaper",
+        "page": "personalization",
+        "path": [
+            "Personalization"
+        ],
+        "setting": "Desktop icons",
+        "title": "Desktop icons"
+    },
+    {
+        "category": "personalization",
         "description": "Light or dark, accent color, transparency effects, window corners",
         "keywords": "accent dark mode light mode transparency glass blur corners rounded",
         "page": "personalization",

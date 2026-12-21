@@ -7,6 +7,7 @@ TEMPLATE = app
 HEADERS += \
     src/backend.h \
     src/compat.h \
+    src/desktopshell.h \
     src/drives.h \
     src/explorer.h \
     src/fileactions.h \
@@ -33,6 +34,7 @@ SOURCES += \
     src/main.cpp \
     src/backend.cpp \
     src/compat.cpp \
+    src/desktopshell.cpp \
     src/drives.cpp \
     src/explorer.cpp \
     src/fileactions.cpp \
@@ -53,6 +55,9 @@ SOURCES += \
     src/systools.cpp \
     src/theme.cpp \
     src/translator.cpp
+
+# The desktop's windows on the layer-shell's bottom layer (layer-shell-qt).
+LIBS += -lLayerShellQtInterface
 
 RESOURCES += src/resources.qrc
 

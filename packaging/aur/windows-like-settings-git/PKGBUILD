@@ -9,7 +9,7 @@ pkgdesc='Settings, File Explorer, This PC and Task Manager, like Windows 11, for
 arch=('x86_64' 'aarch64')
 url="https://github.com/NeilGraham/$_repo"
 license=('GPL-3.0-or-later')
-depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'hicolor-icon-theme' 'jq')
+depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'layer-shell-qt' 'hicolor-icon-theme' 'jq')
 optdepends=('udisks2: mount and eject drives from This PC and File Explorer'
             'ffmpeg: previews and the length, size and tags of music and videos in Get Info in File Explorer'
             'poppler: the first page of a PDF in Get Info in File Explorer (pdftoppm)'

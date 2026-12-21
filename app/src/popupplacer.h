@@ -4,6 +4,7 @@
 #include <QPointer>
 #include <QRect>
 
+class QQuickItem;
 class QWindow;
 
 // Where a menu in a window of its own (Popup.Window) opens, on Wayland.
@@ -27,10 +28,13 @@ public:
     // The next popup window shown opens at this point of the window it
     // belongs to (window coordinates).
     Q_INVOKABLE void expect(qreal x, qreal y);
+    // The next popup window shown is a submenu of this line (an item in a
+    // menu's own window): beside it, on the left if there is no room.
+    Q_INVOKABLE void expectBeside(QQuickItem *line);
 
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
-    QPoint m_point;
-    bool m_pending = false;
+    QRect m_rect;
+    bool m_pending = false, m_beside = false;
 };

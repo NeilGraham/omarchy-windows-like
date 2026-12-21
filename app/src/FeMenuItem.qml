@@ -17,6 +17,10 @@ MenuItem {
     readonly property string pathShown: subMenu && subMenu.iconPath !== undefined ? subMenu.iconPath : iconPath
 
     readonly property bool present: shown && (!subMenu || subMenu.shown !== false)
+    // Greyed (allowed false) or left out (shown false): either way the arrow
+    // keys pass it by, which they don't for a line that is only invisible.
+    property bool allowed: true
+    enabled: present && allowed
     visible: present
     hoverEnabled: true
     height: present ? implicitHeight : 0
@@ -24,6 +28,7 @@ MenuItem {
     Keys.onPressed: event => {
         const forward = line.mirrored ? Qt.Key_Left : Qt.Key_Right
         if (line.subMenu && (event.key === forward || event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+            line.placeSubMenu()
             line.click()
             event.accepted = true
         }
@@ -41,7 +46,7 @@ MenuItem {
                 anchors.centerIn: parent
                 visible: line.appIcon === "" && line.pathShown !== ""
                 path: line.pathShown
-                color: theme.accent
+                color: theme ? theme.accent : "transparent"
                 size: 17
             }
             Image {
@@ -54,7 +59,7 @@ MenuItem {
                 anchors.centerIn: parent
                 visible: line.checkable && line.checked && line.pathShown === "" && line.appIcon === ""
                 path: "M5 12.5l4.5 4.5L19 7.5"
-                color: theme.accent
+                color: theme ? theme.accent : "transparent"
                 size: 15
             }
         }
@@ -73,6 +78,16 @@ MenuItem {
         }
     }
     indicator: Item {}
+    // (The theme is checked before it is read: lines a menu drops are read
+    // once more after their context has gone.)
+    // Its submenu opens beside it: told while the line is lit, before Qt
+    // shows the submenu's window (popups places windows of their own).
+    function placeSubMenu() {
+        if (line.subMenu && typeof popups !== "undefined" && line.subMenu.popupType === Popup.Window)
+            popups.expectBeside(line)
+    }
+    onHighlightedChanged: if (highlighted) placeSubMenu()
+    onHoveredChanged: if (hovered) placeSubMenu()
     // The line lit while the pointer or the keys are on it: a rounded
     // rectangle inside the menu, as Windows 11 draws it.
     background: Rectangle {
@@ -80,7 +95,7 @@ MenuItem {
         implicitHeight: 36
         x: 4
         width: parent.width - 8
-        radius: Math.min(4, theme.radius)
+        radius: theme ? Math.min(4, theme.radius) : 4
         color: Qt.rgba(line.ink.r, line.ink.g, line.ink.b, line.down ? 0.12 : line.highlighted || line.hovered ? 0.08 : 0)
     }
 }

@@ -203,6 +203,11 @@ that open and close for its type and what opens it, sizes, dates, owner and
 permissions, what is inside a picture, song or video, the drive it is on,
 and a checksum. *Open folders with* in Settings picks File Explorer or Files
 for folders from every app.
+**The desktop** shows the Desktop folder's files as icons, as Windows 11
+does: drag them where you like, and right-click for View (icon sizes, auto
+arrange, align to grid), Sort by, New (folder, text document, zip), the
+background, Display settings and Personalize; right-click a file for File
+Explorer's menu.
 **This PC** is also in Files, Omarchy's file manager: a *This PC* row in its
 sidebar shows this computer's drives and then the network's, as tiles with
 the space free on each, like Windows' This PC, and opens them there; each

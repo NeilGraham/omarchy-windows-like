@@ -102,6 +102,14 @@ SettingsPage {
         keywords: "wallpaper desktop picture image photo slideshow"
         onClicked: page.navigate("personalization/background")
     }
+    SettingSwitch {
+        path: "desktop.enabled"
+        iconPath: PIcons.desktop
+        iconDuo: PIcons.desktopDuo
+        title: qsTr("Desktop icons")
+        description: qsTr("Files in %1 on the desktop, and the desktop's right-click menu").arg("~/Desktop")
+        keywords: "desktop icons files right click menu wallpaper"
+    }
     LinkCard {
         iconPath: PIcons.colors
         iconDuo: PIcons.colorsDuo

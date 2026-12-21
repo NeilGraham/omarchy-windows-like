@@ -1,4 +1,4 @@
-# Settings, File Explorer, Task Manager and This PC in Files
+# Settings, File Explorer, the desktop, Task Manager and This PC in Files
 
 Settings laid out like Windows 11's: your account at the top left (a click
 opens Accounts), a search box, and the categories down the left; the current
@@ -481,6 +481,41 @@ What isn't there: tabs (Hyprland's window tabs group File Explorer windows
 instead), dragging files between windows, the Recycle Bin as a place to look
 in and restore from, Open with… other apps, network discovery, and the
 preview and details panes (Get Info has the preview).
+
+## The desktop
+
+**The desktop** (`windows-like-settings --desktop`) puts the Desktop folder's
+files on the desktop, as Windows 11 does: icons over the wallpaper and under
+every window, down the left in columns on the main screen, labelled in white.
+It is the desktop folder from `xdg-user-dir DESKTOP`, or `~/Desktop` when that
+is your home folder (as Omarchy sets it), made if it isn't there. Files copied
+in show at once.
+
+- **Icons stay where they're put:** drag one (or a rubber-band selection) to
+  any cell; onto a taken one it goes to the next free cell below; onto a
+  folder it moves into it. Click, Ctrl + click and drag over empty space
+  select; double-click opens (folders in File Explorer); F2 renames in
+  place.
+- **Right-click an icon** for File Explorer's own menus (Windows 11's, and
+  the classic one with Shift or *Show more options*).
+- **Right-click the desktop** for Windows 11's menu: **View** (Large, Medium,
+  Small icons, Ctrl + Shift + 2/3/4; Auto arrange icons; Align icons to grid;
+  Show desktop icons), **Sort by** (Name, Size, Item type, Date modified:
+  lined up once, as Windows does), Refresh, Paste, **New** (Folder, Text
+  Document, Compressed (zipped) Folder, placed where you right-clicked and
+  named at once), **Explore background** (Omarchy's background picker),
+  **Next background**, **Display settings**, **Personalize**, your editors and
+  Open in Terminal, and **Show more options** (the classic menu).
+- The keys File Explorer has: Delete, Shift + Delete, Ctrl + C, X, V, A,
+  Ctrl + Shift + N, Enter, Alt + Enter, Ctrl + Shift + C, F5, Shift + F10.
+- Double-click empty space for Omarchy's background picker, as before.
+
+The shell plugin starts it on a bottom layer (layer-shell) of every screen and
+again if it stops; **Personalization > Desktop icons** turns it off
+(`desktop.enabled`). Where the icons are and the View choices are kept with
+File Explorer's in `file-explorer.ini`, under `[desktop]` (`screen=` picks
+the screen for the icons). Not there: Shortcut and Bitmap image under New,
+and dragging files in from other apps.
 
 ## Task Manager
 

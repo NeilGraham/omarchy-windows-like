@@ -84,6 +84,9 @@ public:
 
     // A link to it: "name - Shortcut.ext", beside it or in folder. Its path, or "".
     Q_INVOKABLE QString createShortcut(const QString &path, const QString &folder = {});
+    // New > Compressed (zipped) Folder: an empty ZIP, "New Compressed
+    // (zipped) Folder.zip", numbered if there is one. Its path, or "".
+    Q_INVOKABLE QString createEmptyZip(const QString &folder);
     Q_INVOKABLE QString desktopFolder() const;
     Q_INVOKABLE QString documentsFolder() const;
     // Share with LocalSend (omarchy share).

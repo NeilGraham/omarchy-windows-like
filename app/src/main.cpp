@@ -34,6 +34,9 @@
 // `--page compatibility/files/<program>` on what one Windows program created
 // (Files' right-click menu opens it so).
 //
+// `windows-like-settings --desktop` is the desktop: the desktop folder's files
+// as icons over the wallpaper, and its right-click menus (desktopshell.h).
+//
 // `windows-like-settings --setup-progress <file>` is the small window the
 // runner shows while Windows is set up for a first run (see setup.h).
 
@@ -65,6 +68,7 @@
 #include "areas.h"
 #include "backend.h"
 #include "compat.h"
+#include "desktopshell.h"
 #include "drives.h"
 #include "explorer.h"
 #include "filechooser.h"
@@ -258,11 +262,13 @@ int main(int argc, char *argv[]) {
     // windows-like-task-manager.desktop), so the compositor (Wayland app_id),
     // the taskbar and the launcher tell the two apart and pick up their icons.
     const bool taskManager = app.arguments().contains("--task-manager");
+    const bool desktopMode = app.arguments().contains("--desktop");
     const bool fileChooser = app.arguments().contains("--file-chooser-service") || app.arguments().contains("--file-chooser-demo");
     // Get Info on its own (what an app's "Properties" asks for) is File Explorer's too.
     const qsizetype infoFor = app.arguments().indexOf("--info");
     const qsizetype fileExplorer = infoFor >= 0 ? infoFor : app.arguments().indexOf("--file-explorer");
-    const QString id = taskManager ? "windows-like-task-manager"
+    const QString id = desktopMode ? "windows-like-desktop"
+                     : taskManager ? "windows-like-task-manager"
                      : fileChooser ? "windows-like-file-chooser"
                      : fileExplorer >= 0 ? "windows-like-file-explorer"
                      : "windows-like-settings";
@@ -306,6 +312,8 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<FolderModel> folder;
     std::unique_ptr<SystemTools> tools;
     std::unique_ptr<QLocalServer> server;
+    std::unique_ptr<DesktopShell> desktopShell;
+    std::unique_ptr<QLockFile> desktopLock;
     const qsizetype setupFile = app.arguments().indexOf("--setup-progress");
 
     QQmlApplicationEngine engine;
@@ -321,7 +329,29 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("popups", &popups);
     // Apps' icons by name, for those menus and Task Manager.
     engine.addImageProvider("icon", new IconProvider);
-    if (fileChooser) {
+    if (desktopMode) {
+        // The desktop: one for the session, its windows on the bottom layer.
+        desktopLock = std::make_unique<QLockFile>((runtime.isEmpty() ? QDir::tempPath() : runtime) + "/windows-like-desktop.lock");
+        desktopLock->setStaleLockTime(0);
+        if (!desktopLock->tryLock())
+            return 0;
+        app.setQuitOnLastWindowClosed(false);
+        desktopShell = std::make_unique<DesktopShell>();
+        drives = std::make_unique<Drives>();
+        explorer = std::make_unique<Explorer>();
+        folder = std::make_unique<FolderModel>();
+        folder->setPath(desktopShell->folder());
+        folder->setShowExtensions(explorer->setting("view/showExtensions", true).toBool());
+        engine.rootContext()->setContextProperty("desktop", desktopShell.get());
+        engine.rootContext()->setContextProperty("drives", drives.get());
+        engine.rootContext()->setContextProperty("explorer", explorer.get());
+        engine.rootContext()->setContextProperty("folder", folder.get());
+        engine.load(QUrl("qrc:/Desktop.qml"));
+        // The windows go first, while what their menus read is still there.
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, &engine, [&engine] {
+            qDeleteAll(engine.rootObjects());
+        });
+    } else if (fileChooser) {
         // File dialogs: one File Explorer window for each request, with a
         // folder of its own; the process stays while any is open, and a
         // minute after.

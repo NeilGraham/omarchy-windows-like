@@ -29,6 +29,8 @@ Menu {
     }
 
     popupType: Popup.Window
+    // Lines for its submenus look like the rest, and open them beside themselves.
+    delegate: FeMenuItem {}
     topInset: shade - 4
     leftInset: shade
     rightInset: shade

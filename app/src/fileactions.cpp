@@ -410,6 +410,18 @@ QString FileActions::createShortcut(const QString &path, const QString &folder) 
     return QFile::link(info.absoluteFilePath(), link) ? link : QString();
 }
 
+QString FileActions::createEmptyZip(const QString &folder) {
+    const QString path = uniquePath(folder, tr("New Compressed (zipped) Folder"), ".zip");
+    QFile zip(path);
+    if (!zip.open(QIODevice::NewOnly | QIODevice::WriteOnly))
+        return {};
+    // An empty archive is its end-of-central-directory record alone.
+    QByteArray end("PK\x05\x06", 4);
+    end.append(QByteArray(18, '\0'));
+    zip.write(end);
+    return path;
+}
+
 QString FileActions::desktopFolder() const {
     const QString d = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
     return QFileInfo(d).isDir() && d != QDir::homePath() ? d : QString();

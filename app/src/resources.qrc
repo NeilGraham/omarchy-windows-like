@@ -8,6 +8,8 @@
         <file alias="CompatVersionsPage.qml">CompatVersionsPage.qml</file>
         <file alias="CompatibilityPage.qml">CompatibilityPage.qml</file>
         <file alias="ConfirmDialog.qml">ConfirmDialog.qml</file>
+        <file alias="Desktop.qml">Desktop.qml</file>
+        <file alias="DesktopWindow.qml">DesktopWindow.qml</file>
         <file alias="DisplayPage.qml">DisplayPage.qml</file>
         <file alias="DisplayLayout.js">DisplayLayout.js</file>
         <file alias="EnvironmentCard.qml">EnvironmentCard.qml</file>
@@ -19,6 +21,7 @@
         <file alias="FeHome.qml">FeHome.qml</file>
         <file alias="FeIcons.js">FeIcons.js</file>
         <file alias="FeInfo.qml">FeInfo.qml</file>
+        <file alias="FeItemMenus.qml">FeItemMenus.qml</file>
         <file alias="FeMenu.qml">FeMenu.qml</file>
         <file alias="FeMenuItem.qml">FeMenuItem.qml</file>
         <file alias="FeSubMenu.qml">FeSubMenu.qml</file>

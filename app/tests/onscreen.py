@@ -295,6 +295,8 @@ def file_explorer(screen):
   recent.write_text(f'<?xml version="1.0"?><xbel version="1.0">{marks}</xbel>')
   # Its warnings go to apps.log rather than the journal.
   env = dict(screen.n.env, HOME=str(home), QT_QPA_PLATFORM='wayland', QT_FORCE_STDERR_LOGGING='1')
+  if os.environ.get('OWL_POPUP_DEBUG'):
+    env['OWL_POPUP_DEBUG'] = '1'
   if os.environ.get('QT_LOGGING_RULES'):
     env['QT_LOGGING_RULES'] = os.environ['QT_LOGGING_RULES']
   for name in ('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME', 'DISPLAY'):
@@ -403,6 +405,45 @@ def file_explorer(screen):
   screen.key('F1', wait=1)
   screen.capture('explorer-shortcuts')
   screen.stop(proc)
+
+
+def desktop(screen):
+  """The desktop: the desktop folder's icons over the wallpaper, and its menus
+  (opened by themselves, OWL_DESKTOP_DEMO: nothing here can click)."""
+  home = scratch_home('desktop-home')
+  d = home / 'Desktop'
+  d.mkdir(parents=True, exist_ok=True)
+  for name in ('Taxes 2025', 'Photos'):
+    (d / name).mkdir(exist_ok=True)
+  (d / 'Report.pdf').write_bytes(b'%PDF-1.4\n%%EOF\n')
+  (d / 'notes.txt').write_text('remember the milk\n')
+  (d / 'budget.csv').write_text('a,b\n1,2\n')
+  (d / 'setup.exe').write_bytes(b'MZ' + bytes(2048))
+  # The icons on the output the screenshots are of.
+  conf = home / '.config/omarchy-windows-like'
+  conf.mkdir(parents=True, exist_ok=True)
+  (conf / 'file-explorer.ini').write_text(f'[desktop]\nscreen={OUTPUT}\n')
+  env = dict(screen.n.env, HOME=str(home), QT_QPA_PLATFORM='wayland', QT_FORCE_STDERR_LOGGING='1')
+  for name in ('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME', 'DISPLAY'):
+    env.pop(name, None)
+  # A small window out of the way: the screenshots move one to make the
+  # output draw a frame, and the desktop is a layer, not a window.
+  screen.n.ctl('dispatch', f'hl.dsp.focus({{ monitor = "{OUTPUT}" }})')
+  nudge = screen.n.open_window(title='nudge', app_id='owl-nudge')
+  screen.n.ctl('dispatch', 'hl.dsp.window.float({ action = "enable", window = "address:%s" })' % nudge['address'])
+  screen.n.ctl('dispatch', 'hl.dsp.window.resize({ x = 160, y = 90, window = "address:%s" })' % nudge['address'])
+  x, y = (int(v) for v in OUTPUT_AT.split('x'))
+  screen.n.ctl('dispatch', 'hl.dsp.window.move({ x = %d, y = %d, window = "address:%s" })' % (x + 1100, y + 690, nudge['address']))
+  screen.address = nudge['address']
+  demos = os.environ.get('OWL_DESKTOP_DEMOS', ',menu,classic,item,new,view').split(',')
+  for demo in demos:
+    proc = subprocess.Popen([str(settings_app), '--desktop'], env=dict(env, OWL_DESKTOP_DEMO=demo), stdout=screen.log, stderr=screen.log)
+    screen.n._clients.append(proc)
+    time.sleep(4)
+    if os.environ.get('OWL_DESKTOP_DEBUG'):
+      (out / f'layers-{demo or "plain"}.json').write_text(str(screen.n.ctl('-j', 'layers')) + '\n' + str(screen.n.ctl('-j', 'monitors')))
+    screen.capture('desktop' + ('-' + demo if demo else ''))
+    screen.stop(proc)
 
 
 def files(screen):
@@ -566,6 +607,8 @@ try:
       task_manager(screen)
     if what in ('explorer', 'all'):
       file_explorer(screen)
+    if what in ('desktop', 'all'):
+      desktop(screen)
     if what in ('files', 'all'):
       files(screen)
     screen.log.close()

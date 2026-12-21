@@ -105,5 +105,8 @@
     "log": false,
     "env": {},
     "programs": {}
+  },
+  "desktop": {
+    "enabled": true
   }
 }
