@@ -1208,6 +1208,404 @@ private slots:
         const QStringList qml = warnings.filter("qrc:/");
         QVERIFY2(qml.isEmpty(), qPrintable(qml.join("\n")));
     }
+
+    // ---------- Tabs ----------
+
+    // The model puts a tab's folder aside and brings it back as it was:
+    // nothing listed again unless it changed, a search with what it found.
+    void aTabsFolderIsPutAsideAndBroughtBack()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("A/one.txt"));
+        write(dir.filePath("A/two.txt"));
+        write(dir.filePath("B/sub/find me.txt"));
+        write(dir.filePath("B/.hidden me"));
+        FolderModel folder;
+        QSignalSpy listed(&folder, &FolderModel::listed);
+        folder.setPath(dir.filePath("A"));
+        folder.setSortDescending(true);
+        QCOMPARE(names(folder), QStringList({"two.txt", "one.txt"}));
+
+        const int a = folder.exchange(0);
+        QVERIFY(a > 0);
+        QCOMPARE(folder.path(), QString());
+        QCOMPARE(folder.count(), 0);
+        folder.setPath(dir.filePath("B"));
+        folder.setSortDescending(false);
+        // A search only just typed goes on behind the other tab.
+        folder.setSearch("me");
+        const int b = folder.exchange(a);
+        QCOMPARE(folder.path(), dir.filePath("A"));
+        QCOMPARE(folder.search(), QString());
+        QVERIFY(!folder.searching());
+        QCOMPARE(folder.sortDescending(), true);
+        QCOMPARE(names(folder), QStringList({"two.txt", "one.txt"}));
+        QTest::qWait(400);
+        QCOMPARE(names(folder), QStringList({"two.txt", "one.txt"}));
+
+        const int again = folder.exchange(b);
+        QCOMPARE(folder.search(), QString("me"));
+        QVERIFY(!folder.searching());
+        QCOMPARE(names(folder), QStringList({"find me.txt"}));
+        QCOMPARE(listed.count(), 2);
+
+        // What changes in a folder behind is there when it is in front again.
+        write(dir.filePath("A/three.txt"));
+        QTest::qWait(200);
+        const int found = folder.exchange(again);
+        QCOMPARE(names(folder), QStringList({"two.txt", "three.txt", "one.txt"}));
+        // And it is still followed.
+        QVERIFY(QFile::remove(dir.filePath("A/one.txt")));
+        QTRY_COMPARE(names(folder), QStringList({"two.txt", "three.txt"}));
+        // Hidden items show in every tab or in none: the search looks again.
+        folder.setShowHidden(true);
+        const int last = folder.exchange(found);
+        QTRY_VERIFY(!folder.searching() && folder.count() == 2);
+        folder.discard(last);
+        QVERIFY(folder.exchange(last) > last); // not there any more: an empty one
+        QCOMPARE(folder.count(), 0);
+    }
+
+    // Tabs, as Windows 11's: each keeps its own place, histories, selection,
+    // scrolling, search and view; the keys, the strip and its menu.
+    void tabsKeepWhatEachHad()
+    {
+        QTemporaryDir dir;
+        for (int i = 0; i < 200; ++i)
+            write(dir.filePath(QString("Docs/file %1.txt").arg(i)));
+        QDir().mkpath(dir.filePath("Docs/Inner"));
+        write(dir.filePath("Pics/a.txt"));
+        write(dir.filePath("Pics/b.txt"));
+        warnings.clear();
+        const auto previous = qInstallMessageHandler(collectWarnings);
+        Translator translator(dir.filePath("language"), ":/i18n");
+        Theme theme(dir.path());
+        Drives::Tools driveTools;
+        driveTools.watch = false;
+        Drives drives(driveTools);
+        Explorer explorer(tools(dir));
+        FolderModel folder;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("drives", &drives);
+        engine.rootContext()->setContextProperty("explorer", &explorer);
+        engine.rootContext()->setContextProperty("fileActions", scratchActions(dir.path(), &engine));
+        engine.addImageProvider("icon", new IconProvider);
+        engine.rootContext()->setContextProperty("folder", &folder);
+        engine.rootContext()->setContextProperty("startLocation", dir.filePath("Docs"));
+        engine.load(QUrl("qrc:/FileExplorer.qml"));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
+        const QString docs = dir.filePath("Docs"), pics = dir.filePath("Pics");
+        // Every tab's name, the one in front in brackets.
+        auto strip = [&] {
+            return eval("(function() { const out = []; for (let i = 0; i < tabs.count; ++i) { const n = tabs.nameFor(tabs.locationAt(i));"
+                        " out.push(i === tabs.current ? '[' + n + ']' : n) } return out.join(' ') })()").toString();
+        };
+        // The middle of a tab (or the × at its end), in the window.
+        auto at = [&](int index, bool cross = false) {
+            return eval(QString("(function() { let v = null; const look = i => { if (i.positionViewAtIndex && i.itemAtIndex) v = i; else for (const c of i.children) look(c) }; look(tabStrip);"
+                                " const it = v.itemAtIndex(%1); const p = it.mapToItem(null, %2, it.height / 2); return Qt.point(p.x, p.y) })()")
+                            .arg(index).arg(cross ? "it.width - 18" : "it.width / 2")).toPoint();
+        };
+
+        // One alone shows the strip.
+        QVERIFY(eval("tabStrip.visible && tabStrip.height > 30").toBool());
+        QCOMPARE(strip(), QString("[Docs]"));
+
+        // Something of everything in the first.
+        eval("go('" + pics + "'); back()");
+        eval("folderView.selectPaths(['" + docs + "/file 150.txt', '" + docs + "/file 151.txt'])");
+        const double y = eval("folderView.activeView.contentY").toDouble();
+        QVERIFY(y > 1000);
+
+        // Ctrl + T: Home, in front.
+        QTest::keyClick(window, Qt::Key_T, Qt::ControlModifier);
+        QCOMPARE(strip(), QString("Docs [Home]"));
+        QCOMPARE(window->property("location").toString(), QString("home"));
+        QCOMPARE(eval("backStack.length + forwardStack.length").toInt(), 0);
+        eval("go('" + pics + "')");
+        QCOMPARE(strip(), QString("Docs [Pics]"));
+        eval("setView('large'); folder.sortDescending = true");
+        eval("folderView.selectPaths(['" + pics + "/b.txt'])");
+        QCOMPARE(names(folder), QStringList({"b.txt", "a.txt"}));
+
+        // Ctrl + Tab, back to the first: all of it as it was, at once.
+        QTest::keyClick(window, Qt::Key_Tab, Qt::ControlModifier);
+        QCOMPARE(strip(), QString("[Docs] Pics"));
+        QCOMPARE(folder.path(), docs);
+        QCOMPARE(folder.sortDescending(), false);
+        QCOMPARE(window->property("viewMode").toString(), QString("details"));
+        QCOMPARE(eval("selection.map(i => i.name).join()").toString(), QString("file 150.txt,file 151.txt"));
+        QCOMPARE(eval("folderView.activeView.contentY").toDouble(), y);
+        QCOMPARE(eval("forwardStack.join()").toString(), pics);
+        QTest::qWait(100);
+        QCOMPARE(eval("folderView.activeView.contentY").toDouble(), y);
+        // Coming back to a tab is no new choice of a view.
+        QCOMPARE(explorer.setting("view/mode", "").toString(), QString("large"));
+        QCOMPARE(explorer.setting("view/sortDescending", false).toBool(), true);
+        // The keys are the folder's: ↓ goes on from there.
+        QTest::keyClick(window, Qt::Key_Down);
+        QCOMPARE(eval("selection.map(i => i.name).join()").toString(), QString("file 151.txt"));
+
+        // A search is kept with what it found.
+        eval("searchField.text = 'file 1'; search('file 1')");
+        QTRY_VERIFY(!folder.searching() && folder.count() == 111);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QCOMPARE(strip(), QString("Docs [Pics]"));
+        QCOMPARE(eval("searchField.text").toString(), QString());
+        QCOMPARE(eval("selection.map(i => i.name).join()").toString(), QString("b.txt"));
+        QCOMPARE(window->property("viewMode").toString(), QString("large"));
+        QTest::keyClick(window, Qt::Key_Tab, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(eval("searchField.text").toString(), QString("file 1"));
+        QCOMPARE(folder.count(), 111);
+        QVERIFY(!folder.searching());
+        eval("searchField.text = ''; search('')");
+        QCOMPARE(folder.count(), 201);
+
+        // A middle click on a folder: a tab behind this one.
+        eval("folderView.activeView.positionViewAtIndex(0, 0)");
+        const QPoint inner = eval("(function() { const it = folderView.activeView.itemAtIndex(folder.indexOf('" + docs + "/Inner'));"
+                                  " const p = it.mapToItem(null, 60, it.height / 2); return Qt.point(p.x, p.y) })()").toPoint();
+        QTest::mouseClick(window, Qt::MiddleButton, {}, inner);
+        QCOMPARE(strip(), QString("[Docs] Pics Inner"));
+        // From the menus: in front.
+        QVERIFY(eval("openTab('thispc')").toBool());
+        QCOMPARE(strip(), QString("Docs Pics Inner [This PC]"));
+        QVERIFY(!eval("openTab('" + dir.filePath("nowhere") + "')").toBool());
+        QCOMPARE(eval("tabs.count").toInt(), 4);
+
+        // Dragged along the strip, the first goes third; and Ctrl + Shift + PgUp.
+        QTest::qWait(200);
+        const QPoint from = at(0), to = at(2);
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        QCOMPARE(strip(), QString("[Docs] Pics Inner This PC"));
+        for (int i = 1; i <= 10; ++i)
+            QTest::mouseMove(window, from + (to - from) * i / 10);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+        QCOMPARE(strip(), QString("Pics Inner [Docs] This PC"));
+        QTest::keyClick(window, Qt::Key_PageUp, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(strip(), QString("Pics [Docs] Inner This PC"));
+
+        // Closed with the middle button, the ×, and Ctrl + W; each opened again
+        // where it was, with where it had been.
+        QTest::qWait(200);
+        QTest::mouseClick(window, Qt::MiddleButton, {}, at(3));
+        QCOMPARE(strip(), QString("Pics [Docs] Inner"));
+        QTest::mouseClick(window, Qt::LeftButton, {}, at(0, true));
+        QCOMPARE(strip(), QString("[Docs] Inner"));
+        QTest::keyClick(window, Qt::Key_W, Qt::ControlModifier);
+        QCOMPARE(strip(), QString("[Inner]"));
+        QCOMPARE(folder.path(), docs + "/Inner");
+        QTest::keyClick(window, Qt::Key_T, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(strip(), QString("[Docs] Inner"));
+        QCOMPARE(eval("forwardStack.join()").toString(), pics);
+        QCOMPARE(folder.count(), 201);
+        QTest::keyClick(window, Qt::Key_T, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(strip(), QString("[Pics] Docs Inner"));
+        QCOMPARE(window->property("viewMode").toString(), QString("large"));
+
+        // The strip's menu, by a right-click: on a tab behind, which stays there.
+        QTest::qWait(200);
+        QTest::mouseClick(window, Qt::RightButton, {}, at(1));
+        QTRY_VERIFY(eval("tabStrip.menuOpen && popupOpen").toBool());
+        QCOMPARE(strip(), QString("[Pics] Docs Inner"));
+        QWindow *menuWindow = nullptr;
+        for (QWindow *w : QGuiApplication::topLevelWindows())
+            if (w != window && w->isVisible() && (w->flags() & Qt::Popup) == Qt::Popup)
+                menuWindow = w;
+        QVERIFY(menuWindow);
+        // Close tab, Close other tabs, Close tabs to the right.
+        for (int i = 0; i < 3; ++i)
+            QTest::keyClick(menuWindow, Qt::Key_Down);
+        QTest::keyClick(menuWindow, Qt::Key_Return);
+        QTRY_COMPARE(strip(), QString("[Pics] Docs"));
+        QTRY_VERIFY(!eval("popupOpen").toBool());
+        window->requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(window));
+
+        // Duplicate, Move to new window, Close other tabs.
+        eval("tabs.duplicate(1)");
+        QCOMPARE(strip(), QString("Pics Docs [Docs]"));
+        QCOMPARE(eval("forwardStack.join()").toString(), pics);
+        eval("tabs.moveToNewWindow(0)");
+        QCOMPARE(strip(), QString("Docs [Docs]"));
+        QTRY_COMPARE(readBytes(dir.filePath("opened.log")).trimmed(), pics.toUtf8());
+        eval("openTab('home'); tabs.closeOthers(0)");
+        QCOMPARE(strip(), QString("[Docs]"));
+
+        // Many: narrower, then they scroll, the one in front in sight; in the
+        // smallest window too.
+        window->resize(640, 480);
+        for (int i = 0; i < 11; ++i)
+            eval("openTab('home')");
+        QTRY_VERIFY(eval("tabStrip.width === 640 && tabStrip.crowded && tabStrip.tabWidth === tabStrip.narrowest").toBool());
+        QVERIFY(eval("tabStrip.parent.width === 640 && tabStrip.parent.implicitWidth <= 640").toBool()); // nothing past the edge
+        QTRY_VERIFY(at(11).x() < 600);
+        QTRY_VERIFY(at(11).x() > 400);
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        QTRY_VERIFY(at(0).x() > 0);
+
+        // The keyboard on the strip.
+        eval("tabStrip.forceActiveFocus()");
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(eval("tabs.current").toInt(), 1);
+        QVERIFY(eval("tabStrip.activeFocus").toBool());
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY(!eval("tabStrip.activeFocus").toBool());
+        eval("tabs.closeOthers(0)");
+
+        // One closed whose folder has gone since opens Home, and says so.
+        eval("openTab('" + pics + "'); tabs.close(1)");
+        QVERIFY(QDir(pics).removeRecursively());
+        eval("tabs.reopen()");
+        QCOMPARE(strip(), QString("Docs [Home]"));
+        QVERIFY(window->property("message").toString().contains("isn't there any more"));
+        // The last one closed closes the window.
+        QTest::keyClick(window, Qt::Key_W, Qt::ControlModifier);
+        QVERIFY(window->isVisible());
+        QTest::keyClick(window, Qt::Key_W, Qt::ControlModifier);
+        QTRY_VERIFY(!window->isVisible());
+
+        qInstallMessageHandler(previous);
+        // Qt says this of a list emptied while its next rows were being made; it lets them go.
+        const QStringList ours = warnings.filter(QRegularExpression("^(?!DelegateModel::cancel)"));
+        QVERIFY2(ours.isEmpty(), qPrintable(ours.join('\n')));
+    }
+
+    // A file dialog has no tabs: no strip, no keys for them, nothing in menus.
+    void dialogsHaveNoTabs()
+    {
+        QTemporaryDir dir;
+        qputenv("XDG_CONFIG_HOME", dir.filePath("config").toUtf8());
+        QDir().mkpath(dir.filePath("Docs/Inner"));
+        Translator translator(dir.filePath("language"), ":/i18n");
+        Theme theme(dir.path());
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("fileActions", scratchActions(dir.path(), &engine));
+        auto *request = new ChooserRequest("test", FileChooserService::parseOptions("OpenFile", "Choose", {{"current_folder", dir.filePath("Docs").toUtf8()}}), &engine);
+        auto *window = qobject_cast<QQuickWindow *>(request->openWindow(&engine, true));
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
+        QTRY_COMPARE(window->property("location").toString(), dir.filePath("Docs"));
+        QVERIFY(!eval("tabStrip.visible").toBool());
+        QTest::keyClick(window, Qt::Key_T, Qt::ControlModifier);
+        QVERIFY(!eval("openTab('home')").toBool());
+        QCOMPARE(eval("tabs.count").toInt(), 1);
+        QCOMPARE(window->property("location").toString(), dir.filePath("Docs"));
+        request->cancel();
+        QCoreApplication::processEvents();
+        qunsetenv("XDG_CONFIG_HOME");
+    }
+
+    // ---------- The preview pane ----------
+
+    void thePreviewPaneShowsTheFileSelected()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("Docs/a.txt"), "first line\nsecond");
+        write(dir.filePath("Docs/b.bin"), QByteArray(16, '\0'));
+        QImage red(80, 60, QImage::Format_RGB32);
+        red.fill(Qt::red);
+        QVERIFY(red.save(dir.filePath("Docs/c.png")));
+        {
+            QFile huge(dir.filePath("Docs/huge.txt")); // no more than its size on disk
+            QVERIFY(huge.open(QIODevice::WriteOnly) && huge.resize(200ll * 1024 * 1024));
+        }
+        QDir().mkpath(dir.filePath("Docs/Inner"));
+        warnings.clear();
+        const auto previous = qInstallMessageHandler(collectWarnings);
+        Translator translator(dir.filePath("language"), ":/i18n");
+        Theme theme(dir.path());
+        Drives::Tools driveTools;
+        driveTools.watch = false;
+        Drives drives(driveTools);
+        Explorer explorer(tools(dir));
+        FolderModel folder;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("drives", &drives);
+        engine.rootContext()->setContextProperty("explorer", &explorer);
+        engine.rootContext()->setContextProperty("fileActions", scratchActions(dir.path(), &engine));
+        engine.addImageProvider("icon", new IconProvider);
+        engine.rootContext()->setContextProperty("folder", &folder);
+        engine.rootContext()->setContextProperty("startLocation", dir.filePath("Docs"));
+        engine.load(QUrl("qrc:/FileExplorer.qml"));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
+        auto pick = [&](const char *name) { eval("folderView.selectPaths(['" + dir.filePath("Docs/") + name + "'])"); };
+        QSignalSpy previews(&explorer, &Explorer::previewed);
+
+        // Off to begin with, and nothing is made for it then.
+        pick("a.txt");
+        QTest::qWait(400);
+        QVERIFY(!eval("previewPane.visible").toBool());
+        QCOMPARE(previews.count(), 0);
+        QTest::keyClick(window, Qt::Key_P, Qt::AltModifier);
+        QVERIFY(eval("previewPane.visible").toBool());
+        QCOMPARE(explorer.setting("view/previewPane", false).toBool(), true);
+        QTRY_COMPARE(eval("previewPane.text").toString(), QString("first line\nsecond"));
+        QCOMPARE(previews.count(), 1);
+
+        // Files passed by aren't made; one too big isn't either.
+        pick("b.bin");
+        pick("a.txt");
+        pick("huge.txt");
+        QTRY_VERIFY(eval("previewPane.tooBig").toBool());
+        QTest::qWait(300);
+        QCOMPARE(previews.count(), 1);
+        pick("c.png");
+        QTRY_VERIFY(eval("previewPane.image !== '' && !previewPane.waiting").toBool());
+        QTRY_VERIFY(eval("previewPane.facts !== null && previewPane.facts.media[0].value === '80 × 60'").toBool());
+        pick("Inner");
+        QCOMPARE(eval("previewPane.wanted").toString(), QString());
+
+        // The tab in front's: another has nothing selected, back it is there.
+        pick("a.txt");
+        QTRY_VERIFY(eval("previewPane.text !== ''").toBool());
+        eval("openTab('home')");
+        QCOMPARE(eval("previewPane.text").toString(), QString());
+        eval("tabs.activate(0)");
+        QTRY_COMPARE(eval("previewPane.text").toString(), QString("first line\nsecond"));
+
+        // Its edge dragged, 60 to the left; kept.
+        QTest::qWait(50);
+        const QPoint edge = eval("(function() { const p = previewPane.mapToItem(null, -3, 100); return Qt.point(p.x, p.y) })()").toPoint();
+        const int before = eval("previewPane.width").toInt();
+        QTest::mousePress(window, Qt::LeftButton, {}, edge);
+        for (int dx = 10; dx <= 60; dx += 10)
+            QTest::mouseMove(window, edge - QPoint(dx, 0));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, edge - QPoint(60, 0));
+        QTRY_COMPARE(eval("previewPane.width").toInt(), before + 60);
+        QCOMPARE(explorer.setting("view/previewWidth", 0).toInt(), before + 60);
+
+        // Too narrow: away by itself, and back.
+        window->resize(700, 500);
+        QTRY_VERIFY(!eval("previewPane.visible").toBool());
+        QVERIFY(eval("previewVisible").toBool());
+        window->resize(1180, 760);
+        QTRY_VERIFY(eval("previewPane.visible").toBool());
+
+        qInstallMessageHandler(previous);
+        const QStringList ours = warnings.filter(QRegularExpression("^(?!DelegateModel::cancel)"));
+        QVERIFY2(ours.isEmpty(), qPrintable(ours.join('\n')));
+    }
 };
 
 QTEST_MAIN(FileExplorerTests)

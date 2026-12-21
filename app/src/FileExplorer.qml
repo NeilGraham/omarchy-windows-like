@@ -30,6 +30,9 @@ ApplicationWindow {
     Material.roundedScale: theme.radius
 
     readonly property color tint: Material.foreground
+    // Narrower, the command bar's buttons are icons alone, as Windows' are;
+    // it would push everything past the window's edge.
+    readonly property bool roomy: width >= (choosing ? 0 : 880)
 
     // ---------- As a file dialog ----------
 
@@ -66,7 +69,15 @@ ApplicationWindow {
     property bool compact: explorer.setting("view/compact", false)
     property bool navVisible: explorer.setting("view/navigationPane", true)
     property real navWidth: explorer.setting("view/navigationWidth", 240)
-    onViewModeChanged: explorer.setSetting("view/mode", viewMode)
+    // (Changing tabs brings the other's view back, which is no new choice.)
+    onViewModeChanged: if (!tabs.switching) explorer.setSetting("view/mode", viewMode)
+    // The preview pane (Alt + P): hidden by itself where it would leave the
+    // list too little room, and back when there is.
+    property bool previewVisible: explorer.setting("view/previewPane", false)
+    property real previewWidth: explorer.setting("view/previewWidth", 300)
+    readonly property real previewRoom: width - (navVisible ? navWidth + 6 : 0) - 340
+    readonly property bool previewShown: previewVisible && !choosing && previewRoom >= 200
+    onPreviewVisibleChanged: explorer.setSetting("view/previewPane", previewVisible)
     onCompactChanged: explorer.setSetting("view/compact", compact)
     onNavVisibleChanged: explorer.setSetting("view/navigationPane", navVisible)
 
@@ -77,7 +88,7 @@ ApplicationWindow {
     readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
     // A menu or a dialog has the keys while it is open.
     readonly property bool popupOpen: [newMenu, sortMenu, viewMenu, filterMenu, moreMenu, itemMenu, classicMenu, backgroundMenu, driveMenu,
-                                       navMenu, confirm, conflictDialog].some(p => p.visible) || address.menuOpen
+                                       navMenu, confirm, conflictDialog].some(p => p.visible) || address.menuOpen || tabStrip.menuOpen
     readonly property bool keysFree: !typing && !popupOpen
 
     readonly property var viewModes: [
@@ -107,6 +118,65 @@ ApplicationWindow {
         { id: "type", label: qsTr("Type") },
         { id: "size", label: qsTr("Size") }
     ]
+
+    // ---------- Tabs ----------
+    // All that is in this window (location, the histories, viewMode, the
+    // selection, "folder" and folderView) is the tab's in front; the others'
+    // is kept by FeTabs until they are. Something new that a tab should keep
+    // of its own goes in takeTab and putTab.
+    FeTabs { id: tabs; host: win }
+    readonly property bool canOpenTabs: !choosing
+    onLocationChanged: tabs.wentTo(location)
+
+    // Opens a folder (or "home", "thispc") in a tab, in front or behind this
+    // one. This is also the way in for other programs' folders, should they
+    // open as tabs one day: they open windows now (Explorer::openWindow,
+    // main.cpp), and a window that is asked to over a socket would call this
+    // (QMetaObject::invokeMethod(window, "openTab", …)).
+    function openTab(target, background) {
+        return canOpenTabs && tabs.open(target, { background: background === true })
+    }
+
+    function takeTab() {
+        folderView.finishRename(true)
+        return {
+            location: location, backStack: backStack, forwardStack: forwardStack, visited: visited,
+            viewMode: viewMode, sortKey: folder.sortKey, sortDescending: folder.sortDescending,
+            searchText: searchField.text, view: atFolder ? folderView.keep() : null,
+            homeChosen: homeView.chosen, homeY: homeView.contentY, pcChosen: pcView.chosenId, pcY: pcView.contentY
+        }
+    }
+
+    function putTab(tab) {
+        backStack = tab.backStack
+        forwardStack = tab.forwardStack
+        visited = tab.visited
+        viewMode = tab.viewMode
+        if (tab.fresh) {
+            folder.sortKey = tab.sortKey
+            folder.sortDescending = tab.sortDescending
+            homeView.contentY = 0
+            pcView.contentY = 0
+            location = ""
+            go(tab.location, false)
+            // Gone since (a tab opened again): Home, and go() has said so.
+            if (location === "")
+                go("home", false)
+            return
+        }
+        location = tab.location
+        searchField.text = tab.searchText
+        if (location === "home")
+            homeView.refresh()
+        homeView.chosen = tab.homeChosen
+        homeView.contentY = tab.homeY
+        pcView.chosenId = tab.pcChosen
+        pcView.contentY = tab.pcY
+        if (tab.view)
+            folderView.putBack(tab.view)
+        updateSelection()
+        focusContent()
+    }
 
     // ---------- Places ----------
 
@@ -645,6 +715,8 @@ ApplicationWindow {
     Connections {
         target: folder
         function onOptionsChanged() {
+            if (tabs.switching)
+                return
             explorer.setSetting("view/showHidden", folder.showHidden)
             explorer.setSetting("view/showExtensions", folder.showExtensions)
             explorer.setSetting("view/sortKey", folder.sortKey)
@@ -708,7 +780,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+C"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.copyPaths() }
     Shortcut { sequences: ["Alt+Return", "Alt+Enter", "Ctrl+I"]; context: Qt.WindowShortcut; onActivated: win.showProperties() }
     Shortcut { sequence: "Ctrl+N"; context: Qt.WindowShortcut; onActivated: explorer.openWindow(win.atFolder ? win.folderPath : win.location) }
-    Shortcut { sequence: "Ctrl+W"; context: Qt.WindowShortcut; onActivated: win.close() }
+    Shortcut { sequence: "Ctrl+W"; context: Qt.WindowShortcut; enabled: win.choosing || !win.popupOpen; onActivated: win.canOpenTabs ? tabs.close(tabs.current) : win.close() }
+    Shortcut { sequence: "Alt+P"; context: Qt.WindowShortcut; enabled: !win.choosing; onActivated: win.previewVisible = !win.previewVisible }
     Shortcut { sequence: "Ctrl+H"; context: Qt.WindowShortcut; onActivated: folder.showHidden = !folder.showHidden }
     Shortcut { sequences: ["Ctrl+=", "Ctrl++"]; context: Qt.WindowShortcut; onActivated: win.zoom(1) }
     Shortcut { sequence: "Ctrl+-"; context: Qt.WindowShortcut; onActivated: win.zoom(-1) }
@@ -820,6 +893,7 @@ ApplicationWindow {
         FeMenu {
             title: qsTr("Show")
             Check_ { text: qsTr("Navigation pane"); checked: win.navVisible; onTriggered: win.navVisible = checked }
+            Check_ { visible: !win.choosing; height: visible ? implicitHeight : 0; text: qsTr("Preview pane"); checked: win.previewVisible; onTriggered: win.previewVisible = checked }
             Check_ { text: qsTr("File name extensions"); checked: folder.showExtensions; onTriggered: folder.showExtensions = checked }
             Check_ { text: qsTr("Hidden items"); checked: folder.showHidden; onTriggered: folder.showHidden = checked }
         }
@@ -847,6 +921,7 @@ ApplicationWindow {
         Item_ { text: qsTr("Invert selection"); allowed: win.atFolder; onTriggered: folderView.invert() }
         MenuSeparator {}
         Item_ { text: qsTr("Open in Terminal"); onTriggered: explorer.openTerminal(win.targetFolder()) }
+        Item_ { shown: win.canOpenTabs; text: qsTr("New tab"); onTriggered: win.openTab("home") }
         Item_ { text: qsTr("New window"); onTriggered: explorer.openWindow(win.atFolder ? win.folderPath : win.location) }
         Item_ { text: qsTr("Copy as path"); onTriggered: win.copyPaths() }
         Item_ {
@@ -975,6 +1050,11 @@ ApplicationWindow {
             onTriggered: win.openDrive(driveMenu.drive)
         }
         Item_ {
+            shown: win.canOpenTabs && driveMenu.drive !== null && driveMenu.drive.mounted === true
+            text: qsTr("Open in new tab")
+            onTriggered: win.openTab(driveMenu.drive.path)
+        }
+        Item_ {
             shown: driveMenu.drive !== null && driveMenu.drive.mounted === true
             text: qsTr("Open in new window")
             onTriggered: explorer.openWindow(driveMenu.drive.path)
@@ -1006,6 +1086,7 @@ ApplicationWindow {
         property var entry: null
         readonly property string path: entry ? (entry.path || (entry.drive ? entry.drive.path : "") || "") : ""
         Item_ { text: qsTr("Open"); font.bold: true; onTriggered: navMenu.entry.drive ? win.openDrive(navMenu.entry.drive) : win.go(navMenu.entry.target) }
+        Item_ { shown: win.canOpenTabs && navMenu.entry !== null && (navMenu.entry.target || "") !== ""; text: qsTr("Open in new tab"); onTriggered: win.openTab(navMenu.entry.target) }
         Item_ { shown: navMenu.path !== ""; text: qsTr("Open in new window"); onTriggered: explorer.openWindow(navMenu.path) }
         Item_ { shown: navMenu.path !== ""; text: qsTr("Open in Terminal"); onTriggered: explorer.openTerminal(navMenu.path) }
         Item_ { shown: navMenu.entry !== null && navMenu.entry.type === "pin"; text: qsTr("Unpin from Quick access"); onTriggered: explorer.unpin(navMenu.path) }
@@ -1146,6 +1227,14 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 0
 
+            FeTabStrip {
+                id: tabStrip
+                visible: win.canOpenTabs
+                Layout.fillWidth: true
+                tabs: tabs
+                onLeave: win.focusContent()
+            }
+
             // The command bar
             RowLayout {
                 Layout.fillWidth: true
@@ -1154,7 +1243,7 @@ ApplicationWindow {
                 Layout.rightMargin: 8
                 spacing: 2
 
-                FeButton { visible: !win.choosing; iconPath: FeIcons.plus; label: qsTr("New"); dropdown: true; enabled: win.atFolder; onClicked: newMenu.openAt(this, 0, height) }
+                FeButton { visible: !win.choosing; iconPath: FeIcons.plus; label: win.roomy ? qsTr("New") : ""; tip: qsTr("New"); dropdown: true; enabled: win.atFolder; onClicked: newMenu.openAt(this, 0, height) }
                 // A file dialog has Windows' Open and Save As bar: a new folder, then sorting and the view.
                 FeButton { visible: win.choosing; iconPath: FeIcons.plus; label: qsTr("New folder"); enabled: win.atFolder; onClicked: win.newFolder() }
                 Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 24; Layout.leftMargin: 4; Layout.rightMargin: 4; color: Qt.rgba(win.tint.r, win.tint.g, win.tint.b, 0.14) }
@@ -1165,12 +1254,13 @@ ApplicationWindow {
                 FeButton { visible: !win.choosing; iconPath: FeIcons.properties; tip: qsTr("Properties (Alt+Enter)"); enabled: win.atFolder || win.selection.length > 0 || win.chosenDrive() !== null; onClicked: win.showProperties() }
                 FeButton { visible: !win.choosing; iconPath: FeIcons.trash; tip: qsTr("Delete (Delete)"); enabled: win.atFolder && win.selection.length > 0; onClicked: win.deleteSelection(false) }
                 Rectangle { visible: !win.choosing; Layout.preferredWidth: 1; Layout.preferredHeight: 24; Layout.leftMargin: 4; Layout.rightMargin: 4; color: Qt.rgba(win.tint.r, win.tint.g, win.tint.b, 0.14) }
-                FeButton { iconPath: FeIcons.sort; label: qsTr("Sort"); dropdown: true; enabled: win.atFolder; onClicked: sortMenu.openAt(this, 0, height) }
-                FeButton { iconPath: FeIcons.view; label: qsTr("View"); dropdown: true; onClicked: viewMenu.openAt(this, 0, height) }
+                FeButton { iconPath: FeIcons.sort; label: win.roomy ? qsTr("Sort") : ""; tip: qsTr("Sort"); dropdown: true; enabled: win.atFolder; onClicked: sortMenu.openAt(this, 0, height) }
+                FeButton { iconPath: FeIcons.view; label: win.roomy ? qsTr("View") : ""; tip: qsTr("View"); dropdown: true; onClicked: viewMenu.openAt(this, 0, height) }
                 FeButton {
                     visible: !win.choosing
                     iconPath: FeIcons.filter
-                    label: folder.kinds.length > 0 ? qsTr("Filter (%1)").arg(folder.kinds.length) : qsTr("Filter")
+                    label: win.roomy ? tip : ""
+                    tip: folder.kinds.length > 0 ? qsTr("Filter (%1)").arg(folder.kinds.length) : qsTr("Filter")
                     dropdown: true
                     checked: folder.kinds.length > 0
                     enabled: win.atFolder
@@ -1322,6 +1412,7 @@ ApplicationWindow {
                     onPcOpenChanged: explorer.setSetting("view/thisPcOpen", pcOpen)
                     onGo: target => win.go(target)
                     onOpenDrive: drive => win.openDrive(drive)
+                    onOpenedInTab: target => win.openTab(target, true)
                     onMenuRequested: (entry, x, y) => {
                         if (entry.type === "separator" || entry.type === "network")
                             return
@@ -1364,6 +1455,7 @@ ApplicationWindow {
                         visible: win.location === "home"
                         onChosenChanged: win.updateSelection()
                         onOpenItem: item => win.activate(item)
+                        onOpenedInTab: path => win.openTab(path, true)
                         onPropertiesRequested: item => win.openInfo({ paths: [item.path] })
                         onMenuRequested: (item, x, y) => {
                             homeView.chosen = item.path
@@ -1377,6 +1469,7 @@ ApplicationWindow {
                         anchors.fill: parent
                         visible: win.location === "thispc"
                         onOpenDrive: drive => win.openDrive(drive)
+                        onOpenedInTab: path => win.openTab(path, true)
                         onPropertiesRequested: drive => win.openInfo({ drive: drive })
                         onMenuRequested: (drive, x, y) => {
                             driveMenu.drive = drive
@@ -1397,6 +1490,7 @@ ApplicationWindow {
                         onOpenSelection: win.openSelection()
                         onNavigate: direction => direction === "back" ? win.back() : win.forward()
                         onZoom: steps => win.zoom(steps)
+                        onOpenedInTab: path => win.openTab(path, true)
                         onRenamed: (path, name) => {
                             const error = explorer.rename(path, name)
                             if (error !== "") {
@@ -1414,6 +1508,32 @@ ApplicationWindow {
                                 win.showBackgroundMenu(folderView, x, y)
                         }
                     }
+                }
+
+                // Drag to make the preview pane wider or narrower.
+                MouseArea {
+                    Layout.preferredWidth: 6
+                    Layout.leftMargin: -6
+                    Layout.fillHeight: true
+                    z: 1
+                    visible: win.previewShown
+                    cursorShape: Qt.SplitHCursor
+                    property real pressX
+                    property real startWidth
+                    onPressed: mouse => { pressX = mapToItem(null, mouse.x, 0).x; startWidth = previewPane.width }
+                    onPositionChanged: mouse => {
+                        if (pressed)
+                            win.previewWidth = Math.max(200, Math.min(win.previewRoom, startWidth + (pressX - mapToItem(null, mouse.x, 0).x) * (LayoutMirroring.enabled ? -1 : 1)))
+                    }
+                    onReleased: explorer.setSetting("view/previewWidth", win.previewWidth)
+                }
+                FePreviewPane {
+                    id: previewPane
+                    Layout.preferredWidth: Math.min(win.previewWidth, win.previewRoom)
+                    Layout.fillHeight: true
+                    visible: win.previewShown
+                    active: win.previewShown
+                    selection: win.selection
                 }
             }
 
@@ -1640,11 +1760,14 @@ ApplicationWindow {
                             "Shift + Delete", qsTr("Delete permanently"),
                             "Ctrl + A", qsTr("Select all"),
                             "Ctrl + H", qsTr("Show hidden items"),
+                            "Alt + P", qsTr("Show the preview pane"),
                             "Ctrl + Shift + 2…7", qsTr("Change the view"),
                             "Ctrl + wheel", qsTr("Bigger or smaller icons"),
                             "F5", qsTr("Refresh"),
                             "Ctrl + N", qsTr("New window"),
-                            "Ctrl + W", qsTr("Close"),
+                            "Ctrl + T, Ctrl + W", qsTr("New tab, close the tab"),
+                            "Ctrl + Tab, Ctrl + 1…9", qsTr("Next tab, that tab"),
+                            "Ctrl + Shift + T", qsTr("Open the last tab closed again"),
                             "Menu", qsTr("Right-click menu"),
                             "Shift + F10", qsTr("The full right-click menu"),
                             "Ctrl + Shift + C", qsTr("Copy as path"),

@@ -328,7 +328,20 @@ Omarchy theme: its accent, its colors (light themes too) and Hyprland's
 rounding. It is a file manager of its own, beside Files (Folio), which stays
 Omarchy's.
 
-- **The command bar** across the top: *New* (folder, text document), Cut,
+- **Tabs** along the top, as Windows 11's: each with its folder's icon and
+  name and a ×, and **+** for a new one, which opens Home. Each keeps its own
+  place, back and forward, selection, scrolling, search, view and sort, and
+  changing between them is instant: nothing is listed again unless the folder
+  changed, and a search goes on behind. A middle click closes a tab, a drag
+  moves it along the strip, and its right-click menu has *Close tab*, *Close
+  other tabs*, *Close tabs to the right*, *Duplicate tab* and *Move to new
+  window*. **Open in new tab** is in the menus of folders, drives and the
+  navigation pane, and a middle click on any of them opens it in a tab
+  behind. More tabs than fit get narrower, then scroll (the wheel, or the
+  arrows at the ends). Folders opened from other apps open windows, not tabs;
+  file dialogs have no tabs. A new window or tab starts with the view and
+  sort picked last; hidden items, extensions and the pane are every tab's.
+- **The command bar** under them: *New* (folder, text document), Cut,
   Copy, Paste, Rename, Properties and Delete, then **Sort** (name, date
   modified, type, size; ascending or descending), **View** (Large, Medium and
   Small icons, List, Details, Tiles; *Compact view*; and *Show*: Navigation
@@ -337,7 +350,7 @@ Omarchy's.
   Other; the button says how many are ticked) and **⋯** (select all, none or
   the rest, Open in Terminal, New window, Copy as path, Pin to Quick access,
   Properties, the keyboard shortcuts). File name extensions show unless
-  turned off, unlike Windows.
+  turned off, unlike Windows. In a narrow window its buttons are icons alone.
 - **The address row**: Back, Forward, the places visited, and **Up** (↑, or
   Alt + ↑, or Backspace), which from a drive's top folder goes to This PC.
   The address bar is a trail of places, each a click away, with an arrow after
@@ -432,6 +445,12 @@ Omarchy's.
   items, one window sums them up. Esc or Ctrl + W closes it. The windows float
   on any workspace (`… Info`, a rule in hypr/windows-like.lua).
   `windows-like-settings --info <file>…` opens them on their own.
+- **The preview pane** (Alt + P, or *View › Show › Preview pane*) is at the
+  right of the list: the one file selected in the tab, as Get Info previews it
+  but as big as the pane, with its type, size, date and dimensions or length
+  under it. It is made in the background once the selection has rested on a
+  file, never for pictures and documents over 100 MB. Drag its edge to resize
+  it; it hides by itself while the window is too narrow for it.
 - **The status bar**: how many items (and of how many, when filtered), how
   many are selected and their size, a search's progress, a copy's progress,
   and Details / Large icons at its right end, as in Windows.
@@ -477,10 +496,16 @@ and its width), Get Info's open sections and Quick access are kept in
 `~/.config/omarchy-windows-like/file-explorer.ini`. Each window is a process of
 its own (Ctrl + N opens another); `--file-explorer this-pc` starts at This PC.
 
-What isn't there: tabs (Hyprland's window tabs group File Explorer windows
-instead), dragging files between windows, the Recycle Bin as a place to look
+In the code, the window (`FileExplorer.qml`) always is the tab in front:
+`location`, the histories, `viewMode`, the selection and `folder` are that
+tab's. `FeTabs.qml` keeps the others', swapping them in with `takeTab()` and
+`putTab()` (what a tab should keep of its own goes there) and
+`FolderModel.exchange()`, and `FeTabStrip.qml` draws them. `openTab(folder,
+background)` opens one.
+
+What isn't there: dragging files between windows, the Recycle Bin as a place to look
 in and restore from, Open with… other apps, network discovery, and the
-preview and details panes (Get Info has the preview).
+details pane (Get Info has what it shows).
 
 ## The desktop
 
@@ -677,10 +702,16 @@ In File Explorer (F1 shows them):
 | Delete, Shift + Delete | Move to the Trash; delete permanently |
 | Ctrl + A | Select all |
 | Ctrl + H | Show or hide hidden items |
+| Alt + P | Show or hide the preview pane |
 | Ctrl + Shift + 2 … 7 | Large icons, Medium, Small, List, Details, Tiles |
 | Ctrl + wheel, Ctrl + + / − | Bigger or smaller icons |
 | F5, Ctrl + R | Refresh |
-| Ctrl + N, Ctrl + W | New window; close |
+| Ctrl + N | New window |
+| Ctrl + T, Ctrl + W | New tab; close the tab (the last one closes the window) |
+| Ctrl + Tab, Ctrl + Shift + Tab | Next / previous tab |
+| Ctrl + 1 … 9 | Go to that tab |
+| Ctrl + Shift + T | Open the last tab closed again |
+| Ctrl + Shift + Page Up, Page Down | Move the tab along the strip |
 | Menu | The right-click menu |
 | Shift + F10, Shift + right-click | The full right-click menu (Show more options) |
 | Ctrl + Shift + C | Copy as path |
@@ -710,6 +741,7 @@ bin/test     # Qt tests, offscreen (fake hyprctl, lsblk, udisksctl, omarchy-wind
 python -I tests/test_nautilus_extension.py   # the Nautilus extension alone (bin/test runs it too)
 python -I tests/test_folio_plugin.py         # the Folio plugin alone (bin/test runs it too)
 python -I tests/onscreen.py [pages|files|taskmanager|explorer|all] [folder]   # screenshots from a real compositor, see below
+python -I tests/explorer_tabs.py [folder] [theme]   # File Explorer's tabs with a real pointer and keyboard, in the same kind of compositor
 ```
 
 C++ reads and writes the settings and runs `apply` (`src/backend.*`), asks

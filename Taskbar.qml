@@ -1313,6 +1313,17 @@ BarWidget {
 
   // ---------- Workspaces ----------
 
+  // ---------- The notification centre ----------
+
+  // Behind the clock (NotificationCentre.qml), one for each bar.
+  Loader {
+    active: root.part === "apps" && cfg.get("taskbar.notificationCentre", true) !== false
+    sourceComponent: NotificationCentre {
+      host: root
+      bar: root.bar
+    }
+  }
+
   Loader {
     active: root.part === "desktops"
     anchors.centerIn: parent

@@ -15,6 +15,7 @@
     "richWeather": true,
     "trayFlyout": true,
     "quickSettings": true,
+    "notificationCentre": true,
     "largeIcons": true,
     "showLabels": false,
     "badges": true

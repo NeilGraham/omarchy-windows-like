@@ -108,6 +108,19 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
   of them wants attention, such as Agents with its usage nearly out.
   `taskbar.quickSettings`, *Quick settings button* in Settings, puts each
   icon back on the taskbar.
+- **The notification centre** (Windows 11's): a click on the clock, or
+  **Super + N**, opens one panel at the right. On top are the notifications
+  by app, newest first: click one for what it is about, its × (or a middle
+  click) dismisses it, an app's × all of that app's, and *Clear all* the lot;
+  the bell is *Do not disturb*. Below is the calendar, with today marked and
+  the week starting as your language has it (the arrows beside the month, the
+  wheel or ← → go through the months), which folds away. ↑ ↓, Enter and Delete work
+  too; Esc or a click outside closes it. The clock counts what came since it
+  was last open. The notifications are Omarchy's own (its service keeps them
+  for a day; those closed by hand as they popped up aren't listed), and a
+  right-click on the clock still changes how it writes the time.
+  `taskbar.notificationCentre`, *Notification center* in Settings; off, the
+  clock opens Omarchy's calendar.
 - **Badges:** when something new arrives for an app that isn't focused, its
   button gets Windows 11's reddish tile and the number of new messages, white
   on red. Clicking the button or focusing the app clears both, read or not;
@@ -359,6 +372,7 @@ Omarchy's layouts keep Omarchy's own):
 - **Super + E** opens File Explorer (Files at This PC without the Settings
   app).
 - **Super + V** opens the clipboard history (Omarchy's clipboard manager).
+- **Super + N** opens the notification centre.
 
 **The pointer stays where it is** on a Windows workspace, as on Windows: a
 window that opens or is focused doesn't carry it to its middle
@@ -709,6 +723,8 @@ python -I tests/test_alt_enter.py
 python -I tests/test_keep_pointer.py
 python -I tests/test_minimized_activate.py
 python -I tests/test_windows_keys.py
+python -I tests/test_notification_centre.py native/drag-events/drag-events.so
+node tests/notices.test.js
 python -I tests/test_jump_list.py
 python -I tests/test_multi_monitor.py
 python -I tests/test_keys.py native/drag-events/drag-events.so

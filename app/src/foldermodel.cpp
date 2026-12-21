@@ -83,7 +83,14 @@ FolderModel::FolderModel(QObject *parent) : QAbstractListModel(parent) {
         if (m_search.isEmpty())
             list(true);
     });
-    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_reloadSoon.start(); });
+    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &changed) {
+        // Another tab's folder is listed again when that tab is shown.
+        for (Parked &tab : m_parked)
+            if (tab.path == changed)
+                tab.changed = true;
+        if (changed == m_path)
+            m_reloadSoon.start();
+    });
     m_searchSoon.setSingleShot(true);
     m_searchSoon.setInterval(250);
     connect(&m_searchSoon, &QTimer::timeout, this, &FolderModel::startSearch);
@@ -92,6 +99,9 @@ FolderModel::FolderModel(QObject *parent) : QAbstractListModel(parent) {
 FolderModel::~FolderModel() {
     if (m_searchStop)
         *m_searchStop = true;
+    for (const Parked &tab : std::as_const(m_parked))
+        if (tab.searchStop)
+            *tab.searchStop = true;
     for (QThread *thread : std::as_const(m_searchThreads)) {
         thread->wait();
         delete thread;
@@ -456,9 +466,12 @@ void FolderModel::setError(const QString &error) {
 }
 
 void FolderModel::list(bool samePath) {
-    const QStringList watched = m_watcher.directories();
-    if (!watched.isEmpty() && (watched.size() != 1 || watched.first() != m_path))
-        m_watcher.removePaths(watched);
+    QStringList stale;
+    for (const QString &watched : m_watcher.directories())
+        if (watched != m_path && !isParked(watched))
+            stale << watched;
+    if (!stale.isEmpty())
+        m_watcher.removePaths(stale);
     QList<Entry> entries;
     const QFileInfo folder(m_path);
     if (m_path.isEmpty()) {
@@ -563,8 +576,20 @@ void FolderModel::startSearch() {
         bool limited = false;
         auto post = [&](bool done) {
             QMetaObject::invokeMethod(this, [this, stop, batch, done, limited] {
-                if (stop != m_searchStop || *stop)
+                if (*stop)
                     return;
+                if (stop != m_searchStop) {
+                    // Its tab is behind another: kept for when it is shown.
+                    for (Parked &tab : m_parked)
+                        if (tab.searchStop == stop) {
+                            tab.late << batch;
+                            if (done) {
+                                tab.searching = false;
+                                tab.searchLimited = limited;
+                            }
+                        }
+                    return;
+                }
                 addFound(batch);
                 if (done) {
                     m_searching = false;
@@ -626,4 +651,83 @@ void FolderModel::addFound(const QList<Entry> &found) {
         endInsertRows();
     }
     emit countChanged();
+}
+
+// ---------- Tabs ----------
+
+bool FolderModel::isParked(const QString &path) const {
+    for (const Parked &tab : m_parked)
+        if (tab.path == path)
+            return true;
+    return false;
+}
+
+int FolderModel::exchange(int other) {
+    // A search about to start (the typing hasn't stopped yet) starts now.
+    if (m_searchSoon.isActive())
+        startSearch();
+    Parked was;
+    was.path = m_path;
+    was.search = m_search;
+    was.error = m_error;
+    was.sortKey = m_sortKey;
+    was.sortDescending = m_sortDescending;
+    was.showHidden = m_showHidden;
+    was.searching = m_searching;
+    was.searchLimited = m_searchLimited;
+    was.changed = m_reloadSoon.isActive();
+    was.kinds = m_kinds;
+    was.all = m_all;
+    was.rows = m_rows;
+    was.searchStop = m_searchStop;
+    m_reloadSoon.stop();
+
+    Parked next;
+    next.sortKey = m_sortKey;
+    next.sortDescending = m_sortDescending;
+    next.showHidden = m_showHidden;
+    if (m_parked.contains(other))
+        next = m_parked.take(other);
+    const int parked = ++m_lastParked;
+    m_parked.insert(parked, was);
+
+    const bool searchAgain = !next.search.trimmed().isEmpty() && next.showHidden != m_showHidden;
+    beginResetModel();
+    m_path = next.path;
+    m_search = next.search;
+    m_error = next.error;
+    m_sortKey = next.sortKey;
+    m_sortDescending = next.sortDescending;
+    m_kinds = next.kinds;
+    m_searching = next.searching;
+    m_searchLimited = next.searchLimited;
+    m_searchStop = next.searchStop;
+    m_all = next.all + next.late;
+    m_rows = next.rows;
+    for (const Entry &entry : std::as_const(next.late))
+        if (accepts(entry))
+            m_rows << entry;
+    // Hidden items are shown or not in every tab alike.
+    if (next.showHidden != m_showHidden && !searchAgain)
+        m_rows = filtered(m_all);
+    endResetModel();
+    emit pathChanged();
+    emit searchChanged();
+    emit optionsChanged();
+    emit searchingChanged();
+    emit errorChanged();
+    emit countChanged();
+    if (searchAgain)
+        startSearch();
+    else if (next.changed && m_search.trimmed().isEmpty())
+        list(true);
+    return parked;
+}
+
+void FolderModel::discard(int parked) {
+    const Parked gone = m_parked.take(parked);
+    if (gone.searchStop)
+        *gone.searchStop = true;
+    if (!gone.path.isEmpty() && gone.path != m_path && !isParked(gone.path))
+        m_watcher.removePath(gone.path);
 }

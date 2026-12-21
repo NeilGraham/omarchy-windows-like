@@ -16,6 +16,7 @@ import "FeIcons.js" as FeIcons
 //   openSelection() cutSelection() copySelection() renameSelection()
 //   deleteSelection(permanently) showProperties() copyPaths() togglePin()
 //   paste(folder) showInFolder(path) reloadAndSelect(paths)
+//   canOpenTabs, openTab(folder)   where there are tabs (not on the desktop)
 Item {
     id: menus
     property var host
@@ -175,6 +176,7 @@ FeMenu {
         }
     }
     FeMenuItem { text: qsTr("Open"); iconPath: FeIcons.open; hint: qsTr("Enter"); font.bold: true; onTriggered: host.openSelection() }
+    FeMenuItem { shown: menus.menuOneFolder && host.canOpenTabs === true; text: qsTr("Open in new tab"); iconPath: FeIcons.plus; onTriggered: host.openTab(menus.menuPaths[0]) }
     FeMenuItem { shown: menus.menuOneFolder; text: qsTr("Open in new window"); iconPath: FeIcons.newWindow; onTriggered: explorer.openWindow(menus.menuPaths[0]) }
     FeSubMenu {
         id: openWithMenu
@@ -262,6 +264,7 @@ FeMenu {
     plain: true
     width: 260 + 2 * shade
     Item_ { text: qsTr("Open"); font.bold: true; onTriggered: host.openSelection() }
+    Item_ { shown: menus.menuOneFolder && host.canOpenTabs === true; text: qsTr("Open in new tab"); onTriggered: host.openTab(menus.menuPaths[0]) }
     Item_ { shown: menus.menuOneFolder; text: qsTr("Open in new window"); onTriggered: explorer.openWindow(menus.menuPaths[0]) }
     Item_ {
         shown: menus.menuOneFolder
@@ -276,7 +279,7 @@ FeMenu {
             text: modelData.label
             onTriggered: fileActions.runIntegration(modelData.id, menus.menuPaths)
         }
-        onObjectAdded: (index, object) => classicMenu.insertItem(4 + index, object)
+        onObjectAdded: (index, object) => classicMenu.insertItem(5 + index, object)
         onObjectRemoved: (index, object) => classicMenu.removeItem(object)
     }
     Item_ { shown: menus.menuElsewhere; text: qsTr("Open file location"); onTriggered: host.showInFolder(menus.menuPaths[0]) }

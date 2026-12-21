@@ -2912,6 +2912,18 @@
     },
     {
         "category": "personalization",
+        "description": "A click on the clock, or Super + N, opens your notifications and the calendar, as on Windows 11. New ones are counted on the clock. Off, the clock opens Omarchy's calendar.",
+        "keywords": "notifications clock calendar do not disturb bell super n",
+        "page": "personalization/taskbar",
+        "path": [
+            "Personalization",
+            "Taskbar"
+        ],
+        "setting": "Notification center",
+        "title": "Notification center"
+    },
+    {
+        "category": "personalization",
         "description": "Windows 11 centers Start and the apps; Classic keeps them at the left, with the classic Start menu.",
         "keywords": "alignment center left style classic windows 11 start",
         "page": "personalization/taskbar",

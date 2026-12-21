@@ -14,6 +14,7 @@ ItemDelegate {
     readonly property color barColor: entry.nearlyFull ? theme.danger : theme.accent
 
     signal activated()
+    signal middleClicked()
     signal menuRequested(real x, real y)
     signal propertiesRequested()
 
@@ -39,8 +40,12 @@ ItemDelegate {
 
     MouseArea {
         anchors.fill: parent
-        acceptedButtons: Qt.RightButton
+        acceptedButtons: Qt.RightButton | Qt.MiddleButton
         onClicked: mouse => {
+            if (mouse.button === Qt.MiddleButton) {
+                tile.middleClicked()
+                return
+            }
             tile.forceActiveFocus()
             tile.menuRequested(mouse.x, mouse.y)
         }
