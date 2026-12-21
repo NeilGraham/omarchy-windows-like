@@ -23,6 +23,7 @@
 #include "popupplacer.h"
 #include "filechooser.h"
 #include "filemanager.h"
+#include "foldergroups.h"
 #include "foldermodel.h"
 #include "theme.h"
 #include "translator.h"
@@ -1328,6 +1329,244 @@ private slots:
         QTRY_COMPARE(done.size(), 3);
         QCOMPARE(readBytes(dir.filePath("Docs/z.txt")), QByteArray("else"));
 
+        qInstallMessageHandler(previous);
+        const QStringList qml = warnings.filter("qrc:/");
+        QVERIFY2(qml.isEmpty(), qPrintable(qml.join("\n")));
+    }
+
+    // ---------- Group by ----------
+
+    void whichGroupAFileIsIn()
+    {
+        const QLocale before;
+        QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates)); // weeks from Sunday
+        FolderModel::Entry e;
+        // Thursday the 17th of December.
+        const QDateTime now(QDate(2026, 12, 17), QTime(15, 0));
+        const FolderGrouper dates("modified", now);
+        auto when = [&](int y, int m, int d) {
+            e.modified = QDateTime(QDate(y, m, d), QTime(9, 0));
+            return dates.label(e);
+        };
+        QCOMPARE(when(2026, 12, 17), QString("Today"));
+        QCOMPARE(when(2027, 1, 1), QString("Today")); // a clock that was wrong
+        QCOMPARE(when(2026, 12, 16), QString("Yesterday"));
+        QCOMPARE(when(2026, 12, 15), QString("Earlier this week"));
+        QCOMPARE(when(2026, 12, 13), QString("Earlier this week"));
+        QCOMPARE(when(2026, 12, 12), QString("Last week"));
+        QCOMPARE(when(2026, 12, 6), QString("Last week"));
+        QCOMPARE(when(2026, 12, 5), QString("Earlier this month"));
+        QCOMPARE(when(2026, 11, 30), QString("Last month"));
+        QCOMPARE(when(2026, 10, 31), QString("Earlier this year"));
+        QCOMPARE(when(2025, 12, 31), QString("A long time ago"));
+        e.modified = {};
+        QCOMPARE(dates.label(e), QString("Unspecified"));
+        // Sunday the 3rd of January: yesterday was last week, and this month.
+        const FolderGrouper january("modified", QDateTime(QDate(2027, 1, 3), QTime(1, 0)));
+        e.modified = QDateTime(QDate(2027, 1, 2), QTime(23, 0));
+        QCOMPARE(january.label(e), QString("Yesterday"));
+        e.modified = QDateTime(QDate(2026, 12, 20), QTime(9, 0));
+        QCOMPARE(january.label(e), QString("Last month"));
+
+        const FolderGrouper sizes("size");
+        auto big = [&](qint64 size) { e.size = size; return sizes.label(e).section(' ', 0, 0); };
+        const qint64 K = 1024, M = K * K, G = M * K;
+        QCOMPARE(big(0), QString("Empty"));
+        QCOMPARE(big(1), QString("Tiny"));
+        QCOMPARE(big(16 * K), QString("Tiny"));
+        QCOMPARE(big(16 * K + 1), QString("Small"));
+        QCOMPARE(big(M + 1), QString("Medium"));
+        QCOMPARE(big(128 * M + 1), QString("Large"));
+        QCOMPARE(big(G + 1), QString("Huge"));
+        QCOMPARE(big(4 * G + 1), QString("Gigantic"));
+        e.dir = true;
+        QCOMPARE(big(5), QString("Unspecified"));
+
+        const FolderGrouper letters("name");
+        auto named = [&](const char *name) { e.name = QString::fromUtf8(name); return letters.label(e); };
+        QCOMPARE(named("7 up"), QString("0 – 9"));
+        QCOMPARE(named("hat"), QString("A – H"));
+        QCOMPARE(named("École"), QString("A – H"));
+        QCOMPARE(named("ink"), QString("I – P"));
+        QCOMPARE(named("Zoo"), QString("Q – Z"));
+        QCOMPARE(named("_x"), QString("Other"));
+        QCOMPARE(named("日本"), QString("Other"));
+        QLocale::setDefault(before);
+    }
+
+    void groupsLaidOutAndGoneThrough()
+    {
+        QTemporaryDir dir;
+        for (const char *name : {"1.txt", "a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "k.txt", "z.txt", "y.txt"})
+            write(dir.filePath(name));
+        FolderModel model;
+        model.setPath(dir.path());
+        model.setGroupKey("name");
+        QCOMPARE(names(model), QStringList({"1.txt", "a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "k.txt", "y.txt", "z.txt"}));
+        QCOMPARE(model.groups().size(), 4);
+        // The groups the other way, their files as they were; and the reverse.
+        model.setGroupDescending(true);
+        QCOMPARE(names(model), QStringList({"y.txt", "z.txt", "k.txt", "a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "1.txt"}));
+        model.setGroupDescending(false);
+        model.setSortDescending(true);
+        QCOMPARE(names(model).mid(0, 3), QStringList({"1.txt", "e.txt", "d.txt"}));
+        model.setSortDescending(false);
+
+        auto &layout = *qobject_cast<GroupLayout *>(model.layout());
+        // Two across, each 100 x 50, headings 20: 20+50, 20+3*50, 20+50, 20+50.
+        layout.arrange(2, 100, 50, 20);
+        QCOMPARE(layout.height(), 380.0);
+        QCOMPARE(layout.itemRect(0), QRectF(0, 20, 100, 50));
+        QCOMPARE(layout.itemRect(4), QRectF(100, 140, 100, 50)); // d
+        QCOMPARE(layout.rowAt(150, 145), 4);
+        QCOMPARE(layout.rowAt(150, 200), -1); // beside e, the last of its group
+        QCOMPARE(layout.rowAt(10, 75), -1);
+        QCOMPARE(layout.headingAt(75), 1);
+        QCOMPARE(layout.rowsIn(QRectF(110, 30, 20, 120)), QList<int>({2, 4}));
+        QCOMPARE(layout.rowsIn(QRectF(10, 60, 150, 40)), QList<int>({0, 1, 2}));
+
+        // The keys: to a heading, over it, and along short lines.
+        auto go = [&](const char *way, int row, int group = -1) {
+            const QVariantMap to = layout.step(way, row, group, 100);
+            return to.value("row").toInt() >= 0 ? to.value("row").toString() : "g" + to.value("group").toString();
+        };
+        QCOMPARE(go("down", 0), QString("g1"));
+        QCOMPARE(go("down", -1, 1), QString("1"));
+        QCOMPARE(go("down", 4), QString("5"));  // d to e, the shorter last line
+        QCOMPARE(go("up", 1), QString("g1"));
+        QCOMPARE(go("up", -1, 1), QString("0"));
+        QCOMPARE(go("right", 5), QString("g2"));
+        QCOMPARE(go("left", 0), QString("g0"));
+        QCOMPARE(go("up", -1, 0), QString("g0"));
+        QCOMPARE(go("end", 0), QString("8"));
+        QCOMPARE(go("down", 8), QString("8"));
+        QCOMPARE(go("pagedown", 1), QString("5")); // a to e, two lines down
+        QCOMPARE(go("pageup", 5), QString("1"));
+
+        // Folded: nothing under the heading, and passed over.
+        layout.fold(1, true);
+        QCOMPARE(layout.height(), 230.0);
+        QVERIFY(layout.folded(3));
+        QVERIFY(layout.itemRect(3).isEmpty());
+        QCOMPARE(layout.rowsIn(QRectF(0, 0, 200, 400)), QList<int>({0, 6, 7, 8}));
+        QCOMPARE(go("down", -1, 1), QString("g2"));
+        QCOMPARE(go("up", -1, 2), QString("g1"));
+        // Still folded after a change on disk, not in another folder.
+        write(dir.filePath("bb.txt"));
+        model.reload();
+        QCOMPARE(model.groups().at(1).count, 6);
+        QVERIFY(layout.folded(3));
+        QDir().mkpath(dir.filePath("Apart"));
+        write(dir.filePath("Apart/a.txt"));
+        model.setPath(dir.filePath("Apart"));
+        QVERIFY(!layout.folded(0));
+        model.setGroupKey("");
+        QCOMPARE(layout.groupCount(), 0);
+    }
+
+    // Twenty thousand files: only those on screen are places, and going
+    // through them, folding and laying out don't wait on the number.
+    void aLargeFolderGroupedStaysQuick()
+    {
+        QTemporaryDir dir;
+        for (int i = 0; i < 20000; ++i) {
+            QFile file(dir.filePath(QString("%1 file.txt").arg(QChar('a' + i % 26)) + QString::number(i)));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        FolderModel model;
+        model.setPath(dir.path());
+        auto &layout = *qobject_cast<GroupLayout *>(model.layout());
+        layout.arrange(5, 100, 100, 30);
+        layout.look(0, 800);
+        QElapsedTimer clock;
+        clock.start();
+        model.setGroupKey("name");
+        const qint64 grouping = clock.restart();
+        for (int y = 0; y < 300000; y += 100)
+            layout.look(y, 800);
+        const qint64 scrolling = clock.restart();
+        for (int i = 0; i < 100; ++i)
+            layout.fold(1, i % 2 == 0);
+        const qint64 folding = clock.elapsed();
+        qInfo("grouping %lld ms, 3000 steps of scrolling %lld ms, 100 folds %lld ms", grouping, scrolling, folding);
+        QVERIFY(layout.rowCount() <= 60);
+        QVERIFY(grouping < 3000);
+        QVERIFY(scrolling < 1500);
+        QVERIFY(folding < 500);
+    }
+
+    // In the window: headings, a group picked and folded, in every view.
+    void theWindowGroups()
+    {
+        QTemporaryDir dir;
+        for (const char *name : {"apple.txt", "bread.txt", "iris.txt", "tea.txt"})
+            write(dir.filePath(QString("Docs/") + name));
+        QDir().mkpath(dir.filePath("Docs/Box"));
+        warnings.clear();
+        const auto previous = qInstallMessageHandler(collectWarnings);
+        Translator translator(dir.filePath("language"), ":/i18n");
+        Theme theme(dir.path());
+        Drives::Tools driveTools;
+        driveTools.watch = false;
+        Drives drives(driveTools);
+        Explorer explorer(tools(dir));
+        explorer.setSetting("view/groupKey", "name");
+        explorer.setSetting("view/showHidden", true);
+        FolderModel folder;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("drives", &drives);
+        engine.rootContext()->setContextProperty("explorer", &explorer);
+        engine.rootContext()->setContextProperty("fileActions", scratchActions(QDir::tempPath() + "/owl-fe-tests", &engine));
+        engine.addImageProvider("icon", new IconProvider);
+        engine.rootContext()->setContextProperty("folder", &folder);
+        engine.rootContext()->setContextProperty("startLocation", dir.filePath("Docs"));
+        engine.load(QUrl("qrc:/FileExplorer.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
+        auto picked = [&] { return eval("selection.map(i => i.name).join('/')").toString(); };
+        QCOMPARE(folder.groupKey(), QString("name")); // kept from last time
+        for (const QString mode : {"details", "large", "list", "tiles"}) {
+            eval("setView('" + mode + "')");
+            QTRY_COMPARE(folder.layout()->property("groupCount").toInt(), 3);
+            QTRY_VERIFY(eval("folderView.activeView.itemAtIndex(4) !== null").toBool());
+            auto click = [&](int row, bool heading, int dx = 40, Qt::KeyboardModifiers keys = Qt::NoModifier) {
+                const QString rect = heading ? QString("folder.layout.headingRect(%1)").arg(row) : QString("folder.layout.itemRect(%1)").arg(row);
+                const QPointF at = eval("(r => folderView.activeView.mapToItem(null, r.x + " + QString::number(dx) + ", r.y + r.height / 2))(" + rect + ")").toPointF();
+                QTest::mouseClick(window, Qt::LeftButton, keys, at.toPoint());
+                QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 20);
+            };
+            click(0, true);
+            QCOMPARE(picked(), QString("Box/apple.txt/bread.txt"));
+            click(2, true, 40, Qt::ControlModifier);
+            QCOMPARE(picked(), QString("Box/apple.txt/bread.txt/tea.txt"));
+            click(3, false);
+            QCOMPARE(picked(), QString("iris.txt"));
+            // Down: the next heading; ← folds it, → unfolds it; on to its file.
+            QTest::keyClick(window, Qt::Key_Down);
+            QCOMPARE(picked(), QString());
+            QTest::keyClick(window, Qt::Key_Left);
+            QVERIFY(eval("folder.layout.folded(4)").toBool());
+            QTest::keyClick(window, Qt::Key_Right);
+            QVERIFY(!eval("folder.layout.folded(4)").toBool());
+            QTest::keyClick(window, Qt::Key_Down);
+            QCOMPARE(picked(), QString("tea.txt"));
+            // Shift goes over a heading.
+            QTest::keyClick(window, Qt::Key_Up);
+            QTest::keyClick(window, Qt::Key_Up);
+            QTest::keyClick(window, Qt::Key_Down, Qt::ShiftModifier);
+            QCOMPARE(picked(), QString("iris.txt/tea.txt"));
+            click(0, true, 14); // its arrow
+            QVERIFY(eval("folder.layout.folded(0)").toBool());
+            click(0, true, 14);
+            QVERIFY(!eval("folder.layout.folded(0)").toBool());
+        }
+        eval("folder.groupKey = ''");
+        QTRY_VERIFY(eval("folderView.activeView.itemAtIndex(1) !== null").toBool());
         qInstallMessageHandler(previous);
         const QStringList qml = warnings.filter("qrc:/");
         QVERIFY2(qml.isEmpty(), qPrintable(qml.join("\n")));

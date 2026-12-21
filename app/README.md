@@ -388,6 +388,14 @@ Omarchy's.
   Ctrl + click, Shift + click, a box drawn over the background, Ctrl + A, the
   arrows, Home, End, Page Up/Down, or the first letters of a name. Ctrl +
   wheel makes the icons bigger or smaller.
+- **Group by** (under Sort, and in the background's right-click menu): name,
+  date modified, type or size, and which group comes first, in every view.
+  The headings are Windows' (*Today*, *Last week*; *Tiny* to *Gigantic*;
+  *A – H*), each with its count. Click one to select what is under it, its
+  arrow (or a double click) to fold it; the arrow keys go through the headings
+  too, ← and → folding them, Space selecting. Sorting is within each group.
+  (`foldergroups.*` says which group and lays them out, making only what is on
+  screen; `FeGroups.qml` shows it. Grouped, List runs across, then down.)
 - **Details' columns**, as Windows has them: click a heading to sort by it,
   drag its edge to resize it (Name too; a double click on an edge puts the
   width back), drag the heading itself to move the column, and
@@ -485,7 +493,7 @@ Chrome and Qt apps (through Omarchy's qtengine theme) ask the portal anyway.
 `--file-chooser-demo open|save|folder --screenshot <file.png>` shows one
 without D-Bus.
 
-The window's choices (view, sort, hidden items, extensions, columns, the pane
+The window's choices (view, sort and group, hidden items, extensions, columns, the pane
 and its width), Get Info's open sections and Quick access are kept in
 `~/.config/omarchy-windows-like/file-explorer.ini`. Each window is a process of
 its own (Ctrl + N opens another); `--file-explorer this-pc` starts at This PC.

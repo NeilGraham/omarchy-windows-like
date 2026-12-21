@@ -15,7 +15,7 @@ HEADERS += \
     src/popupplacer.h \
     src/filechooser.h \
     src/filemanager.h \
-    src/foldermodel.h \
+    src/foldergroups.h src/foldermodel.h \
     src/iconprovider.h \
     src/monitors.h \
     src/performance.h \
@@ -43,7 +43,7 @@ SOURCES += \
     src/popupplacer.cpp \
     src/filechooser.cpp \
     src/filemanager.cpp \
-    src/foldermodel.cpp \
+    src/foldergroups.cpp src/foldermodel.cpp \
     src/iconprovider.cpp \
     src/monitors.cpp \
     src/performance.cpp \

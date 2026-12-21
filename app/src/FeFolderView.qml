@@ -25,8 +25,13 @@ FocusScope {
     property string anchorPath: ""
     property string renaming: ""
     property int hoverIndex: -1
+    readonly property string hoverPath: hoverIndex >= 0 && folder.count > 0 ? folder.pathAt(hoverIndex) : ""
     readonly property bool searchMode: folder.search !== ""
-    readonly property Item activeView: mode === "details" ? list : grid
+    readonly property bool grouped: folder.groupKey !== ""
+    readonly property Item activeView: grouped ? groups : mode === "details" ? list : grid
+    // List runs down, then across, unless it is grouped.
+    readonly property bool sideways: mode === "list" && !grouped
+    readonly property bool keysHere: keys.activeFocus
     readonly property int count: folder.count
 
     readonly property real rowHeight: compact ? 26 : 32
@@ -155,9 +160,8 @@ FocusScope {
     function selectedItems() {
         const out = []
         for (let i = 0; i < folder.count; ++i) {
-            const item = folder.get(i)
-            if (selected[item.path] === true)
-                out.push(item)
+            if (selected[folder.pathAt(i)] === true)
+                out.push(folder.get(i))
         }
         return out
     }
@@ -198,16 +202,28 @@ FocusScope {
         const next = add ? Object.assign({}, selected) : {}
         const a = Math.max(0, Math.min(from, to)), b = Math.max(from, to)
         for (let i = a; i <= b && i < folder.count; ++i)
-            next[folder.get(i).path] = true
+            if (!grouped || !folder.layout.folded(i))
+                next[folder.pathAt(i)] = true
         selected = next
         currentPath = folder.get(to).path || ""
+        changed()
+    }
+
+    // A group's files, with a click on its heading.
+    function selectGroup(group, add) {
+        const next = add ? Object.assign({}, selected) : {}
+        for (const i of folder.layout.rowsOf(group))
+            next[folder.pathAt(i)] = true
+        selected = next
+        currentPath = ""
+        groups.current = groups.groups[group].id
         changed()
     }
 
     function selectAll() {
         const next = {}
         for (let i = 0; i < folder.count; ++i)
-            next[folder.get(i).path] = true
+            next[folder.pathAt(i)] = true
         selected = next
         changed()
     }
@@ -220,7 +236,7 @@ FocusScope {
     function invert() {
         const next = {}
         for (let i = 0; i < folder.count; ++i) {
-            const path = folder.get(i).path
+            const path = folder.pathAt(i)
             if (!selected[path])
                 next[path] = true
         }
@@ -273,6 +289,9 @@ FocusScope {
         list.contentY = list.originY
         grid.contentY = grid.originY
         grid.contentX = grid.originX
+        groups.contentY = 0
+        groups.contentX = 0
+        groups.current = ""
         changed()
     }
 
@@ -282,7 +301,11 @@ FocusScope {
 
     // ---------- Geometry ----------
 
+    onCurrentPathChanged: if (currentPath !== "") groups.current = ""
+
     function columnCount() {
+        if (grouped)
+            return groups.columns
         return mode === "details" ? 1 : Math.max(1, Math.floor(grid.width / grid.cellWidth))
     }
 
@@ -292,6 +315,8 @@ FocusScope {
 
     // Where item i is, in the view's content.
     function itemRect(i) {
+        if (grouped)
+            return folder.layout.itemRect(i)
         if (mode === "details")
             return Qt.rect(0, i * rowHeight, rowWidth, rowHeight)
         if (mode === "list") {
@@ -367,6 +392,61 @@ FocusScope {
 
     // ---------- Keys ----------
 
+    // Among groups the arrows go by what is on screen, headings too: ← and →
+    // fold and unfold one, Space selects its files.
+    function groupKey(event, ctrl, shift) {
+        const row = folder.indexOf(currentPath)
+        const group = row < 0 ? folder.layout.groupOfId(groups.current) : -1
+        const right = LayoutMirroring.enabled ? Qt.Key_Left : Qt.Key_Right
+        if (group >= 0) {
+            const folded = groups.groups[group].folded
+            if (event.key === Qt.Key_Right || event.key === Qt.Key_Left) {
+                folder.layout.fold(group, event.key !== right)
+                return true
+            }
+            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                if (event.modifiers & Qt.AltModifier)
+                    return false
+                folder.layout.fold(group, !folded)
+                return true
+            }
+            if (event.key === Qt.Key_Space) {
+                selectGroup(group, ctrl)
+                return true
+            }
+        }
+        const way = ({ [Qt.Key_Up]: "up", [Qt.Key_Down]: "down", [Qt.Key_Home]: "home", [Qt.Key_End]: "end",
+                       [Qt.Key_PageUp]: "pageup", [Qt.Key_PageDown]: "pagedown",
+                       [Qt.Key_Left]: groups.columns > 1 ? "left" : "", [Qt.Key_Right]: groups.columns > 1 ? "right" : "" })[event.key]
+        if (!way || (event.modifiers & Qt.AltModifier))
+            return false
+        const page = groups.height - groups.cellHeight
+        let to = folder.layout.step(way, row, group, page)
+        // Shift selects on past a heading.
+        for (let i = 0; shift && to.row < 0 && i < groups.groups.length; ++i) {
+            const on = folder.layout.step(way === "up" || way === "left" ? way : "down", -1, to.group, page)
+            if (on.group === to.group)
+                return true
+            to = on
+        }
+        if (to.row >= 0) {
+            if (shift)
+                selectRange(Math.max(0, folder.indexOf(anchorPath)), to.row, ctrl)
+            else if (ctrl)
+                currentPath = folder.pathAt(to.row)
+            else
+                selectOnly(to.row)
+            groups.positionViewAtIndex(to.row, ItemView.Contain)
+        } else if (to.group >= 0) {
+            if (!ctrl)
+                selectNone()
+            currentPath = ""
+            groups.current = groups.groups[to.group].id
+            groups.showHeading(to.group)
+        }
+        return true
+    }
+
     Item {
         id: keys
         anchors.fill: parent
@@ -383,6 +463,10 @@ FocusScope {
             const ctrl = (event.modifiers & Qt.ControlModifier) !== 0
             const shift = (event.modifiers & Qt.ShiftModifier) !== 0
             const alt = (event.modifiers & Qt.AltModifier) !== 0
+            if (fv.grouped && fv.groupKey(event, ctrl, shift)) {
+                event.accepted = true
+                return
+            }
             const current = Math.max(-1, folder.indexOf(fv.currentPath))
             let to = -2
             const c = fv.columnCount(), r = fv.rows()
@@ -469,7 +553,7 @@ FocusScope {
     property string dropLight: ""
     function dropTargetAt(x, y) {
         const p = activeView.mapFromItem(fv, x, y)
-        const i = p.x < 0 || p.y < 0 || (mode === "details" && p.x + list.contentX - list.originX > nameWidth) ? -1 : indexAtPoint(p.x, p.y)
+        const i = p.x < 0 || p.y < 0 || (mode === "details" && p.x + activeView.contentX - activeView.originX > nameWidth) ? -1 : indexAtPoint(p.x, p.y)
         const item = i >= 0 ? folder.get(i) : null
         if (item && item.isDir && explorer.drag.paths.indexOf(item.path) < 0)
             return { path: item.path, light: item.path, open: item.path }
@@ -478,7 +562,7 @@ FocusScope {
     }
     // Near an edge, the view scrolls on.
     function dropScroll(x, y) {
-        const v = activeView, p = v.mapFromItem(fv, x, y), sideways = mode === "list"
+        const v = activeView, p = v.mapFromItem(fv, x, y)
         const at = sideways ? p.x : p.y, room = sideways ? v.width : v.height
         const step = at < 28 ? -12 : at > room - 28 ? 12 : 0
         if (step === 0)
@@ -520,7 +604,12 @@ FocusScope {
             const x1 = Math.min(start.x, end.x), x2 = Math.max(start.x, end.x)
             const y1 = Math.min(start.y, end.y), y2 = Math.max(start.y, end.y)
             const next = Object.assign({}, base)
-            for (let i = 0; i < folder.count; ++i) {
+            if (fv.grouped) {
+                // In Details only the name's part of a row counts, as below.
+                const wide = fv.mode === "details" && x1 > fv.nameWidth ? [] : folder.layout.rowsIn(Qt.rect(x1, y1, x2 - x1, y2 - y1))
+                for (const i of wide)
+                    next[folder.pathAt(i)] = true
+            } else for (let i = 0; i < folder.count; ++i) {
                 const r = fv.itemRect(i)
                 // In Details only the name's part of a row counts, as in Windows.
                 const right = fv.mode === "details" ? r.x + Math.min(fv.nameWidth, r.width) : r.x + r.width
@@ -567,6 +656,15 @@ FocusScope {
             const i = fv.indexAtPoint(mouse.x, mouse.y)
             const ctrl = (mouse.modifiers & Qt.ControlModifier) !== 0
             const shift = (mouse.modifiers & Qt.ShiftModifier) !== 0
+            const heading = fv.grouped && mouse.button === Qt.LeftButton ? folder.layout.headingAt(contentPoint(mouse.x, mouse.y).y) : -1
+            if (heading >= 0) {
+                // Its arrow folds; the rest of it selects what is under it.
+                if (contentPoint(mouse.x, mouse.y).x < 26)
+                    foldHeading(heading)
+                else
+                    fv.selectGroup(heading, ctrl)
+                return
+            }
             if (mouse.button === Qt.RightButton) {
                 if (i >= 0 && !fv.isSelected(folder.get(i).path))
                     fv.selectOnly(i)
@@ -600,10 +698,20 @@ FocusScope {
                 slowRename.restart()
             }
         }
+        function foldHeading(group) {
+            folder.layout.fold(group, !groups.groups[group].folded)
+        }
         onDoubleClicked: mouse => {
             slowRename.stop()
             if (mouse.button !== Qt.LeftButton)
                 return
+            const heading = fv.grouped ? folder.layout.headingAt(contentPoint(mouse.x, mouse.y).y) : -1
+            if (heading >= 0) {
+                // (Its arrow has folded with each press.)
+                if (contentPoint(mouse.x, mouse.y).x >= 26)
+                    foldHeading(heading)
+                return
+            }
             const i = fv.indexAtPoint(mouse.x, mouse.y)
             if (i >= 0)
                 fv.activated(folder.get(i))
@@ -612,6 +720,7 @@ FocusScope {
             if (pressed)
                 slowRename.stop()
             fv.hoverIndex = fv.indexAtPoint(mouse.x, mouse.y)
+            groups.hovered = fv.grouped && !pressed ? folder.layout.headingAt(contentPoint(mouse.x, mouse.y).y) : -1
             if (held !== "" && pressed && fv.canDrag
                 && Math.abs(mouse.x - heldAt.x) + Math.abs(mouse.y - heldAt.y) >= Qt.styleHints.startDragDistance) {
                 const i = folder.indexOf(held)
@@ -630,7 +739,7 @@ FocusScope {
             updateBand()
             // Past an edge, the view scrolls on, as in Windows.
             edgeSpeed = mouse.y < 0 ? mouse.y : mouse.y > height ? mouse.y - height : 0
-            if (fv.mode === "list")
+            if (fv.sideways)
                 edgeSpeed = mouse.x < 0 ? mouse.x : mouse.x > width ? mouse.x - width : 0
         }
         onReleased: {
@@ -646,14 +755,14 @@ FocusScope {
             }
         }
         onCanceled: { banding = false; edgeSpeed = 0; held = ""; alone = false }
-        onExited: fv.hoverIndex = -1
+        onExited: { fv.hoverIndex = -1; groups.hovered = -1 }
         onWheel: wheel => {
             if (wheel.modifiers & Qt.ControlModifier) {
                 fv.zoom(wheel.angleDelta.y > 0 ? 1 : -1)
                 return
             }
             fv.finishRename(true)
-            const horizontal = fv.mode === "list" || (fv.mode === "details" && ((wheel.modifiers & Qt.ShiftModifier) || (wheel.angleDelta.y === 0 && wheel.angleDelta.x !== 0)))
+            const horizontal = fv.sideways || (fv.mode === "details" && ((wheel.modifiers & Qt.ShiftModifier) || (wheel.angleDelta.y === 0 && wheel.angleDelta.x !== 0)))
             const delta = (wheel.pixelDelta.y !== 0 ? wheel.pixelDelta.y : wheel.angleDelta.y / 120 * fv.rowHeight * 3)
                         || (wheel.pixelDelta.x !== 0 ? wheel.pixelDelta.x : wheel.angleDelta.x / 120 * fv.rowHeight * 3)
             if (horizontal)
@@ -670,7 +779,7 @@ FocusScope {
             running: pointer.banding && pointer.edgeSpeed !== 0
             onTriggered: {
                 const v = pointer.view
-                if (fv.mode === "list")
+                if (fv.sideways)
                     v.contentX = Math.max(v.originX, Math.min(v.contentX + pointer.edgeSpeed / 3, v.originX + Math.max(0, v.contentWidth - v.width)))
                 else
                     v.contentY = Math.max(v.originY, Math.min(v.contentY + pointer.edgeSpeed / 3, v.originY + Math.max(0, v.contentHeight - v.height)))
@@ -699,7 +808,7 @@ FocusScope {
         radius: Math.min(4, theme.radius)
         color: fv.dropLight === path ? Qt.rgba(fv.accent.r, fv.accent.g, fv.accent.b, 0.4)
              : chosen ? Qt.rgba(fv.accent.r, fv.accent.g, fv.accent.b, keys.activeFocus ? 0.26 : 0.16)
-             : fv.hoverIndex === index ? Qt.rgba(fv.tint.r, fv.tint.g, fv.tint.b, 0.06)
+             : fv.hoverPath === path && path !== "" ? Qt.rgba(fv.tint.r, fv.tint.g, fv.tint.b, 0.06)
              : "transparent"
         border.width: keys.activeFocus && fv.currentPath === path ? 1 : 0
         border.color: chosen ? fv.accent : Qt.rgba(fv.tint.r, fv.tint.g, fv.tint.b, 0.4)
@@ -850,7 +959,7 @@ FocusScope {
 
             Row {
                 id: headingRow
-                x: 12 - list.contentX
+                x: 12 - (fv.grouped ? groups.contentX : list.contentX)
                 height: parent.height
                 Heading {
                     width: fv.nameWidth
@@ -916,8 +1025,8 @@ FocusScope {
                 anchors.fill: parent
                 anchors.leftMargin: 12
                 anchors.rightMargin: 12
-                visible: fv.mode === "details"
-                model: fv.mode === "details" ? folder : null
+                visible: fv.mode === "details" && !fv.grouped
+                model: fv.mode === "details" && !fv.grouped ? folder : null
                 interactive: false
                 clip: true
                 reuseItems: true
@@ -1007,8 +1116,8 @@ FocusScope {
                 anchors.leftMargin: 12
                 anchors.topMargin: 8
                 anchors.rightMargin: 4
-                visible: fv.mode !== "details"
-                model: fv.mode !== "details" ? folder : null
+                visible: fv.mode !== "details" && !fv.grouped
+                model: fv.mode !== "details" && !fv.grouped ? folder : null
                 interactive: false
                 clip: true
                 reuseItems: true
@@ -1148,6 +1257,25 @@ FocusScope {
                 }
 
                 Pointer { parent: grid; view: grid }
+            }
+
+            // Any of them, grouped.
+            FeGroups {
+                id: groups
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: fv.mode === "details" ? 12 : 4
+                visible: fv.grouped
+                owner: fv
+                delegate: fv.mode === "details" ? list.delegate : grid.delegate
+                columns: fv.mode === "details" ? 1 : Math.max(1, Math.floor(width / fv.cellWidth))
+                cellWidth: fv.mode === "details" ? fv.rowWidth : fv.cellWidth
+                cellHeight: fv.mode === "details" ? fv.rowHeight : fv.cellHeight
+                contentWidth: fv.mode === "details" ? fv.rowWidth : width
+                onContentYChanged: if (fv.renaming !== "") fv.finishRename(true)
+                onContentXChanged: if (fv.renaming !== "") fv.finishRename(true)
+
+                Pointer { parent: groups; view: groups }
             }
 
             // Empty, missing, or nothing found.

@@ -635,10 +635,14 @@ ApplicationWindow {
             if (saving)
                 Qt.callLater(() => { nameField.forceActiveFocus(); nameField.select(0, dot > 0 ? dot : nameField.text.length) })
         }
-        folder.showHidden = explorer.setting("view/showHidden", false)
-        folder.showExtensions = explorer.setting("view/showExtensions", true)
-        folder.sortKey = explorer.setting("view/sortKey", "name")
-        folder.sortDescending = explorer.setting("view/sortDescending", false)
+        // Read before any is set: each one set has all of them saved.
+        const kept = {
+            showHidden: explorer.setting("view/showHidden", false), showExtensions: explorer.setting("view/showExtensions", true),
+            sortKey: explorer.setting("view/sortKey", "name"), sortDescending: explorer.setting("view/sortDescending", false),
+            groupKey: explorer.setting("view/groupKey", ""), groupDescending: explorer.setting("view/groupDescending", false)
+        }
+        for (const option in kept)
+            folder[option] = kept[option]
         go(startTarget(), false)
     }
 
@@ -649,6 +653,8 @@ ApplicationWindow {
             explorer.setSetting("view/showExtensions", folder.showExtensions)
             explorer.setSetting("view/sortKey", folder.sortKey)
             explorer.setSetting("view/sortDescending", folder.sortDescending)
+            explorer.setSetting("view/groupKey", folder.groupKey)
+            explorer.setSetting("view/groupDescending", folder.groupDescending)
         }
         function onCountChanged() { win.updateSelection() }
     }
@@ -802,6 +808,8 @@ ApplicationWindow {
         MenuSeparator {}
         Check_ { text: qsTr("Ascending"); checked: !folder.sortDescending; onTriggered: { folder.sortDescending = false; checked = Qt.binding(() => !folder.sortDescending) } }
         Check_ { text: qsTr("Descending"); checked: folder.sortDescending; onTriggered: { folder.sortDescending = true; checked = Qt.binding(() => folder.sortDescending) } }
+        MenuSeparator {}
+        FeGroupMenu {}
     }
 
     FeMenu {
@@ -931,6 +939,7 @@ ApplicationWindow {
             FeMenuItem { text: qsTr("Ascending"); checkable: true; checked: !folder.sortDescending; onTriggered: { folder.sortDescending = false; checked = Qt.binding(() => !folder.sortDescending) } }
             FeMenuItem { text: qsTr("Descending"); checkable: true; checked: folder.sortDescending; onTriggered: { folder.sortDescending = true; checked = Qt.binding(() => folder.sortDescending) } }
         }
+        FeGroupMenu {}
         FeMenuItem { text: qsTr("Refresh"); iconPath: FeIcons.refresh; hint: "F5"; onTriggered: win.refresh() }
         MenuSeparator {}
         FeMenuItem { text: qsTr("Paste"); iconPath: FeIcons.paste; hint: "Ctrl+V"; allowed: explorer.canPaste; onTriggered: win.paste() }

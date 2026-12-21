@@ -21,6 +21,8 @@
         <file alias="FeDrops.qml">FeDrops.qml</file>
         <file alias="FeFileIcon.qml">FeFileIcon.qml</file>
         <file alias="FeFolderView.qml">FeFolderView.qml</file>
+        <file alias="FeGroupMenu.qml">FeGroupMenu.qml</file>
+        <file alias="FeGroups.qml">FeGroups.qml</file>
         <file alias="FeHome.qml">FeHome.qml</file>
         <file alias="FeIcons.js">FeIcons.js</file>
         <file alias="FeInfo.qml">FeInfo.qml</file>

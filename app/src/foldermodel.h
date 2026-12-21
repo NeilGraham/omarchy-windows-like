@@ -11,6 +11,8 @@
 #include <atomic>
 #include <memory>
 
+class GroupLayout;
+
 // What File Explorer shows of a folder: its entries, sorted and filtered as
 // the View, Sort and Filter menus say, or, while there is something in the
 // search box, what a search through it and every folder below it finds.
@@ -37,6 +39,12 @@ class FolderModel : public QAbstractListModel {
     Q_PROPERTY(bool searching READ searching NOTIFY searchingChanged)
     // The search stopped at SearchLimit results.
     Q_PROPERTY(bool searchLimited READ searchLimited NOTIFY searchingChanged)
+    // Group by: name, modified, type or size, or "" for none; and which group
+    // comes first (sorting is within each). layout: where a grouped folder's
+    // headings and files are (foldergroups.h).
+    Q_PROPERTY(QString groupKey READ groupKey WRITE setGroupKey NOTIFY optionsChanged)
+    Q_PROPERTY(bool groupDescending READ groupDescending WRITE setGroupDescending NOTIFY optionsChanged)
+    Q_PROPERTY(QAbstractListModel *layout READ layout CONSTANT)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     // Entries before the filter: "3 of 40 items" when a filter hides some.
     Q_PROPERTY(int unfilteredCount READ unfilteredCount NOTIFY countChanged)
@@ -62,6 +70,12 @@ public:
         }
     };
 
+    // A group's heading, and the rows it is over.
+    struct Group {
+        QString id, label;
+        int start = 0, count = 0;
+    };
+
     static constexpr int SearchLimit = 5000;
 
     explicit FolderModel(QObject *parent = nullptr);
@@ -81,6 +95,12 @@ public:
     void setSortKey(const QString &key);
     bool sortDescending() const { return m_sortDescending; }
     void setSortDescending(bool descending);
+    QString groupKey() const { return m_groupKey; }
+    void setGroupKey(const QString &key);
+    bool groupDescending() const { return m_groupDescending; }
+    void setGroupDescending(bool descending);
+    const QList<Group> &groups() const { return m_groups; }
+    QAbstractListModel *layout() const;
     QStringList kinds() const { return m_kinds; }
     void setKinds(const QStringList &kinds);
     QStringList nameFilters() const { return m_nameFilters; }
@@ -104,6 +124,8 @@ public:
     // The row's fields as a map (for menus and Properties), or {} past the end.
     Q_INVOKABLE QVariantMap get(int row) const;
     Q_INVOKABLE int indexOf(const QString &path) const;
+    // Its path alone, quicker than get() for going through them all.
+    Q_INVOKABLE QString pathAt(int row) const { return m_rows.value(row).path; }
     // The next row (after "from", round to the start) whose shown name starts
     // with the text typed, as typing in Windows' Explorer selects.
     Q_INVOKABLE int find(const QString &text, int from) const;
@@ -141,6 +163,7 @@ private:
     void applyRows(QList<Entry> rows, bool keepPlace);
     QList<Entry> filtered(const QList<Entry> &entries) const;
     void sortEntries(QList<Entry> &entries) const;
+    void findGroups();
     bool accepts(const Entry &entry) const;
     void setError(const QString &error);
     void startSearch();
@@ -148,7 +171,10 @@ private:
     void addFound(const QList<Entry> &found);
 
     QString m_path, m_search, m_error;
-    QString m_sortKey = "name";
+    QString m_sortKey = "name", m_groupKey;
+    bool m_groupDescending = false;
+    QList<Group> m_groups;
+    GroupLayout *m_layout;
     bool m_showHidden = false, m_showExtensions = true, m_sortDescending = false;
     bool m_searching = false, m_searchLimited = false;
     QStringList m_kinds, m_nameFilters, m_mimeFilters;
