@@ -12,6 +12,8 @@ Flickable {
     readonly property color tint: Material.foreground
 
     signal openDrive(var drive)
+    // A middle click on a drive: in a tab behind this one.
+    signal openedInTab(string path)
     signal menuRequested(var drive, real x, real y)
     signal propertiesRequested(var drive)
 
@@ -98,6 +100,7 @@ Flickable {
                     chosen: pc.chosenId === modelData.id
                     onClicked: pc.chosenId = modelData.id
                     onActivated: pc.openDrive(modelData)
+                    onMiddleClicked: if (modelData.mounted && modelData.path) pc.openedInTab(modelData.path)
                     onPropertiesRequested: pc.propertiesRequested(modelData)
                     onMenuRequested: (x, y) => {
                         pc.chosenId = modelData.id
@@ -134,6 +137,7 @@ Flickable {
                     chosen: pc.chosenId === modelData.id
                     onClicked: pc.chosenId = modelData.id
                     onActivated: pc.openDrive(modelData)
+                    onMiddleClicked: if (modelData.mounted && modelData.path) pc.openedInTab(modelData.path)
                     onPropertiesRequested: pc.propertiesRequested(modelData)
                     onMenuRequested: (x, y) => {
                         pc.chosenId = modelData.id

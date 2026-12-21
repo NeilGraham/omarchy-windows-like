@@ -16,6 +16,8 @@ ListView {
 
     signal go(string target)
     signal openDrive(var drive)
+    // A middle click: in a tab behind this one.
+    signal openedInTab(string target)
     // item: {type, path?, drive?}
     signal menuRequested(var item, real x, real y)
 
@@ -81,8 +83,13 @@ ListView {
             }
             MouseArea {
                 anchors.fill: parent
-                acceptedButtons: Qt.RightButton
+                acceptedButtons: Qt.RightButton | Qt.MiddleButton
                 onClicked: mouse => {
+                    if (mouse.button === Qt.MiddleButton) {
+                        if ((row.modelData.target || "") !== "")
+                            nav.openedInTab(row.modelData.target)
+                        return
+                    }
                     const at = mapToItem(nav, mouse.x, mouse.y)
                     nav.menuRequested(row.modelData, at.x, at.y)
                 }

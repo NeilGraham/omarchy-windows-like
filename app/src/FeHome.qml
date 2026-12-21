@@ -25,6 +25,8 @@ Flickable {
 
     // item: {path, name, isDir, kind, …}
     signal openItem(var item)
+    // A middle click on a folder: in a tab behind this one.
+    signal openedInTab(string path)
     signal menuRequested(var item, real x, real y)
     signal propertiesRequested(var item)
 
@@ -127,8 +129,12 @@ Flickable {
                     Keys.onMenuPressed: home.menuRequested(item, width / 2, height / 2)
                     MouseArea {
                         anchors.fill: parent
-                        acceptedButtons: Qt.RightButton
+                        acceptedButtons: Qt.RightButton | Qt.MiddleButton
                         onClicked: mouse => {
+                            if (mouse.button === Qt.MiddleButton) {
+                                home.openedInTab(quick.modelData)
+                                return
+                            }
                             home.chosen = quick.modelData
                             const at = mapToItem(home, mouse.x, mouse.y)
                             home.menuRequested(quick.item, at.x, at.y)
@@ -215,8 +221,13 @@ Flickable {
                     Keys.onMenuPressed: home.menuRequested(modelData, 60, height / 2)
                     MouseArea {
                         anchors.fill: parent
-                        acceptedButtons: Qt.RightButton
+                        acceptedButtons: Qt.RightButton | Qt.MiddleButton
                         onClicked: mouse => {
+                            if (mouse.button === Qt.MiddleButton) {
+                                if (favoriteRow.modelData.isDir)
+                                    home.openedInTab(favoriteRow.modelData.path)
+                                return
+                            }
                             home.chosen = favoriteRow.modelData.path
                             const at = mapToItem(home, mouse.x, mouse.y)
                             home.menuRequested(favoriteRow.modelData, at.x, at.y)

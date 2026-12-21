@@ -5,6 +5,7 @@
 #include <QDateTime>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QHash>
 #include <QMimeDatabase>
 #include <QThread>
 #include <QTimer>
@@ -109,6 +110,16 @@ public:
     Q_INVOKABLE int find(const QString &text, int from) const;
     Q_INVOKABLE void reload();
 
+    // File Explorer's tabs share this one model: "folder" is always the tab
+    // in front. exchange() puts what it shows aside (its rows, its search,
+    // found or still looking, its sort and filter) and shows what was put
+    // aside under "other" instead, or nothing at all for 0; it returns the
+    // number to ask for the first one back with. Nothing is listed again
+    // unless the folder changed meanwhile, so a change of tabs is instant.
+    Q_INVOKABLE int exchange(int other);
+    // What was put aside is not wanted any more (its tab is closed).
+    Q_INVOKABLE void discard(int parked);
+
     // An entry as the views show it; a search fills in its location.
     static Entry entryFor(const QFileInfo &info, const QMimeDatabase &mimes);
     // folder, document, image, video, audio, archive, code, program or other.
@@ -146,6 +157,19 @@ private:
     void startSearch();
     void stopSearch();
     void addFound(const QList<Entry> &found);
+
+    // A tab's folder while another is in front. It is still watched, and a
+    // search goes on, to be shown when the tab is (late).
+    struct Parked {
+        QString path, search, error, sortKey;
+        bool sortDescending = false, showHidden = false, searching = false, searchLimited = false, changed = false;
+        QStringList kinds;
+        QList<Entry> all, rows, late;
+        std::shared_ptr<std::atomic_bool> searchStop;
+    };
+    bool isParked(const QString &path) const;
+    QHash<int, Parked> m_parked;
+    int m_lastParked = 0;
 
     QString m_path, m_search, m_error;
     QString m_sortKey = "name";

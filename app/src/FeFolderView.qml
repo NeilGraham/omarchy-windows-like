@@ -143,6 +143,36 @@ FocusScope {
     signal renamed(string path, string name)
     signal navigate(string direction)
     signal zoom(int steps)
+    // A middle click on a folder: File Explorer opens it in a tab behind this one.
+    signal openedInTab(string path)
+
+    // ---------- Tabs ----------
+
+    // What a tab keeps of its view while another is in front, and putting it
+    // back (once the folder and the layout are the tab's again).
+    function keep() {
+        const v = activeView
+        return { selected: selected, currentPath: currentPath, anchorPath: anchorPath,
+                 x: v.contentX - v.originX, y: v.contentY - v.originY, width: v.width, height: v.height,
+                 first: Math.max(0, v.indexAt(v.contentX + 2, v.contentY + 2)) }
+    }
+
+    function putBack(kept) {
+        const v = activeView
+        selected = kept.selected
+        currentPath = kept.currentPath
+        anchorPath = kept.anchorPath
+        prune()
+        v.forceLayout()
+        // The window made another size meanwhile: icons lie differently.
+        if (mode !== "details" && (v.width !== kept.width || v.height !== kept.height)) {
+            v.positionViewAtIndex(kept.first, GridView.Beginning)
+        } else {
+            v.contentX = v.originX + Math.max(0, Math.min(kept.x, v.contentWidth - v.width))
+            v.contentY = v.originY + Math.max(0, Math.min(kept.y, v.contentHeight - v.height))
+        }
+        changed()
+    }
 
     // ---------- Selection ----------
 
@@ -524,8 +554,12 @@ FocusScope {
             fv.focusView()
             if (mouse.button === Qt.BackButton) { fv.navigate("back"); return }
             if (mouse.button === Qt.ForwardButton) { fv.navigate("forward"); return }
-            if (mouse.button === Qt.MiddleButton) return
             const i = fv.indexAtPoint(mouse.x, mouse.y)
+            if (mouse.button === Qt.MiddleButton) {
+                if (i >= 0 && folder.get(i).isDir)
+                    fv.openedInTab(folder.get(i).path)
+                return
+            }
             const ctrl = (mouse.modifiers & Qt.ControlModifier) !== 0
             const shift = (mouse.modifiers & Qt.ShiftModifier) !== 0
             if (mouse.button === Qt.RightButton) {
