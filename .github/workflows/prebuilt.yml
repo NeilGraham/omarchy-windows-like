@@ -68,7 +68,7 @@ jobs:
         run: pacman -Syu --noconfirm --needed git
       - uses: actions/checkout@v4
       - name: Omarchy's stable channel
-        run: ci/omarchy-container stable git jq curl qt6-base qt6-declarative qt6-wayland hicolor-icon-theme
+        run: ci/omarchy-container stable git jq curl qt6-base qt6-declarative qt6-wayland layer-shell-qt hicolor-icon-theme
       - name: Build
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
