@@ -108,5 +108,8 @@
   },
   "desktop": {
     "enabled": true
+  },
+  "keys": {
+    "emoji": true
   }
 }

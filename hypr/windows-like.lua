@@ -924,6 +924,13 @@ if windows_layout_on then
     windows_key("SUPER + V", "Clipboard history", function() hl.exec_cmd("omarchy-shell shell toggle omarchy.clipboard") end,
       o.universal_paste)
   end
+  -- Super + . is Windows' emoji panel: Omarchy's own, which its Super + Ctrl +
+  -- E opens. Omarchy leaves the key free, so its layouts leave it to the app.
+  if setting("keys.emoji", true) then
+    local found, keyboard = pcall(require, "default.hypr.keyboard")
+    windows_key("SUPER + " .. (found and keyboard.key("PERIOD") or "PERIOD"), "Emojis",
+      function() hl.exec_cmd("omarchy-shell shell toggle omarchy.emojis") end)
+  end
   -- Alt + Tab: the switcher, with a picture of each window (WindowsLike.qml),
   -- while Alt is held; letting go of Alt picks. Omarchy's looks keep cycling.
   if setting("keys.altTab", true) then

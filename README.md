@@ -359,6 +359,8 @@ Omarchy's layouts keep Omarchy's own):
 - **Super + E** opens File Explorer (Files at This PC without the Settings
   app).
 - **Super + V** opens the clipboard history (Omarchy's clipboard manager).
+- **Super + .** opens the emoji picker (Omarchy's, as Super + Ctrl + E does;
+  `keys.emoji`).
 
 **The pointer stays where it is** on a Windows workspace, as on Windows: a
 window that opens or is focused doesn't carry it to its middle
