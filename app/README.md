@@ -445,6 +445,12 @@ Omarchy's.
   items, one window sums them up. Esc or Ctrl + W closes it. The windows float
   on any workspace (`… Info`, a rule in hypr/windows-like.lua).
   `windows-like-settings --info <file>…` opens them on their own.
+- **The preview pane** (Alt + P, or *View › Show › Preview pane*) is at the
+  right of the list: the one file selected in the tab, as Get Info previews it
+  but as big as the pane, with its type, size, date and dimensions or length
+  under it. It is made in the background once the selection has rested on a
+  file, never for pictures and documents over 100 MB. Drag its edge to resize
+  it; it hides by itself while the window is too narrow for it.
 - **The status bar**: how many items (and of how many, when filtered), how
   many are selected and their size, a search's progress, a copy's progress,
   and Details / Large icons at its right end, as in Windows.
@@ -499,7 +505,7 @@ background)` opens one.
 
 What isn't there: dragging files between windows, the Recycle Bin as a place to look
 in and restore from, Open with… other apps, network discovery, and the
-preview and details panes (Get Info has the preview).
+details pane (Get Info has what it shows).
 
 ## The desktop
 
@@ -696,6 +702,7 @@ In File Explorer (F1 shows them):
 | Delete, Shift + Delete | Move to the Trash; delete permanently |
 | Ctrl + A | Select all |
 | Ctrl + H | Show or hide hidden items |
+| Alt + P | Show or hide the preview pane |
 | Ctrl + Shift + 2 … 7 | Large icons, Medium, Small, List, Details, Tiles |
 | Ctrl + wheel, Ctrl + + / − | Bigger or smaller icons |
 | F5, Ctrl + R | Refresh |

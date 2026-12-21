@@ -1508,6 +1508,104 @@ private slots:
         QCoreApplication::processEvents();
         qunsetenv("XDG_CONFIG_HOME");
     }
+
+    // ---------- The preview pane ----------
+
+    void thePreviewPaneShowsTheFileSelected()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("Docs/a.txt"), "first line\nsecond");
+        write(dir.filePath("Docs/b.bin"), QByteArray(16, '\0'));
+        QImage red(80, 60, QImage::Format_RGB32);
+        red.fill(Qt::red);
+        QVERIFY(red.save(dir.filePath("Docs/c.png")));
+        {
+            QFile huge(dir.filePath("Docs/huge.txt")); // no more than its size on disk
+            QVERIFY(huge.open(QIODevice::WriteOnly) && huge.resize(200ll * 1024 * 1024));
+        }
+        QDir().mkpath(dir.filePath("Docs/Inner"));
+        warnings.clear();
+        const auto previous = qInstallMessageHandler(collectWarnings);
+        Translator translator(dir.filePath("language"), ":/i18n");
+        Theme theme(dir.path());
+        Drives::Tools driveTools;
+        driveTools.watch = false;
+        Drives drives(driveTools);
+        Explorer explorer(tools(dir));
+        FolderModel folder;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("drives", &drives);
+        engine.rootContext()->setContextProperty("explorer", &explorer);
+        engine.rootContext()->setContextProperty("fileActions", scratchActions(dir.path(), &engine));
+        engine.addImageProvider("icon", new IconProvider);
+        engine.rootContext()->setContextProperty("folder", &folder);
+        engine.rootContext()->setContextProperty("startLocation", dir.filePath("Docs"));
+        engine.load(QUrl("qrc:/FileExplorer.qml"));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
+        auto pick = [&](const char *name) { eval("folderView.selectPaths(['" + dir.filePath("Docs/") + name + "'])"); };
+        QSignalSpy previews(&explorer, &Explorer::previewed);
+
+        // Off to begin with, and nothing is made for it then.
+        pick("a.txt");
+        QTest::qWait(400);
+        QVERIFY(!eval("previewPane.visible").toBool());
+        QCOMPARE(previews.count(), 0);
+        QTest::keyClick(window, Qt::Key_P, Qt::AltModifier);
+        QVERIFY(eval("previewPane.visible").toBool());
+        QCOMPARE(explorer.setting("view/previewPane", false).toBool(), true);
+        QTRY_COMPARE(eval("previewPane.text").toString(), QString("first line\nsecond"));
+        QCOMPARE(previews.count(), 1);
+
+        // Files passed by aren't made; one too big isn't either.
+        pick("b.bin");
+        pick("a.txt");
+        pick("huge.txt");
+        QTRY_VERIFY(eval("previewPane.tooBig").toBool());
+        QTest::qWait(300);
+        QCOMPARE(previews.count(), 1);
+        pick("c.png");
+        QTRY_VERIFY(eval("previewPane.image !== '' && !previewPane.waiting").toBool());
+        QTRY_VERIFY(eval("previewPane.facts !== null && previewPane.facts.media[0].value === '80 × 60'").toBool());
+        pick("Inner");
+        QCOMPARE(eval("previewPane.wanted").toString(), QString());
+
+        // The tab in front's: another has nothing selected, back it is there.
+        pick("a.txt");
+        QTRY_VERIFY(eval("previewPane.text !== ''").toBool());
+        eval("openTab('home')");
+        QCOMPARE(eval("previewPane.text").toString(), QString());
+        eval("tabs.activate(0)");
+        QTRY_COMPARE(eval("previewPane.text").toString(), QString("first line\nsecond"));
+
+        // Its edge dragged, 60 to the left; kept.
+        QTest::qWait(50);
+        const QPoint edge = eval("(function() { const p = previewPane.mapToItem(null, -3, 100); return Qt.point(p.x, p.y) })()").toPoint();
+        const int before = eval("previewPane.width").toInt();
+        QTest::mousePress(window, Qt::LeftButton, {}, edge);
+        for (int dx = 10; dx <= 60; dx += 10)
+            QTest::mouseMove(window, edge - QPoint(dx, 0));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, edge - QPoint(60, 0));
+        QTRY_COMPARE(eval("previewPane.width").toInt(), before + 60);
+        QCOMPARE(explorer.setting("view/previewWidth", 0).toInt(), before + 60);
+
+        // Too narrow: away by itself, and back.
+        window->resize(700, 500);
+        QTRY_VERIFY(!eval("previewPane.visible").toBool());
+        QVERIFY(eval("previewVisible").toBool());
+        window->resize(1180, 760);
+        QTRY_VERIFY(eval("previewPane.visible").toBool());
+
+        qInstallMessageHandler(previous);
+        const QStringList ours = warnings.filter(QRegularExpression("^(?!DelegateModel::cancel)"));
+        QVERIFY2(ours.isEmpty(), qPrintable(ours.join('\n')));
+    }
 };
 
 QTEST_MAIN(FileExplorerTests)

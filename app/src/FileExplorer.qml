@@ -71,6 +71,13 @@ ApplicationWindow {
     property real navWidth: explorer.setting("view/navigationWidth", 240)
     // (Changing tabs brings the other's view back, which is no new choice.)
     onViewModeChanged: if (!tabs.switching) explorer.setSetting("view/mode", viewMode)
+    // The preview pane (Alt + P): hidden by itself where it would leave the
+    // list too little room, and back when there is.
+    property bool previewVisible: explorer.setting("view/previewPane", false)
+    property real previewWidth: explorer.setting("view/previewWidth", 300)
+    readonly property real previewRoom: width - (navVisible ? navWidth + 6 : 0) - 340
+    readonly property bool previewShown: previewVisible && !choosing && previewRoom >= 200
+    onPreviewVisibleChanged: explorer.setSetting("view/previewPane", previewVisible)
     onCompactChanged: explorer.setSetting("view/compact", compact)
     onNavVisibleChanged: explorer.setSetting("view/navigationPane", navVisible)
 
@@ -774,6 +781,7 @@ ApplicationWindow {
     Shortcut { sequences: ["Alt+Return", "Alt+Enter", "Ctrl+I"]; context: Qt.WindowShortcut; onActivated: win.showProperties() }
     Shortcut { sequence: "Ctrl+N"; context: Qt.WindowShortcut; onActivated: explorer.openWindow(win.atFolder ? win.folderPath : win.location) }
     Shortcut { sequence: "Ctrl+W"; context: Qt.WindowShortcut; enabled: win.choosing || !win.popupOpen; onActivated: win.canOpenTabs ? tabs.close(tabs.current) : win.close() }
+    Shortcut { sequence: "Alt+P"; context: Qt.WindowShortcut; enabled: !win.choosing; onActivated: win.previewVisible = !win.previewVisible }
     Shortcut { sequence: "Ctrl+H"; context: Qt.WindowShortcut; onActivated: folder.showHidden = !folder.showHidden }
     Shortcut { sequences: ["Ctrl+=", "Ctrl++"]; context: Qt.WindowShortcut; onActivated: win.zoom(1) }
     Shortcut { sequence: "Ctrl+-"; context: Qt.WindowShortcut; onActivated: win.zoom(-1) }
@@ -885,6 +893,7 @@ ApplicationWindow {
         FeMenu {
             title: qsTr("Show")
             Check_ { text: qsTr("Navigation pane"); checked: win.navVisible; onTriggered: win.navVisible = checked }
+            Check_ { visible: !win.choosing; height: visible ? implicitHeight : 0; text: qsTr("Preview pane"); checked: win.previewVisible; onTriggered: win.previewVisible = checked }
             Check_ { text: qsTr("File name extensions"); checked: folder.showExtensions; onTriggered: folder.showExtensions = checked }
             Check_ { text: qsTr("Hidden items"); checked: folder.showHidden; onTriggered: folder.showHidden = checked }
         }
@@ -1500,6 +1509,32 @@ ApplicationWindow {
                         }
                     }
                 }
+
+                // Drag to make the preview pane wider or narrower.
+                MouseArea {
+                    Layout.preferredWidth: 6
+                    Layout.leftMargin: -6
+                    Layout.fillHeight: true
+                    z: 1
+                    visible: win.previewShown
+                    cursorShape: Qt.SplitHCursor
+                    property real pressX
+                    property real startWidth
+                    onPressed: mouse => { pressX = mapToItem(null, mouse.x, 0).x; startWidth = previewPane.width }
+                    onPositionChanged: mouse => {
+                        if (pressed)
+                            win.previewWidth = Math.max(200, Math.min(win.previewRoom, startWidth + (pressX - mapToItem(null, mouse.x, 0).x) * (LayoutMirroring.enabled ? -1 : 1)))
+                    }
+                    onReleased: explorer.setSetting("view/previewWidth", win.previewWidth)
+                }
+                FePreviewPane {
+                    id: previewPane
+                    Layout.preferredWidth: Math.min(win.previewWidth, win.previewRoom)
+                    Layout.fillHeight: true
+                    visible: win.previewShown
+                    active: win.previewShown
+                    selection: win.selection
+                }
             }
 
             // A file dialog's bottom: the name, its type, the app's own choices,
@@ -1725,6 +1760,7 @@ ApplicationWindow {
                             "Shift + Delete", qsTr("Delete permanently"),
                             "Ctrl + A", qsTr("Select all"),
                             "Ctrl + H", qsTr("Show hidden items"),
+                            "Alt + P", qsTr("Show the preview pane"),
                             "Ctrl + Shift + 2…7", qsTr("Change the view"),
                             "Ctrl + wheel", qsTr("Bigger or smaller icons"),
                             "F5", qsTr("Refresh"),
