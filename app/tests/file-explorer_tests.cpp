@@ -17,6 +17,7 @@
 #include "desktopshell.h"
 #include "drives.h"
 #include "explorer.h"
+#include "filedrag.h"
 #include "fileactions.h"
 #include "iconprovider.h"
 #include "popupplacer.h"
@@ -1205,6 +1206,129 @@ private slots:
         QCoreApplication::processEvents();
         qInstallMessageHandler(previous);
         qunsetenv("XDG_CONFIG_HOME");
+        const QStringList qml = warnings.filter("qrc:/");
+        QVERIFY2(qml.isEmpty(), qPrintable(qml.join("\n")));
+    }
+
+    // ---------- Dragging files between windows ----------
+
+    void whatADropWouldDo()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("From/a.txt"));
+        write(dir.filePath("From/Box/in.txt"));
+        QDir().mkpath(dir.filePath("To"));
+        QFile::link(dir.filePath("From/Box"), dir.filePath("BoxLink"));
+        FileDrag drag;
+        const QString a = dir.filePath("From/a.txt"), box = dir.filePath("From/Box"), to = dir.filePath("To");
+        const int any = Qt::CopyAction | Qt::MoveAction;
+        auto action = [&](const QStringList &paths, const QString &folder, int allowed, int keys) {
+            return drag.judge(paths, folder, allowed, keys).value("action").toString();
+        };
+        // The same drive moves; Ctrl copies; Alt, or Ctrl + Shift, links.
+        QCOMPARE(action({a}, to, any, 0), QString("move"));
+        QCOMPARE(drag.judge({a}, to, any, 0).value("caption").toString(), QString("Move to To"));
+        QCOMPARE(action({a}, to, any, Qt::ControlModifier), QString("copy"));
+        QCOMPARE(action({a}, to, any, Qt::ShiftModifier), QString("move"));
+        QCOMPARE(action({a}, to, any, Qt::AltModifier), QString("link"));
+        QCOMPARE(action({a}, to, any, Qt::ControlModifier | Qt::ShiftModifier), QString("link"));
+        // An app that only lends them: copied, even with Shift.
+        QCOMPARE(action({a}, to, Qt::CopyAction, Qt::ShiftModifier), QString("copy"));
+        // Another drive copies, unless Shift says otherwise.
+        const QString other = "/dev/shm";
+        if (QFileInfo(other).isWritable() && QStorageInfo(other).device() != QStorageInfo(dir.path()).device()) {
+            QCOMPARE(action({a}, other, any, 0), QString("copy"));
+            QCOMPARE(action({a}, other, any, Qt::ShiftModifier), QString("move"));
+        }
+        // Where it is already: nothing, or a copy beside it with Ctrl.
+        QCOMPARE(action({a}, dir.filePath("From"), any, 0), QString("stay"));
+        QCOMPARE(action({a}, dir.filePath("From"), any, Qt::ControlModifier), QString("copy"));
+        // Never into itself, nor by a link to it; nor into what isn't a folder.
+        QCOMPARE(action({box}, box, any, 0), QString());
+        QCOMPARE(action({a, box}, dir.filePath("BoxLink"), any, Qt::ControlModifier), QString());
+        QCOMPARE(action({box}, a, any, 0), QString());
+        QCOMPARE(action({}, to, any, 0), QString());
+
+        write(dir.filePath("To/a.txt"));
+        QCOMPARE(drag.conflicts({a, box}, to), QStringList{"a.txt"});
+        QCOMPARE(drag.conflicts({a}, dir.filePath("From")), QStringList());
+
+        // Only files of this machine, whatever an app sends.
+        QCOMPARE(drag.localPaths({QUrl("https://example.com/x.sh"), QUrl("file:///tmp/a%20b/../c"), QUrl("file://elsewhere/tmp/x"),
+                                  QUrl("file:///"), QUrl("javascript:alert(1)"), QUrl("file://localhost/tmp/d")}),
+                 QStringList({"/tmp/c", "/tmp/d"}));
+        const std::unique_ptr<QMimeData> data(FileDrag::mimeFor({dir.filePath("From/a b.txt")}));
+        QCOMPARE(data->urls(), QList<QUrl>{QUrl::fromLocalFile(dir.filePath("From/a b.txt"))});
+        QVERIFY(data->data("x-special/gnome-copied-files").startsWith("copy\nfile://"));
+        // The keys come from a number, never from a path.
+        QCOMPARE(drag.modifiers("../../etc/passwd"), int(QGuiApplication::focusWindow() ? QGuiApplication::queryKeyboardModifiers() : Qt::NoModifier));
+    }
+
+    // Files let go of over the window: on a folder in the list, and on the rest.
+    void filesDroppedOnTheWindow()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("Docs/Old/o.txt"));
+        write(dir.filePath("Docs/z.txt"), "docs");
+        for (const char *name : {"a.txt", "b.txt", "z.txt"})
+            write(dir.filePath(QString("Else/") + name), "else");
+        warnings.clear();
+        const auto previous = qInstallMessageHandler(collectWarnings);
+        Translator translator(dir.filePath("language"), ":/i18n");
+        Theme theme(dir.path());
+        Drives::Tools driveTools;
+        driveTools.watch = false;
+        Drives drives(driveTools);
+        Explorer explorer(tools(dir));
+        FolderModel folder;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("drives", &drives);
+        engine.rootContext()->setContextProperty("explorer", &explorer);
+        engine.rootContext()->setContextProperty("fileActions", scratchActions(QDir::tempPath() + "/owl-fe-tests", &engine));
+        engine.addImageProvider("icon", new IconProvider);
+        engine.rootContext()->setContextProperty("folder", &folder);
+        engine.rootContext()->setContextProperty("startLocation", dir.filePath("Docs"));
+        engine.load(QUrl("qrc:/FileExplorer.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
+        QTRY_COMPARE(folder.count(), 2);
+
+        auto drop = [&](const QString &name, const QPointF &at) {
+            QMimeData data;
+            data.setUrls({QUrl::fromLocalFile(dir.filePath("Else/" + name))});
+            const Qt::DropActions any = Qt::CopyAction | Qt::MoveAction;
+            QDragEnterEvent enter(at.toPoint(), any, &data, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &enter);
+            QDragMoveEvent move(at.toPoint(), any, &data, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &move);
+            QDropEvent let(at, any, &data, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &let);
+        };
+        auto row = [&](int i) {
+            return eval(QString("(p => p)(folderView.activeView.mapToItem(null, 60, %1 * folderView.rowHeight + 8))").arg(i)).toPointF();
+        };
+        QTRY_VERIFY(eval("folderView.activeView.itemAtIndex(1) !== null").toBool());
+        QSignalSpy done(&explorer, &Explorer::jobFinished);
+        drop("a.txt", row(0));
+        QTRY_COMPARE(done.size(), 1);
+        QVERIFY(QFileInfo::exists(dir.filePath("Docs/Old/a.txt")));
+        QVERIFY(!QFileInfo::exists(dir.filePath("Else/a.txt")));
+        drop("b.txt", row(6));
+        QTRY_COMPARE(done.size(), 2);
+        QVERIFY(QFileInfo::exists(dir.filePath("Docs/b.txt")));
+        // A name that is there: asked first.
+        drop("z.txt", row(6));
+        QVERIFY(eval("conflictDialog.visible").toBool());
+        QCOMPARE(readBytes(dir.filePath("Docs/z.txt")), QByteArray("docs"));
+        eval("conflictDialog.answer('replace')");
+        QTRY_COMPARE(done.size(), 3);
+        QCOMPARE(readBytes(dir.filePath("Docs/z.txt")), QByteArray("else"));
+
+        qInstallMessageHandler(previous);
         const QStringList qml = warnings.filter("qrc:/");
         QVERIFY2(qml.isEmpty(), qPrintable(qml.join("\n")));
     }

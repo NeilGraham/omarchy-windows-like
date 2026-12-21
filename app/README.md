@@ -405,6 +405,19 @@ Omarchy's.
   status bar (and Cancel); a folder can't go into itself. **Delete** moves to
   the Trash; **Shift + Delete** asks, then deletes outright, as does anything
   on a drive without a Trash.
+- **Dragging files**, as in Windows: out of the list (one, or all that is
+  selected) into another File Explorer window, onto the desktop or into
+  another app, and from other apps into it. They can be dropped on the open
+  folder, a folder in the list, a pinned folder or drive in the navigation
+  pane, and a folder of the address bar; what would be dropped on lights up,
+  and beside the pointer it says what will happen (*Move to Documents*). On
+  the same drive files move, to another they are copied; **Ctrl** copies,
+  **Shift** moves, **Alt** (or Ctrl + Shift) makes a shortcut, **Esc** stops.
+  Names that are there already are asked about, as in pasting; dropped where
+  they are, nothing happens. Resting on a folder or a place for a second opens
+  it, and near an edge the list scrolls. Another app is offered a copy, and a
+  web address dropped here isn't taken. (`filedrag.*` starts drags and
+  decides; `FeDrops.qml` takes them in, for each of its `places`.)
 - **Get Info** (Properties: Alt + Enter, Ctrl + I, or the right-click menu)
   is a window of its own for each thing, as on a Mac: narrow and tall, the
   same size whatever is open in it (the page scrolls), and read top to
@@ -478,7 +491,7 @@ and its width), Get Info's open sections and Quick access are kept in
 its own (Ctrl + N opens another); `--file-explorer this-pc` starts at This PC.
 
 What isn't there: tabs (Hyprland's window tabs group File Explorer windows
-instead), dragging files between windows, the Recycle Bin as a place to look
+instead), the Recycle Bin as a place to look
 in and restore from, Open with… other apps, network discovery, and the
 preview and details panes (Get Info has the preview).
 
@@ -493,7 +506,9 @@ in show at once.
 
 - **Icons stay where they're put:** drag one (or a rubber-band selection) to
   any cell; onto a taken one it goes to the next free cell below; onto a
-  folder it moves into it. Click, Ctrl + click and drag over empty space
+  folder it moves into it. Dragged over a window, it goes there, and files
+  dragged here from a window or another app land where they are dropped
+  (File Explorer's *Dragging files*). Click, Ctrl + click and drag over empty space
   select; double-click opens (folders in File Explorer); F2 renames in
   place.
 - **Right-click an icon** for File Explorer's own menus (Windows 11's, and
@@ -516,8 +531,7 @@ The shell plugin starts it on a bottom layer (layer-shell) of every screen and
 again if it stops; **Personalization > Desktop icons** turns it off
 (`desktop.enabled`). Where the icons are and the View choices are kept with
 File Explorer's in `file-explorer.ini`, under `[desktop]` (`screen=` picks
-the screen for the icons). Not there: Shortcut and Bitmap image under New,
-and dragging files in from other apps.
+the screen for the icons). Not there: Shortcut and Bitmap image under New.
 
 ## Task Manager
 

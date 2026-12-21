@@ -11,6 +11,7 @@ HEADERS += \
     src/drives.h \
     src/explorer.h \
     src/fileactions.h \
+    src/filedrag.h \
     src/popupplacer.h \
     src/filechooser.h \
     src/filemanager.h \
@@ -38,6 +39,7 @@ SOURCES += \
     src/drives.cpp \
     src/explorer.cpp \
     src/fileactions.cpp \
+    src/filedrag.cpp \
     src/popupplacer.cpp \
     src/filechooser.cpp \
     src/filemanager.cpp \

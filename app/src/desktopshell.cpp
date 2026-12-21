@@ -99,17 +99,38 @@ bool DesktopShell::eventFilter(QObject *watched, QEvent *event) {
             if (menu)
                 m_keyboards[window].after = true;
             else if (type == QEvent::MouseButtonPress)
-                ask(window, true);
+                prepare(window);
             else if (type == QEvent::Leave)
                 letGoSoon(window);
         }
     }
+    // With the button up again: asked for with it down, Hyprland lets go of
+    // the button for the desktop, and no icon could be dragged.
+    if (type == QEvent::MouseButtonRelease && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
+        auto *window = qobject_cast<QQuickWindow *>(watched);
+        if (window && m_keyboards.value(window).inside)
+            ask(window, true);
+    }
     return QObject::eventFilter(watched, event);
 }
 
-void DesktopShell::ask(QQuickWindow *window, bool held) {
-    if (!m_keyboards.contains(window) || m_keyboards[window].held == held)
+// The button is down: a click, or a drag, which wants the keys too (Ctrl to
+// copy, Esc to stop) but never comes to a release here. On demand, Hyprland
+// gives them with the pointer's next move.
+void DesktopShell::prepare(QQuickWindow *window) {
+    if (m_keyboards[window].held || m_keyboards[window].ready)
         return;
+    m_keyboards[window].ready = true;
+    if (LayerShellQt::Window *layer = LayerShellQt::Window::get(window)) {
+        layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
+        window->update();
+    }
+}
+
+void DesktopShell::ask(QQuickWindow *window, bool held) {
+    if (!m_keyboards.contains(window) || (m_keyboards[window].held == held && !(m_keyboards[window].ready && !held)))
+        return;
+    m_keyboards[window].ready = false;
     m_keyboards[window].held = held;
     if (LayerShellQt::Window *layer = LayerShellQt::Window::get(window)) {
         // Hyprland gives an on-demand layer the keyboard with the pointer's
@@ -137,7 +158,7 @@ void DesktopShell::letGoSoon(QQuickWindow *window) {
         if (now.busy || !m_keyboards.contains(window))
             return;
         m_keyboards[window].after = false;
-        if (now.held && !now.inside)
+        if ((now.held || now.ready) && !now.inside)
             ask(window, false);
         else if (now.after && now.inside)
             ask(window, true);
@@ -210,7 +231,7 @@ void DesktopShell::watchActiveWindow() {
                 raise();
             // "activewindowv2>>" alone: no window is.
             // (Nor is one made active that a closing menu gives it back to.)
-            if (line.startsWith("activewindowv2>>") && line.size() > 16 && !m_menuClosing)
+            if (line.startsWith("activewindowv2>>") && line.size() > 16 && !m_menuClosing && !m_dragging)
                 letGo();
             // One that opens while a layer has the keyboard isn't given it:
             // done here, as it would have been without the desktop clicked.

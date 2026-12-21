@@ -1,6 +1,7 @@
 #include "explorer.h"
 
 #include "drives.h"
+#include "filedrag.h"
 #include "foldermodel.h"
 
 #include <QClipboard>
@@ -321,7 +322,7 @@ Explorer::Tools Explorer::defaultTools() {
     return tools;
 }
 
-Explorer::Explorer(const Tools &tools, QObject *parent) : QObject(parent), m_tools(tools) {
+Explorer::Explorer(const Tools &tools, QObject *parent) : QObject(parent), m_tools(tools), m_drag(new FileDrag(this)) {
     if (m_tools.systemClipboard && qobject_cast<QGuiApplication *>(QCoreApplication::instance()))
         connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &Explorer::clipboardChanged);
     m_progress.setInterval(150);
@@ -337,6 +338,8 @@ Explorer::~Explorer() {
         delete thread;
     }
 }
+
+QObject *Explorer::drag() const { return m_drag; }
 
 QString Explorer::home() const { return QDir::homePath(); }
 

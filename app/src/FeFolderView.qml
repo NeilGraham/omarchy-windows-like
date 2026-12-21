@@ -457,6 +457,38 @@ FocusScope {
         menuRequested(i >= 0 ? selectedItems() : [], at.x, at.y, full === true)
     }
 
+    // ---------- Dragging files ----------
+
+    // Files can be dragged out (not from a file dialog).
+    property bool canDrag: true
+    FeDragSource { id: dragSource }
+
+    // Dropped on (FeDrops): a folder in the list, else the one it shows. In
+    // Details a folder is its name's part of the row, as in Windows; the
+    // rest is room to drop in a folder full of folders.
+    property string dropLight: ""
+    function dropTargetAt(x, y) {
+        const p = activeView.mapFromItem(fv, x, y)
+        const i = p.x < 0 || p.y < 0 || (mode === "details" && p.x + list.contentX - list.originX > nameWidth) ? -1 : indexAtPoint(p.x, p.y)
+        const item = i >= 0 ? folder.get(i) : null
+        if (item && item.isDir && explorer.drag.paths.indexOf(item.path) < 0)
+            return { path: item.path, light: item.path, open: item.path }
+        // Search results are in many folders: none to drop into.
+        return searchMode ? null : { path: folder.path, light: "", open: "" }
+    }
+    // Near an edge, the view scrolls on.
+    function dropScroll(x, y) {
+        const v = activeView, p = v.mapFromItem(fv, x, y), sideways = mode === "list"
+        const at = sideways ? p.x : p.y, room = sideways ? v.width : v.height
+        const step = at < 28 ? -12 : at > room - 28 ? 12 : 0
+        if (step === 0)
+            return
+        if (sideways)
+            v.contentX = Math.max(v.originX, Math.min(v.contentX + step, v.originX + Math.max(0, v.contentWidth - v.width)))
+        else
+            v.contentY = Math.max(v.originY, Math.min(v.contentY + step, v.originY + Math.max(0, v.contentHeight - v.height)))
+    }
+
     // ---------- Mouse ----------
 
     // One handler over the whole view: clicks, double clicks, the menu, the
@@ -474,6 +506,11 @@ FocusScope {
         property point end
         property var base: ({})
         property real edgeSpeed: 0
+        // The item pressed, to drag it; and whether letting go selects it
+        // alone (one of several selected, pressed: they may all be dragged).
+        property string held: ""
+        property point heldAt
+        property bool alone: false
 
         function contentPoint(x, y) { return Qt.point(x + view.contentX - view.originX, y + view.contentY - view.originY) }
 
@@ -520,6 +557,8 @@ FocusScope {
             const hadFocus = keys.activeFocus
             const wasOnly = fv.selectedPaths().length === 1 ? fv.selectedPaths()[0] : ""
             slowRename.stop()
+            held = ""
+            alone = false
             fv.finishRename(true)
             fv.focusView()
             if (mouse.button === Qt.BackButton) { fv.navigate("back"); return }
@@ -546,10 +585,14 @@ FocusScope {
                 banding = true
                 return
             }
+            held = folder.get(i).path
+            heldAt = Qt.point(mouse.x, mouse.y)
             if (shift)
                 fv.selectRange(Math.max(0, folder.indexOf(fv.anchorPath)), i, ctrl)
             else if (ctrl)
                 fv.toggle(i)
+            else if (fv.isSelected(held))
+                alone = true
             else
                 fv.selectOnly(i)
             if (!ctrl && !shift && hadFocus && wasOnly !== "" && wasOnly === folder.get(i).path && onName(i, mouse.x, mouse.y)) {
@@ -569,6 +612,19 @@ FocusScope {
             if (pressed)
                 slowRename.stop()
             fv.hoverIndex = fv.indexAtPoint(mouse.x, mouse.y)
+            if (held !== "" && pressed && fv.canDrag
+                && Math.abs(mouse.x - heldAt.x) + Math.abs(mouse.y - heldAt.y) >= Qt.styleHints.startDragDistance) {
+                const i = folder.indexOf(held)
+                held = ""
+                alone = false
+                if (i < 0)
+                    return
+                // Ctrl + press took it out of the selection: dragged, it is in.
+                if (!fv.isSelected(folder.get(i).path))
+                    fv.toggle(i)
+                dragSource.start(folder.get(i), fv.selectedPaths(), fv.iconSize, pointer)
+                return
+            }
             if (!banding)
                 return
             updateBand()
@@ -578,13 +634,18 @@ FocusScope {
                 edgeSpeed = mouse.x < 0 ? mouse.x : mouse.x > width ? mouse.x - width : 0
         }
         onReleased: {
+            const i = alone ? folder.indexOf(held) : -1
+            held = ""
+            alone = false
+            if (i >= 0)
+                fv.selectOnly(i)
             if (banding) {
                 banding = false
                 edgeSpeed = 0
                 fv.selectionMade()
             }
         }
-        onCanceled: { banding = false; edgeSpeed = 0 }
+        onCanceled: { banding = false; edgeSpeed = 0; held = ""; alone = false }
         onExited: fv.hoverIndex = -1
         onWheel: wheel => {
             if (wheel.modifiers & Qt.ControlModifier) {
@@ -636,7 +697,8 @@ FocusScope {
         required property string path
         readonly property bool chosen: fv.selRev >= 0 && fv.selected[path] === true
         radius: Math.min(4, theme.radius)
-        color: chosen ? Qt.rgba(fv.accent.r, fv.accent.g, fv.accent.b, keys.activeFocus ? 0.26 : 0.16)
+        color: fv.dropLight === path ? Qt.rgba(fv.accent.r, fv.accent.g, fv.accent.b, 0.4)
+             : chosen ? Qt.rgba(fv.accent.r, fv.accent.g, fv.accent.b, keys.activeFocus ? 0.26 : 0.16)
              : fv.hoverIndex === index ? Qt.rgba(fv.tint.r, fv.tint.g, fv.tint.b, 0.06)
              : "transparent"
         border.width: keys.activeFocus && fv.currentPath === path ? 1 : 0

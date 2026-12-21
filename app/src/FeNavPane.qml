@@ -19,6 +19,17 @@ ListView {
     // item: {type, path?, drive?}
     signal menuRequested(var item, real x, real y)
 
+    // Dropped on (FeDrops): a pinned folder or a drive; resting on Home or
+    // This PC only goes there.
+    property string dropLight: ""
+    function dropTargetAt(x, y) {
+        const row = itemAt(x + contentX, y + contentY)
+        const m = row ? row.modelData : null
+        if (!m || !m.target)
+            return null
+        return { path: m.type === "pin" || m.type === "drive" ? m.target : "", light: m.target, open: m.target }
+    }
+
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
@@ -89,7 +100,8 @@ ListView {
             }
             background: Rectangle {
                 radius: Math.min(4, theme.radius)
-                color: row.current ? Qt.rgba(nav.accent.r, nav.accent.g, nav.accent.b, 0.2)
+                color: nav.dropLight !== "" && nav.dropLight === row.modelData.target ? Qt.rgba(nav.accent.r, nav.accent.g, nav.accent.b, 0.4)
+                     : row.current ? Qt.rgba(nav.accent.r, nav.accent.g, nav.accent.b, 0.2)
                      : button.hovered ? Qt.rgba(nav.tint.r, nav.tint.g, nav.tint.b, 0.07) : "transparent"
                 // Windows 11's mark beside where you are.
                 Rectangle {

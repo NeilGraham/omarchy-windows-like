@@ -40,9 +40,13 @@ Window {
     // The keyboard stays with the desktop while these are up (DesktopShell).
     readonly property bool menuOpen: itemMenus.opened || desktopMenu.visible || classicDesktopMenu.visible
     onMenuOpenChanged: if (!menuOpen) desktop.menuClosed()
-    readonly property bool typing: renaming !== "" || confirm.visible
-    readonly property bool busy: typing || menuOpen
-    onBusyChanged: desktop.setBusy(win, busy)
+    readonly property bool typing: renaming !== "" || confirm.visible || conflictDialog.visible
+    // Dragging too: the keys held say whether it copies or moves, and Esc stops it.
+    readonly property bool busy: typing || menuOpen || explorer.drag.active
+    onBusyChanged: {
+        desktop.dragging = explorer.drag.active
+        desktop.setBusy(win, busy)
+    }
     onTypingChanged: if (typing) desktop.takeKeyboard(win)
 
     // ---------- Settings ----------
@@ -268,6 +272,7 @@ Window {
         function onJobFinished(error, made) {
             if (error !== "")
                 win.message = error
+            win.putDropped(made)
             folder.reload()
         }
     }
@@ -335,11 +340,9 @@ Window {
     // ---------- Dragging ----------
 
     property bool pressedOnIcon: false
-    property bool dragging: false
     property point dragFrom
     property real dragDX: 0
     property real dragDY: 0
-    property var dropTarget: null
     function iconAt(x, y) {
         for (const item of items)
             if (x >= item.x && x < item.x + metrics.w - 4 && y >= item.y && y < item.y + metrics.h - 4)
@@ -347,38 +350,71 @@ Window {
         return null
     }
     function finishDrag() {
-        const moved = selection
-        if (dropTarget && dropTarget.isDir) {
-            explorer.moveTo(moved.map(i => i.path), dropTarget.path)
-        } else {
-            const next = Object.assign({}, positions)
-            const others = items.filter(i => selectedPaths.indexOf(i.path) < 0)
-            const taken = {}
-            for (const o of others) {
-                const cell = cellOf(o.x, o.y)
-                taken[cell.c + "," + cell.r] = true
-            }
-            for (const item of moved) {
-                let x = item.x + dragDX, y = item.y + dragDY
-                if (alignToGrid) {
-                    let cell = cellOf(x, y)
-                    // The nearest free cell, going down then right.
-                    let tries = 0
-                    while (taken[cell.c + "," + cell.r] && tries++ < columns * rows)
-                        cell = cell.r + 1 < rows ? { c: cell.c, r: cell.r + 1 } : { c: (cell.c + 1) % columns, r: 0 }
-                    taken[cell.c + "," + cell.r] = true
-                    const p = cellPoint(cell.c, cell.r)
-                    x = p.x
-                    y = p.y
-                }
-                next[item.name] = { x: x, y: y }
-            }
-            savePositions(next)
-        }
-        dragging = false
+        put(selection.map(item => ({ name: item.name, x: item.x + dragDX, y: item.y + dragDY })))
         dragDX = 0
         dragDY = 0
-        dropTarget = null
+    }
+    // Icons ({ name, x, y }) kept where they are put.
+    function put(moved) {
+        const next = Object.assign({}, positions)
+        const taken = {}
+        for (const o of items.filter(i => !moved.some(m => m.name === i.name))) {
+            const cell = cellOf(o.x, o.y)
+            taken[cell.c + "," + cell.r] = true
+        }
+        for (const item of moved) {
+            let x = item.x, y = item.y
+            if (alignToGrid) {
+                let cell = cellOf(x, y)
+                // The nearest free cell, going down then right.
+                let tries = 0
+                while (taken[cell.c + "," + cell.r] && tries++ < columns * rows)
+                    cell = cell.r + 1 < rows ? { c: cell.c, r: cell.r + 1 } : { c: (cell.c + 1) % columns, r: 0 }
+                taken[cell.c + "," + cell.r] = true
+                const p = cellPoint(cell.c, cell.r)
+                x = p.x
+                y = p.y
+            }
+            next[item.name] = { x: x, y: y }
+        }
+        savePositions(next)
+    }
+
+    // Files dropped here from elsewhere, or a copy of the desktop's own: put
+    // where they were dropped. At once, so that they show nowhere else first;
+    // those given another name ("a (2).txt") once they have it.
+    property var dropPoint: null
+    function putAt(names, x, y) {
+        if (primary && !autoArrange && names.length > 0)
+            put(names.map(n => ({ name: n, x: x - metrics.w / 2, y: y - metrics.h / 2 })))
+    }
+    function droppingHere(list, dir, x, y) {
+        dropPoint = null
+        if (dir !== desktop.folder)
+            return
+        const there = items.map(i => i.name)
+        const fresh = list.map(p => explorer.nameOf(p)).filter(n => there.indexOf(n) < 0)
+        putAt(fresh, x, y)
+        dropPoint = { x: x, y: y, placed: there.concat(fresh) }
+    }
+    function putDropped(made) {
+        if (dropPoint === null || made.length === 0 || !made.every(p => explorer.parentOf(p) === desktop.folder))
+            return
+        const at = dropPoint
+        dropPoint = null
+        putAt(made.map(p => explorer.nameOf(p)).filter(n => at.placed.indexOf(n) < 0), at.x, at.y)
+    }
+    function movedHere(list, x, y) {
+        // Arranged automatically, an icon only goes into a folder.
+        if (!primary || autoArrange)
+            return
+        if (explorer.drag.active) {
+            dragDX = x - dragFrom.x
+            dragDY = y - dragFrom.y
+            finishDrag()
+        } else {
+            putAt(list.map(p => explorer.nameOf(p)), x, y)
+        }
     }
 
     // ---------- The menus ----------
@@ -396,6 +432,8 @@ Window {
 
     FeItemMenus { id: itemMenus; host: win }
     ConfirmDialog { id: confirm }
+    FeConflictDialog { id: conflictDialog }
+    FeDragSource { id: dragSource }
 
     FeMenu {
         id: desktopMenu
@@ -587,13 +625,12 @@ Window {
                 id: tile
                 required property var modelData
                 readonly property bool selected: win.selectedPaths.indexOf(modelData.path) >= 0
-                readonly property bool target: win.dropTarget !== null && win.dropTarget.path === modelData.path
-                x: modelData.x + (selected && win.dragging ? win.dragDX : 0)
-                y: modelData.y + (selected && win.dragging ? win.dragDY : 0)
-                z: selected && win.dragging ? 2 : 1
+                readonly property bool target: dropSurface.dropLight === modelData.path
+                x: modelData.x
+                y: modelData.y
                 width: win.metrics.w - 4
                 height: Math.max(win.metrics.h - 4, column.implicitHeight + 8)
-                opacity: selected && win.dragging ? 0.75 : explorer.clipboardCut && explorer.clipboardPaths.indexOf(modelData.path) >= 0 ? 0.55 : 1
+                opacity: selected && explorer.drag.active ? 0.55 : explorer.clipboardCut && explorer.clipboardPaths.indexOf(modelData.path) >= 0 ? 0.55 : 1
 
                 Rectangle {
                     anchors.fill: parent
@@ -660,11 +697,9 @@ Window {
                     anchors.fill: parent
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    property bool moved: false
                     onPressed: mouse => {
                         win.renaming = ""
                         const ctrl = (mouse.modifiers & Qt.ControlModifier) !== 0
-                        moved = false
                         if (mouse.button === Qt.RightButton) {
                             if (!tile.selected)
                                 win.selectOnly(tile.modelData.path)
@@ -680,31 +715,22 @@ Window {
                         win.pressedOnIcon = true
                     }
                     onPositionChanged: mouse => {
-                        if (!pressed || !win.pressedOnIcon || win.autoArrange && !win.dropTarget && false)
+                        if (!pressed || !win.pressedOnIcon)
                             return
                         const at = mapToItem(win.contentItem, mouse.x, mouse.y)
-                        const dx = at.x - win.dragFrom.x, dy = at.y - win.dragFrom.y
-                        if (!win.dragging && Math.abs(dx) + Math.abs(dy) < 8)
+                        if (Math.abs(at.x - win.dragFrom.x) + Math.abs(at.y - win.dragFrom.y) < 8)
                             return
-                        moved = true
-                        win.dragging = true
-                        win.dragDX = dx
-                        win.dragDY = dy
-                        const under = win.iconAt(at.x, at.y)
-                        win.dropTarget = under && under.isDir && !win.isSelected(under.path) ? under : null
+                        // A real drag from the start: held, the pointer is
+                        // the desktop's even over a window, which it can't see.
+                        win.pressedOnIcon = false
+                        if (!tile.selected)
+                            win.toggle(tile.modelData.path)
+                        dragSource.start(tile.modelData, win.paths(), win.metrics.icon, pointer)
                     }
                     onReleased: mouse => {
+                        const clicked = win.pressedOnIcon
                         win.pressedOnIcon = false
-                        if (win.dragging) {
-                            // Arranged automatically, an icon only goes into a folder.
-                            if (win.autoArrange && !win.dropTarget) {
-                                win.dragging = false
-                                win.dragDX = 0
-                                win.dragDY = 0
-                            } else {
-                                win.finishDrag()
-                            }
-                        } else if (mouse.button === Qt.LeftButton && !(mouse.modifiers & Qt.ControlModifier)) {
+                        if (clicked && mouse.button === Qt.LeftButton && !(mouse.modifiers & Qt.ControlModifier)) {
                             win.selectOnly(tile.modelData.path)
                         }
                     }
@@ -712,6 +738,28 @@ Window {
                 }
             }
         }
+    }
+
+    // Dropped on: a folder's icon, else the desktop itself.
+    Item {
+        id: dropSurface
+        anchors.fill: parent
+        property string dropLight: ""
+        function dropTargetAt(x, y) {
+            const under = win.showIcons ? win.iconAt(x, y) : null
+            return under && under.isDir && explorer.drag.paths.indexOf(under.path) < 0
+                ? { path: under.path, light: under.path, open: "" } : { path: desktop.folder, light: "", open: "" }
+        }
+    }
+    FeDrops {
+        anchors.fill: parent
+        blocked: win.typing || win.menuOpen
+        places: [dropSurface]
+        asks: conflictDialog
+        onDropping: (list, dir, x, y) => win.droppingHere(list, dir, x, y)
+        onStayed: (list, dir, x, y) => { if (dir === desktop.folder) win.movedHere(list, x, y) }
+        onLinked: (made, dir) => { win.putDropped(made); folder.reload() }
+        onFailed: message => win.message = message
     }
 
     // What went wrong (a name that's taken, a file that can't be moved).

@@ -1057,54 +1057,8 @@ ApplicationWindow {
                 make({ path: path })
     }
 
-    // Pasting over what is there: Windows' Replace or Skip Files.
-    Dialog {
-        id: conflictDialog
-        property string folderPath: ""
-        property var names: []
-        function ask(dir, conflicts) {
-            folderPath = dir
-            names = conflicts
-            open()
-        }
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        width: Math.min(500, parent ? parent.width - 32 : 500)
-        title: qsTr("Replace or skip files")
-        onOpened: keepButton.forceActiveFocus()
-        ColumnLayout {
-            width: parent.width
-            spacing: 10
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: conflictDialog.names.length === 1
-                      ? qsTr("The destination already has a file named '%1'.").arg(conflictDialog.names[0])
-                      : qsTr("The destination has %n item(s) with the same names.", "", conflictDialog.names.length)
-            }
-            Button {
-                Layout.fillWidth: true
-                text: qsTr("Replace them")
-                onClicked: { conflictDialog.close(); explorer.paste(conflictDialog.folderPath, "replace") }
-            }
-            Button {
-                Layout.fillWidth: true
-                text: qsTr("Skip them")
-                onClicked: { conflictDialog.close(); explorer.paste(conflictDialog.folderPath, "skip") }
-            }
-            Button {
-                id: keepButton
-                Layout.fillWidth: true
-                highlighted: true
-                text: qsTr("Keep both (number the new ones)")
-                onClicked: { conflictDialog.close(); explorer.paste(conflictDialog.folderPath, "keep") }
-            }
-        }
-        footer: DialogButtonBox {
-            Button { text: qsTr("Cancel"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
-        }
-    }
+    // Pasting or dropping over what is there.
+    FeConflictDialog { id: conflictDialog }
 
     // Save As over a file that is there: Windows asks, with No as the default.
     Dialog {
@@ -1391,6 +1345,7 @@ ApplicationWindow {
                         visible: win.atFolder
                         mode: win.viewMode
                         compact: win.compact
+                        canDrag: !win.choosing
                         cutPaths: explorer.clipboardCut ? explorer.clipboardPaths : []
                         onSelectionMade: win.updateSelection()
                         onActivated: item => win.activate(item)
@@ -1605,6 +1560,22 @@ ApplicationWindow {
                     onClicked: win.setView("large")
                 }
             }
+        }
+
+        // Files dropped on the window (not on a file dialog).
+        FeDrops {
+            anchors.fill: parent
+            enabled: !win.choosing
+            blocked: win.popupOpen || win.helpVisible
+            places: [folderView, navPane, address]
+            asks: conflictDialog
+            onRested: target => win.go(target)
+            onLinked: (made, dir) => {
+                folder.reload()
+                if (dir === win.folderPath)
+                    folderView.selectPaths(made)
+            }
+            onFailed: message => win.message = message
         }
 
         // Keyboard shortcuts (F1)
