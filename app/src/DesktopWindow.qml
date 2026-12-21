@@ -40,7 +40,7 @@ Window {
     // The keyboard stays with the desktop while these are up (DesktopShell).
     readonly property bool menuOpen: itemMenus.opened || desktopMenu.visible || classicDesktopMenu.visible
     onMenuOpenChanged: if (!menuOpen) desktop.menuClosed()
-    readonly property bool typing: renaming !== "" || confirm.visible
+    readonly property bool typing: renaming !== "" || confirm.visible || shortcuts.busy
     readonly property bool busy: typing || menuOpen
     onBusyChanged: desktop.setBusy(win, busy)
     onTypingChanged: if (typing) desktop.takeKeyboard(win)
@@ -215,7 +215,7 @@ Window {
     function openItem(item) {
         if (item.isDir)
             explorer.openWindow(item.path)
-        else if (!explorer.open(item.path))
+        else if (!shortcuts.open(item.path) && !explorer.open(item.path))
             message = explorer.lastError()
     }
     function openSelection() { for (const item of selection) openItem(item) }
@@ -284,7 +284,7 @@ Window {
     // ---------- New, from the menu: where it was right-clicked ----------
 
     property point menuPoint: Qt.point(pad, pad)
-    function placeNew(made) {
+    function placeNew(made, named) {
         if (made === "") {
             message = explorer.lastError() || qsTr("That couldn't be made here.")
             return
@@ -296,7 +296,8 @@ Window {
         }
         folder.reload()
         selectedPaths = [made]
-        renaming = made
+        if (named !== true)
+            renaming = made
     }
     function newFolder() { placeNew(explorer.createFolder(desktop.folder)) }
     function newFile() { placeNew(explorer.createFile(desktop.folder)) }
@@ -317,13 +318,17 @@ Window {
         const old = explorer.nameOf(path)
         if (name.trim() === "" || name === old)
             return
-        const error = explorer.rename(path, name.trim())
+        // A shortcut by the Name it shows, which its file goes by too.
+        const shortcut = fileActions.shortcuts.rename(path, name)
+        if (shortcut.handled)
+            name = explorer.nameOf(shortcut.path)
+        const error = shortcut.handled ? shortcut.error : explorer.rename(path, name.trim())
         if (error !== "") {
             message = error
             return
         }
         const next = Object.assign({}, positions)
-        if (next[old]) {
+        if (next[old] && name.trim() !== old) {
             next[name.trim()] = next[old]
             delete next[old]
         }
@@ -396,6 +401,16 @@ Window {
 
     FeItemMenus { id: itemMenus; host: win }
     ConfirmDialog { id: confirm }
+    readonly property alias shortcuts: shortcuts
+    FeShortcuts {
+        id: shortcuts
+        // By what was clicked: a window may be over the middle.
+        wizardNear: win.menuPoint
+        questionNear: win.dragFrom
+        onMade: path => win.placeNew(path, true)
+        onFailed: message => win.message = message
+        onReturned: desktop.takeKeyboard(win)
+    }
 
     FeMenu {
         id: desktopMenu
@@ -427,6 +442,7 @@ Window {
             title: qsTr("New")
             iconPath: FeIcons.plus
             FeMenuItem { text: qsTr("Folder"); iconPath: FeIcons.folderShape; hint: "Ctrl+Shift+N"; onTriggered: win.newFolder() }
+            FeMenuItem { text: qsTr("Shortcut"); iconPath: FeIcons.shortcut; onTriggered: shortcuts.create(desktop.folder) }
             FeMenuItem { text: qsTr("Text Document"); iconPath: FeIcons.forKind("document"); onTriggered: win.newFile() }
             FeMenuItem { text: qsTr("Compressed (zipped) Folder"); iconPath: FeIcons.compress; onTriggered: win.newZip() }
         }
@@ -494,6 +510,7 @@ Window {
         FeSubMenu {
             title: qsTr("New")
             FeMenuItem { text: qsTr("Folder"); iconPath: FeIcons.folderShape; onTriggered: win.newFolder() }
+            FeMenuItem { text: qsTr("Shortcut"); iconPath: FeIcons.shortcut; onTriggered: shortcuts.create(desktop.folder) }
             FeMenuItem { text: qsTr("Text Document"); iconPath: FeIcons.forKind("document"); onTriggered: win.newFile() }
             FeMenuItem { text: qsTr("Compressed (zipped) Folder"); iconPath: FeIcons.compress; onTriggered: win.newZip() }
         }
@@ -506,7 +523,7 @@ Window {
 
     // ---------- Keys ----------
 
-    readonly property bool keysFree: !confirm.visible && renaming === "" && !itemMenus.opened && !desktopMenu.visible && !classicDesktopMenu.visible
+    readonly property bool keysFree: !confirm.visible && !shortcuts.busy && renaming === "" && !itemMenus.opened && !desktopMenu.visible && !classicDesktopMenu.visible
     Shortcut { sequence: "Delete"; enabled: win.keysFree; onActivated: win.deleteSelection(false) }
     Shortcut { sequence: "Shift+Delete"; enabled: win.keysFree; onActivated: win.deleteSelection(true) }
     Shortcut { sequence: "F2"; enabled: win.keysFree; onActivated: win.renameSelection() }
@@ -615,6 +632,7 @@ Window {
                         path: tile.modelData.path
                         isImage: tile.modelData.isImage === true
                         isLink: tile.modelData.isLink === true
+                        appIcon: tile.modelData.appIcon || ""
                     }
                     Label {
                         visible: win.renaming !== tile.modelData.path
@@ -622,6 +640,7 @@ Window {
                         anchors.horizontalCenter: parent.horizontalCenter
                         horizontalAlignment: Text.AlignHCenter
                         text: tile.modelData.displayName || tile.modelData.name
+                        textFormat: Text.PlainText
                         color: "white"
                         style: Text.Outline
                         styleColor: Qt.rgba(0, 0, 0, 0.6)
@@ -643,10 +662,12 @@ Window {
                         onVisibleChanged: if (visible) begin()
                         Component.onCompleted: if (visible) begin()
                         function begin() {
-                            text = tile.modelData.name
+                            // A shortcut by the Name it shows.
+                            const shown = tile.modelData.appIcon && !tile.modelData.isLink
+                            text = shown ? tile.modelData.displayName : tile.modelData.name
                             forceActiveFocus()
                             // The name without its extension, as Windows selects it.
-                            const dot = tile.modelData.isDir ? -1 : text.lastIndexOf(".")
+                            const dot = tile.modelData.isDir || shown ? -1 : text.lastIndexOf(".")
                             select(0, dot > 0 ? dot : text.length)
                         }
                         onAccepted: win.finishRename(tile.modelData.path, text)

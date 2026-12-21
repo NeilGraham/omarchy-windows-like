@@ -1,4 +1,6 @@
 #include "fileactions.h"
+#include "desktopentry.h"
+#include "shortcuts.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -61,7 +63,9 @@ FileActions::Tools FileActions::defaultTools() {
     return t;
 }
 
-FileActions::FileActions(const Tools &tools, QObject *parent) : QObject(parent), m_tools(tools) {
+QObject *FileActions::shortcutsObject() const { return m_shortcuts; }
+
+FileActions::FileActions(const Tools &tools, QObject *parent) : QObject(parent), m_tools(tools), m_shortcuts(new Shortcuts(this)) {
     connect(&m_archive, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         const QString error = code == 0 && status == QProcess::NormalExit
             ? QString()
@@ -525,6 +529,13 @@ bool FileActions::setPinnedToStart(const QString &path, bool pinned) {
             QSaveFile entry(m_tools.pinDirectory + "/" + file);
             if (!entry.open(QIODevice::WriteOnly))
                 return false;
+            // A shortcut starts what it is for, with its name and icon.
+            if (const DesktopEntry::Shown shown = DesktopEntry::shown(info); !shown.label.isEmpty()) {
+                const QString url = DesktopEntry::webAddress(DesktopEntry::read(path).url);
+                entry.write(("[Desktop Entry]\nType=Application\n" + DesktopEntry::line("Name", shown.label) + DesktopEntry::line("Icon", shown.icon)
+                             + DesktopEntry::line("Exec", url.isEmpty() ? "gio launch " + execQuote(info.absoluteFilePath()) : "xdg-open " + execQuote(url))
+                             + "NoDisplay=true\n" + DesktopEntry::line("X-WindowsLike-Pinned", info.absoluteFilePath())).toUtf8());
+            } else
             entry.write(QString("[Desktop Entry]\nType=Application\nName=%1\nIcon=%2\nExec=%3\nNoDisplay=true\n"
                                 "X-WindowsLike-Pinned=%4\n")
                             .arg(info.isDir() || info.completeBaseName().isEmpty() ? info.fileName() : info.completeBaseName(),

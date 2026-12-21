@@ -77,7 +77,7 @@ ApplicationWindow {
     readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
     // A menu or a dialog has the keys while it is open.
     readonly property bool popupOpen: [newMenu, sortMenu, viewMenu, filterMenu, moreMenu, itemMenu, classicMenu, backgroundMenu, driveMenu,
-                                       navMenu, confirm, conflictDialog].some(p => p.visible) || address.menuOpen
+                                       navMenu, confirm, conflictDialog].some(p => p.visible) || address.menuOpen || shortcuts.busy
     readonly property bool keysFree: !typing && !popupOpen
 
     readonly property var viewModes: [
@@ -271,7 +271,7 @@ ApplicationWindow {
         }
         if (item.isDir)
             go(item.path)
-        else if (!explorer.open(item.path))
+        else if (!shortcuts.open(item.path) && !explorer.open(item.path))
             message = explorer.lastError()
     }
 
@@ -289,7 +289,7 @@ ApplicationWindow {
             return
         }
         for (const item of items)
-            if (!item.isDir)
+            if (!item.isDir && !shortcuts.open(item.path))
                 explorer.open(item.path)
     }
 
@@ -470,7 +470,7 @@ ApplicationWindow {
             return
         }
         const file = t.startsWith("~/") ? explorer.home + t.slice(1) : t
-        if (explorer.exists(file) && explorer.open(file))
+        if (explorer.exists(file) && (shortcuts.open(file) || explorer.open(file)))
             return
         message = qsTr("Can't find '%1'. Check the spelling and try again.").arg(t)
     }
@@ -554,6 +554,8 @@ ApplicationWindow {
                 const files = selection.filter(i => !i.isDir)
                 if (files.length > 0)
                     finishWith((chooserOptions.multiple ? files : files.slice(0, 1)).map(i => i.path))
+                else if (selection.length === 1 && chooserOptions.folders === true)
+                    finishWith([selection[0].path])
                 else if (selection.length === 1)
                     go(selection[0].path)
                 return
@@ -612,6 +614,9 @@ ApplicationWindow {
                 nameField.text = selection[0].name
         } else if (files.length === 1) {
             nameField.text = files[0].name
+        } else if (chooserOptions.folders === true && selection.length === 1) {
+            // A folder can be what is chosen (a shortcut's): not the file before it.
+            nameField.text = ""
         } else if (files.length > 1 && !saving) {
             nameField.text = files.map(i => '"' + i.name + '"').join(" ")
         }
@@ -783,7 +788,9 @@ ApplicationWindow {
 
     FeMenu {
         id: newMenu
+        width: 280 + 2 * shade
         FeMenuItem { text: qsTr("Folder"); iconPath: FeIcons.folderShape; hint: "Ctrl+Shift+N"; onTriggered: win.newFolder() }
+        FeMenuItem { text: qsTr("Shortcut"); iconPath: FeIcons.shortcut; onTriggered: shortcuts.create(win.folderPath) }
         FeMenuItem { text: qsTr("Text Document"); iconPath: FeIcons.forKind("document"); onTriggered: win.newFile() }
         FeMenuItem { text: qsTr("Compressed (zipped) Folder"); iconPath: FeIcons.compress; onTriggered: win.newZip() }
     }
@@ -938,6 +945,7 @@ ApplicationWindow {
             title: qsTr("New")
             iconPath: FeIcons.plus
             FeMenuItem { text: qsTr("Folder"); iconPath: FeIcons.folderShape; hint: "Ctrl+Shift+N"; onTriggered: win.newFolder() }
+            FeMenuItem { text: qsTr("Shortcut"); iconPath: FeIcons.shortcut; onTriggered: shortcuts.create(win.folderPath) }
             FeMenuItem { text: qsTr("Text Document"); iconPath: FeIcons.forKind("document"); onTriggered: win.newFile() }
             FeMenuItem { text: qsTr("Compressed (zipped) Folder"); iconPath: FeIcons.compress; onTriggered: win.newZip() }
         }
@@ -1025,6 +1033,12 @@ ApplicationWindow {
     // ---------- Dialogs ----------
 
     ConfirmDialog { id: confirm }
+    FeShortcuts {
+        id: shortcuts
+        onMade: path => win.reloadAndSelect([path])
+        onFailed: message => win.message = message
+        onReturned: win.requestActivate()
+    }
 
     // Get Info windows open from here: one for each item (a summary past
     // eight), or for a drive. Windows of their own, not this one's children:
@@ -1398,13 +1412,14 @@ ApplicationWindow {
                         onNavigate: direction => direction === "back" ? win.back() : win.forward()
                         onZoom: steps => win.zoom(steps)
                         onRenamed: (path, name) => {
-                            const error = explorer.rename(path, name)
+                            const shortcut = fileActions.shortcuts.rename(path, name)
+                            const error = shortcut.handled ? shortcut.error : explorer.rename(path, name)
                             if (error !== "") {
                                 win.message = error
                                 return
                             }
                             folder.reload()
-                            folderView.selectPaths([explorer.parentOf(path) + "/" + name.trim()])
+                            folderView.selectPaths([shortcut.path || explorer.parentOf(path) + "/" + name.trim()])
                         }
                         onMenuRequested: (items, x, y, full) => {
                             win.updateSelection()
@@ -1514,7 +1529,7 @@ ApplicationWindow {
                         highlighted: true
                         Layout.preferredWidth: Math.max(110, implicitWidth)
                         enabled: win.pickingFolder ? (win.atFolder || nameField.text.trim() !== "")
-                               : nameField.text.trim() !== "" || win.selection.some(i => !i.isDir)
+                               : nameField.text.trim() !== "" || win.selection.some(i => !i.isDir || win.chooserOptions.folders === true)
                         onClicked: win.acceptChoice()
                     }
                     Button {

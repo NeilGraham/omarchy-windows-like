@@ -6,6 +6,8 @@
 #include <QStringList>
 #include <QVariantList>
 
+class Shortcuts;
+
 // What File Explorer's right-click menus do beyond copying and moving, as
 // Windows 11's menus have them, each done the Omarchy way:
 //
@@ -27,6 +29,8 @@ class FileActions : public QObject {
     Q_PROPERTY(QStringList startPins READ startPins NOTIFY startPinsChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString busyText READ busyText NOTIFY busyChanged)
+    // New > Shortcut, and opening shortcuts (shortcuts.h).
+    Q_PROPERTY(QObject *shortcuts READ shortcutsObject CONSTANT)
 
 public:
     struct Tools {
@@ -47,6 +51,8 @@ public:
     QStringList startPins() const;
     bool busy() const { return m_archive.state() != QProcess::NotRunning; }
     QString busyText() const { return m_busyText; }
+    Shortcuts *shortcuts() const { return m_shortcuts; }
+    QObject *shortcutsObject() const;
 
     // [contextMenu] settings (classic: the full menu first; hidden: the
     // integrations turned off; custom: your commands), or another group's
@@ -123,6 +129,7 @@ signals:
     void finished(const QString &error, const QStringList &made);
 
 private:
+    friend class Shortcuts;
     bool launch(const QString &program, const QStringList &arguments, const QString &dir = {});
     QVariantMap readStartSettings() const;
     bool writeStartPins(const QStringList &pins);
@@ -135,6 +142,7 @@ private:
     QList<Entry> entries() const;
 
     Tools m_tools;
+    Shortcuts *m_shortcuts;
     QProcess m_archive;
     QString m_busyText, m_made;
     QList<QStringList> m_ran;

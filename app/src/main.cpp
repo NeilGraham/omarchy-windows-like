@@ -87,6 +87,7 @@
 #include "tmstartup.h"
 #include "areas/apps/appsmodels.h"
 #include "setup.h"
+#include "shortcuts.h"
 #include "systools.h"
 #include "theme.h"
 #include "translator.h"
@@ -373,6 +374,23 @@ int main(int argc, char *argv[]) {
     // Open with Code, …), and Settings' File Explorer page for them.
     FileActions fileActions;
     engine.rootContext()->setContextProperty("fileActions", &fileActions);
+    // The Create Shortcut wizard's Browse: File Explorer's Open dialog, in this
+    // process, over the window it was asked from (not over the desktop, a
+    // layer, which no window can belong to).
+    fileActions.shortcuts()->setBrowser([&engine, desktopMode](QWindow *over, const QVariantMap &options, std::function<void(const QString &)> done) {
+        auto *request = new ChooserRequest("windows-like-shortcut", options, &engine);
+        QObject::connect(request, &ChooserRequest::finished, request, [request, done](uint response) {
+            done(response == 0 ? request->chosenPaths().value(0) : QString());
+            request->deleteLater();
+        });
+        // It goes with the window it was asked from.
+        if (over && !desktopMode)
+            QObject::connect(over, &QWindow::visibleChanged, request, [request](bool visible) {
+                if (!visible)
+                    request->cancel();
+            });
+        request->openWindow(&engine, true, desktopMode ? nullptr : over);
+    });
     // Menus in windows of their own open where asked, on Wayland too.
     PopupPlacer popups;
     engine.rootContext()->setContextProperty("popups", &popups);

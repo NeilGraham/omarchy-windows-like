@@ -1,5 +1,6 @@
 #include "explorer.h"
 
+#include "desktopentry.h"
 #include "drives.h"
 #include "foldermodel.h"
 
@@ -920,6 +921,10 @@ QVariantMap Explorer::info(const QString &path) const {
     out["isImage"] = entry.image;
     out["hidden"] = entry.hidden;
     out["suffix"] = entry.suffix;
+    out["label"] = entry.label;
+    out["appIcon"] = entry.appIcon;
+    // What a shortcut that is a .desktop file starts or opens.
+    out["shortcutTarget"] = DesktopEntry::isEntry(info) ? DesktopEntry::read(path).target() : QString();
 
     struct stat st{};
     if (::stat(QFile::encodeName(path).constData(), &st) == 0) {

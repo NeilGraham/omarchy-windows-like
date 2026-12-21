@@ -23,6 +23,8 @@
 #include "filechooser.h"
 #include "filemanager.h"
 #include "foldermodel.h"
+#include "desktopentry.h"
+#include "shortcuts.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -1176,6 +1178,318 @@ private slots:
         QSettings ini(dir.filePath("explorer.ini"), QSettings::IniFormat);
         QCOMPARE(ini.value("view/showHidden").toBool(), true);
         QCOMPARE(ini.value("contextMenu/classic").toBool(), true);
+    }
+
+    // ---------- New > Shortcut ----------
+
+private:
+    // A context for the windows below: everything on scratch files.
+    struct Scratch {
+        QTemporaryDir dir;
+        Translator translator{dir.filePath("language"), ":/i18n"};
+        Theme theme{dir.path()};
+        Drives drives{[] { Drives::Tools t; t.watch = false; return t; }()};
+        Explorer explorer{tools(dir)};
+        FolderModel folder;
+        FileActions *actions = nullptr;
+        QQmlApplicationEngine engine;
+        Scratch()
+        {
+            actions = scratchActions(dir.path(), &engine);
+            auto *root = engine.rootContext();
+            root->setContextProperty("translator", &translator);
+            root->setContextProperty("theme", &theme);
+            root->setContextProperty("drives", &drives);
+            root->setContextProperty("explorer", &explorer);
+            root->setContextProperty("fileActions", actions);
+            root->setContextProperty("popups", new PopupPlacer(&engine));
+            root->setContextProperty("folder", &folder);
+            engine.addImageProvider("icon", new IconProvider);
+        }
+    };
+
+private slots:
+    void shortcutLocations()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("a file.txt"));
+        write(dir.filePath("tool"), "#!/bin/sh\n");
+        QFile::setPermissions(dir.filePath("tool"), QFile::ReadOwner | QFile::ExeOwner);
+        // Executable, but no program: as every file is on some drives.
+        QFile::setPermissions(dir.filePath("a file.txt"), QFile::ReadOwner | QFile::ExeOwner);
+        Shortcuts &s = *scratchActions(dir.path(), this)->shortcuts();
+        auto kind = [&](const QString &typed) { return s.check(typed).value("kind").toString(); };
+
+        QCOMPARE(kind(dir.filePath("a file.txt")), QString("file"));
+        QCOMPARE(kind("\"" + dir.filePath("a file.txt") + "\""), QString("file"));
+        QCOMPARE(kind(QUrl::fromLocalFile(dir.filePath("a file.txt")).toString()), QString("file"));
+        QCOMPARE(kind(dir.path()), QString("folder"));
+        QCOMPARE(kind("~"), QString("folder"));
+        QCOMPARE(kind(dir.filePath("tool")), QString("program"));
+        QCOMPARE(kind(dir.filePath("tool") + " --with 'an argument'"), QString("program"));
+        QCOMPARE(kind("sh -c \"echo hi\""), QString("program"));
+        QCOMPARE(kind("https://example.com/a?b=c"), QString("web"));
+        QCOMPARE(kind("www.example.com"), QString("web"));
+        for (const QString &bad : {QString(), QString("   "), QString("no-such-program-here"), QString("/no/such/file"), QString("https://"),
+                                   QString("javascript:alert(1)"), QString("ftp://example.com"), QString("sh -c \"open"),
+                                   QString("sh\nExec=evil"), dir.filePath("a file.txt") + " arg"})
+            QVERIFY2(kind(bad).isEmpty(), qPrintable(bad));
+        QVERIFY(!s.check("no-such-program-here").value("hint").toString().isEmpty());
+
+        QCOMPARE(s.suggest("https://www.example.com/x"), QString("example.com"));
+        QCOMPARE(s.suggest(dir.filePath("a file.txt")), QString("a file.txt"));
+        QCOMPARE(s.suggest("sh -c true"), QString("sh"));
+        QCOMPARE(s.cleanName("../a/b\n\x07" "c"), QString("-a-b c"));
+        QVERIFY(s.cleanName(QString(500, QChar(0xe9))).toUtf8().size() <= 200);
+    }
+
+    void shortcutsMade()
+    {
+        QTemporaryDir dir;
+        const QString desk = dir.filePath("Desktop");
+        QDir().mkpath(desk);
+        write(dir.filePath("Report.pdf"));
+        write(dir.filePath("actions/applications/shell.desktop"), "[Desktop Entry]\nType=Application\nName=The Shell\nIcon=shell-icon\nExec=sh %U\nTerminal=true\n");
+        write(dir.filePath("actions/applications/other.desktop"), "[Desktop Entry]\nType=Application\nName=Other\nIcon=other-icon\nExec=sh other.sh\n");
+        FileActions *actions = scratchActions(dir.path(), this);
+        Shortcuts &s = *actions->shortcuts();
+
+        // A link for a file or a folder, its extension kept, numbered when taken.
+        QCOMPARE(s.create(desk, dir.filePath("Report.pdf"), "My report"), desk + "/My report.pdf");
+        QCOMPARE(QFile::symLinkTarget(desk + "/My report.pdf"), dir.filePath("Report.pdf"));
+        QCOMPARE(s.create(desk, dir.filePath("Report.pdf"), "My report.pdf"), desk + "/My report (2).pdf");
+        QCOMPARE(s.create(desk, dir.path(), "Folder"), desk + "/Folder");
+
+        // A program: its own name and icon, its words quoted, executable.
+        QCOMPARE(s.suggest("sh"), QString("The Shell"));
+        const QString made = s.create(desk, "sh -c 'echo \"$HOME\" 100% \\done'", "Say it");
+        QCOMPARE(made, desk + "/Say it.desktop");
+        QVERIFY(QFileInfo(made).isExecutable());
+        const DesktopEntry e = DesktopEntry::read(made);
+        QCOMPARE(e.type, QString("Application"));
+        QCOMPARE(e.name, QString("Say it"));
+        QCOMPARE(e.icon, QString("shell-icon"));
+        QVERIFY(e.terminal);
+        QCOMPARE(e.words(), QStringList({"sh", "-c", "echo \"$HOME\" 100% \\done"}));
+        QVERIFY(readBytes(made).contains(R"(Exec=sh -c "echo \\"\\$HOME\\" 100%% \\\\done")"));
+        // GLib, which starts it, reads the same words.
+        const QString gio = QStandardPaths::findExecutable("gio");
+        if (!gio.isEmpty()) {
+            const QString put = s.create(desk, "sh -c 'printf %s \"$1\" > \"" + dir.filePath("out") + "\"' x 'a \"b\" $c \\d 5%'", "Really");
+            // (Not in a terminal, which the entry above would have it use.)
+            write(put, readBytes(put).replace("Terminal=true\n", ""));
+            QCOMPARE(QProcess::execute(gio, {"launch", put}), 0);
+            QTRY_COMPARE(readBytes(dir.filePath("out")), QByteArray("a \"b\" $c \\d 5%"));
+        }
+
+        // A web address.
+        const QString web = s.create(desk, "https://example.com/a b", "Site");
+        QCOMPARE(web, QString()); // a space: no address, and no program
+        QVERIFY(!s.lastError().isEmpty());
+        const QString site = s.create(desk, "HTTPS://example.com/%0Ax?y=1", "Site");
+        QCOMPARE(readBytes(site), QByteArray("[Desktop Entry]\nVersion=1.0\nName=Site\nType=Link\nURL=https://example.com/%0Ax?y=1\nIcon=text-html\n"));
+        QCOMPARE(s.create(desk, "https://example.com", "Site"), desk + "/Site (2).desktop");
+        QCOMPARE(DesktopEntry::read(desk + "/Site (2).desktop").name, QString("Site (2)"));
+
+        // Nothing typed adds a line of its own.
+        const QString sly = s.create(desk, "sh", "Sly\nExec=evil\r\n[Other]");
+        QVERIFY(!sly.isEmpty());
+        QCOMPARE(readBytes(sly).count("\nExec="), 1);
+        QCOMPARE(readBytes(sly).count('['), 2); // [Desktop Entry] and the name's own
+        QCOMPARE(s.create(desk, "sh\nExec=evil", "x"), QString());
+        QCOMPARE(DesktopEntry::line("Icon", "a\nExec=evil"), QString("Icon=aExec=evil\n"));
+        // Nowhere to put it: said, not made.
+        QCOMPARE(s.create(dir.filePath("nowhere"), "sh", "x"), QString());
+        QVERIFY(!s.lastError().isEmpty());
+
+        // Pinned to Start, one starts what it is for.
+        QVERIFY(actions->setPinnedToStart(site, true));
+        const DesktopEntry pin = DesktopEntry::read(dir.filePath("actions/applications/") + actions->startId(site));
+        QCOMPARE(pin.name, QString("Site"));
+        QCOMPARE(pin.words(), QStringList({"xdg-open", "https://example.com/%0Ax?y=1"}));
+    }
+
+    void shortcutsShownOpenedAndRenamed()
+    {
+        QTemporaryDir dir;
+        const QString desk = dir.filePath("Desktop");
+        QDir().mkpath(desk);
+        FileActions *actions = scratchActions(dir.path(), this);
+        Shortcuts &s = *actions->shortcuts();
+        const QString made = s.create(desk, "sh", "Shell");
+        const QString site = s.create(desk, "https://example.com", "Site");
+        // As one is downloaded: a name and an icon to pass for a document.
+        const QString sly = desk + "/invoice.desktop";
+        write(sly, "[Desktop Entry]\nType=Application\nName=Invoice.pdf\nIcon=application-pdf\nExec=sh -c \"touch /tmp/x\"\n");
+        write(desk + "/file.desktop", "[Desktop Entry]\nType=Link\nName=F\nURL=file:///etc/passwd\n");
+
+        FolderModel folder;
+        folder.setPath(desk);
+        auto shown = [&](const QString &path, const char *role) { return folder.get(folder.indexOf(path)).value(role).toString(); };
+        QCOMPARE(shown(made, "displayName"), QString("Shell"));
+        QCOMPARE(shown(made, "appIcon"), QString("application-x-executable"));
+        QCOMPARE(shown(site, "displayName"), QString("Site"));
+        QCOMPARE(shown(site, "appIcon"), QString("text-html"));
+        QCOMPARE(shown(sly, "displayName"), QString("invoice.desktop"));
+        QCOMPARE(shown(sly, "appIcon"), QString());
+
+        // Ours start; the web one in the browser; other files aren't ours to open.
+        QVERIFY(s.open(made).value("handled").toBool());
+        QCOMPARE(actions->ran().last(), QStringList({"gio", "launch", made}));
+        s.open(site);
+        QCOMPARE(actions->ran().last(), QStringList({"xdg-open", "https://example.com"}));
+        write(desk + "/a.txt");
+        QVERIFY(!s.open(desk + "/a.txt").value("handled").toBool());
+        const qsizetype before = actions->ran().size();
+        QVERIFY(!s.open(desk + "/file.desktop").value("error").toString().isEmpty());
+
+        // The downloaded one asks, by itself or through a link, and starts nothing.
+        QVERIFY(QFile::link(sly, desk + "/link.desktop"));
+        for (const QString &path : {sly, desk + "/link.desktop"}) {
+            QVERIFY(s.open(path).value("ask").toBool());
+            QCOMPARE(s.open(path).value("command").toString(), QString("sh -c \"touch /tmp/x\""));
+        }
+        // Nor when it isn't the command that was shown any more.
+        QVERIFY(!s.allow(sly, "something else").isEmpty());
+        QCOMPARE(actions->ran().size(), before);
+        QVERIFY(!QFileInfo(sly).isExecutable());
+        QCOMPARE(s.allow(sly, "sh -c \"touch /tmp/x\""), QString());
+        QVERIFY(QFileInfo(sly).isExecutable());
+        QCOMPARE(actions->ran().last(), QStringList({"gio", "launch", sly}));
+        QVERIFY(!s.open(sly).value("ask").toBool());
+
+        // Renamed by its Name, its file with it; still executable, the rest as it was.
+        write(made, readBytes(made).replace("Name=Shell\n", "Name=Shell\nName[en]=Shell\n"));
+        const QVariantMap renamed = s.rename(made, "My/Shell");
+        QCOMPARE(renamed.value("path").toString(), desk + "/My-Shell.desktop");
+        QVERIFY(QFileInfo(desk + "/My-Shell.desktop").isExecutable());
+        QCOMPARE(readBytes(desk + "/My-Shell.desktop"),
+                 QByteArray("[Desktop Entry]\nName=My-Shell\nVersion=1.0\nType=Application\nExec=sh\nIcon=application-x-executable\n"));
+        QVERIFY(!s.rename(site, "My-Shell").value("error").toString().isEmpty());
+        QCOMPARE(DesktopEntry::read(site).name, QString("Site"));
+        QVERIFY(!s.rename(desk + "/a.txt", "b").value("handled").toBool());
+        // Properties say what it starts.
+        Explorer explorer(tools(dir));
+        QCOMPARE(explorer.info(site).value("shortcutTarget").toString(), QString("https://example.com"));
+        QCOMPARE(explorer.info(site).value("label").toString(), QString("Site"));
+    }
+
+    // The wizard with the keys, in File Explorer.
+    void theShortcutWizard()
+    {
+        warnings.clear();
+        const auto previous = qInstallMessageHandler(collectWarnings);
+        Scratch at;
+        QDir().mkpath(at.dir.filePath("Docs"));
+        at.engine.rootContext()->setContextProperty("startLocation", at.dir.filePath("Docs"));
+        at.engine.load(QUrl("qrc:/FileExplorer.qml"));
+        QCOMPARE(at.engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(at.engine.rootObjects().first());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        // Narrow, as a window can be.
+        window->resize(640, 420);
+        auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
+
+        eval("shortcuts.create(folderPath)");
+        QTRY_VERIFY(eval("shortcuts.wizard.opened").toBool());
+        QVERIFY(eval("popupOpen").toBool());
+        QVERIFY(eval("shortcuts.wizard.y >= 0 && shortcuts.wizard.height <= height").toBool());
+        // Nothing yet to go on with: Enter does nothing.
+        QTest::keyClick(window, Qt::Key_Return);
+        type(window, "https://exampl");
+        QCOMPARE(eval("shortcuts.wizard.ready").toBool(), true);
+        type(window, "e.com");
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(eval("shortcuts.wizard.step").toInt(), 1);
+        // Back, and on again.
+        QTest::keyClick(window, Qt::Key_Left, Qt::AltModifier);
+        QCOMPARE(eval("shortcuts.wizard.step").toInt(), 0);
+        QTest::keyClick(window, Qt::Key_Return);
+        // The name offered is selected: typed over.
+        type(window, "My site");
+        QTest::keyClick(window, Qt::Key_Return);
+        const QString made = at.dir.filePath("Docs/My site.desktop");
+        QTRY_VERIFY(QFileInfo::exists(made));
+        QTRY_COMPARE(eval("selection.map(i => i.displayName).join()").toString(), QString("My site"));
+        QTRY_VERIFY(!eval("shortcuts.busy").toBool());
+        // Enter opens it, F2 renames it by its Name.
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(at.actions->ran().last(), QStringList({"xdg-open", "https://example.com"}));
+        QTest::keyClick(window, Qt::Key_F2);
+        QTest::qWait(50);
+        type(window, "Ours");
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(eval("selection.map(i => i.name).join()").toString(), QString("Ours.desktop"));
+        // Esc gives up.
+        eval("shortcuts.create(folderPath)");
+        QTRY_VERIFY(eval("shortcuts.wizard.opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!eval("shortcuts.busy").toBool());
+        QCOMPARE(at.folder.count(), 1);
+
+        // Two downloaded ones, opened together: asked about one, then the other.
+        for (const char *name : {"one", "two"})
+            write(at.dir.filePath(QString("Docs/%1.desktop").arg(name)), "[Desktop Entry]\nType=Application\nName=<b>x</b>\nExec=sh\n");
+        at.folder.reload();
+        const qsizetype before = at.actions->ran().size();
+        eval("folderView.selectPaths([folderPath + '/one.desktop', folderPath + '/two.desktop']); openSelection()");
+        QTRY_VERIFY(eval("shortcuts.question.opened").toBool());
+        QVERIFY(eval("shortcuts.question.path").toString().endsWith("one.desktop"));
+        // Cancel has the focus: Enter starts nothing.
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(eval("shortcuts.question.opened && shortcuts.question.path.endsWith('two.desktop')").toBool());
+        QCOMPARE(at.actions->ran().size(), before);
+        eval("shortcuts.question.accept()");
+        QTRY_VERIFY(!eval("shortcuts.busy").toBool());
+        QCOMPARE(at.actions->ran().last(), QStringList({"gio", "launch", at.dir.filePath("Docs/two.desktop")}));
+        QVERIFY(!QFileInfo(at.dir.filePath("Docs/one.desktop")).isExecutable());
+
+        qInstallMessageHandler(previous);
+        const QStringList qml = warnings.filter("qrc:/");
+        QVERIFY2(qml.isEmpty(), qPrintable(qml.join("\n")));
+    }
+
+    // On the desktop: put where the menu was opened, renamed by its Name and
+    // still there after.
+    void shortcutsOnTheDesktop()
+    {
+        warnings.clear();
+        const auto previous = qInstallMessageHandler(collectWarnings);
+        Scratch at;
+        const QString desk = at.dir.filePath("Desktop");
+        QDir().mkpath(desk);
+        at.folder.setPath(desk);
+        at.engine.rootContext()->setContextProperty("desktop", new DesktopShell(desk, &at.engine));
+        at.engine.load(QUrl("qrc:/Desktop.qml"));
+        QObject *made = nullptr;
+        QMetaObject::invokeMethod(at.engine.rootObjects().first(), "objectAt", Q_RETURN_ARG(QObject *, made), Q_ARG(int, 0));
+        auto *window = qobject_cast<QQuickWindow *>(made);
+        QVERIFY(window);
+        window->resize(1000, 700);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        auto eval = [&](const QString &js) { return QQmlExpression(qmlContext(window), window, js).evaluate(); };
+
+        eval("menuPoint = Qt.point(pad + 4 * metrics.w, pad); shortcuts.create(desktop.folder)");
+        QTRY_VERIFY(eval("shortcuts.wizard.opened").toBool());
+        QVERIFY(eval("busy && !keysFree").toBool());
+        type(window, "sh -c true");
+        QTest::keyClick(window, Qt::Key_Return);
+        type(window, "Yes");
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(eval("items.map(i => i.displayName + ' ' + (i.x - pad) / metrics.w).join()").toString(), QString("Yes 4"));
+        QCOMPARE(eval("renaming").toString(), QString());
+        QTRY_VERIFY(!eval("busy").toBool());
+        eval("openSelection()");
+        QCOMPARE(at.actions->ran().last(), QStringList({"gio", "launch", desk + "/Yes.desktop"}));
+        eval("finishRename(selectedPaths[0], 'No')");
+        QTRY_COMPARE(eval("items.map(i => i.displayName + ' ' + (i.x - pad) / metrics.w).join()").toString(), QString("No 4"));
+        QCOMPARE(eval("selectedPaths[0]").toString(), desk + "/No.desktop");
+
+        qInstallMessageHandler(previous);
+        const QStringList qml = warnings.filter("qrc:/");
+        QVERIFY2(qml.isEmpty(), qPrintable(qml.join("\n")));
     }
 
     // sys.chooseFile's window in Settings: File Explorer's QML with an

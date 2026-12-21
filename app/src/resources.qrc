@@ -25,6 +25,9 @@
         <file alias="FeMenu.qml">FeMenu.qml</file>
         <file alias="FeMenuItem.qml">FeMenuItem.qml</file>
         <file alias="FeSubMenu.qml">FeSubMenu.qml</file>
+        <file alias="FeLaunchDialog.qml">FeLaunchDialog.qml</file>
+        <file alias="FeShortcuts.qml">FeShortcuts.qml</file>
+        <file alias="FeShortcutWizard.qml">FeShortcutWizard.qml</file>
         <file alias="FeNavPane.qml">FeNavPane.qml</file>
         <file alias="FeThisPc.qml">FeThisPc.qml</file>
         <file alias="FileExplorer.qml">FileExplorer.qml</file>
