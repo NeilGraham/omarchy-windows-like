@@ -81,36 +81,48 @@ BarWidget {
         return monitors[i]
     return null
   }
-  readonly property int workspaceId: hyprMonitor && hyprMonitor.activeWorkspace ? hyprMonitor.activeWorkspace.id
-                                    : reported.workspace
-  readonly property bool onFocusedMonitor: !!hyprMonitor && (Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name === hyprMonitor.name
-                                                                                       : reported.focused)
+  // Quickshell's own idea of both, at once as they change; Hyprland's when
+  // that is missing or was found wrong (below).
+  readonly property int knownWorkspace: hyprMonitor && hyprMonitor.activeWorkspace ? hyprMonitor.activeWorkspace.id : -1
+  readonly property bool knownFocused: !!hyprMonitor && !!Hyprland.focusedMonitor && Hyprland.focusedMonitor.name === hyprMonitor.name
+  readonly property int workspaceId: knownWorkspace < 0 || reported.workspaceDiffers ? reported.workspace : knownWorkspace
+  readonly property bool onFocusedMonitor: !!hyprMonitor && (!Hyprland.focusedMonitor || reported.focusDiffers ? reported.focused : knownFocused)
 
   // Which workspace this display shows, and whether it is focused, as
   // Hyprland itself says (hyprctl monitors). Quickshell can know a display yet
   // not what it shows: a virtual one a remote session made (RETRO-1, with no
   // make or model) came with no active workspace and no focus, and with
-  // nothing to show, the taskbar showed no windows at all. Asked when
-  // Quickshell has no answer, and again whenever workspaces, displays or
-  // focus change.
+  // nothing to show, the taskbar showed no windows at all. Or it has the
+  // wrong one: as a display drops off and comes back, Omarchy renumbers its
+  // workspaces, and Quickshell, reading a list of windows from before that,
+  // makes up a workspace (id -1) with the name of the one shown, and takes
+  // that for it from then on. So Hyprland is asked whenever workspaces,
+  // displays or focus change, and is believed where the two differ.
   QtObject {
     id: reported
     property int workspace: -1
     property bool focused: false
+    property bool workspaceDiffers: false
+    property bool focusDiffers: false
   }
-  readonly property bool needsReport: !!hyprMonitor && (!hyprMonitor.activeWorkspace || !Hyprland.focusedMonitor)
-  onNeedsReportChanged: if (needsReport) monitorReport.restart()
+  onHyprMonitorChanged: if (hyprMonitor) monitorReport.restart()
   Timer {
     id: monitorReport
     interval: 50
-    onTriggered: if (root.needsReport && !monitorReader.running) monitorReader.running = true
+    onTriggered: {
+      // One being read may be from before the last change: ask again after it.
+      if (monitorReader.running)
+        monitorReport.restart()
+      else if (root.hyprMonitor)
+        monitorReader.running = true
+    }
   }
   // In every part of the taskbar (Start, the desktops, the apps).
   Connections {
-    target: root.needsReport ? Hyprland : null
+    target: Hyprland
     function onRawEvent(event) {
       var name = event ? event.name : ""
-      if (name === "workspacev2" || name === "focusedmonv2" || name === "createworkspacev2" || name === "destroyworkspacev2"
+      if (name === "workspacev2" || name === "changeworkspaceid" || name === "focusedmonv2" || name === "createworkspacev2" || name === "destroyworkspacev2"
           || name === "moveworkspacev2" || name === "monitoraddedv2" || name === "monitorremovedv2")
         monitorReport.restart()
     }
@@ -131,6 +143,8 @@ BarWidget {
             continue
           reported.workspace = list[i].activeWorkspace && list[i].activeWorkspace.id !== undefined ? Number(list[i].activeWorkspace.id) : -1
           reported.focused = list[i].focused === true
+          reported.workspaceDiffers = reported.workspace >= 0 && reported.workspace !== root.knownWorkspace
+          reported.focusDiffers = reported.focused !== root.knownFocused
         }
       }
     }
@@ -446,7 +460,8 @@ BarWidget {
       if (name === "openwindow" || name === "closewindow" || name === "activewindowv2" || name === "moveintogroup"
           || name === "moveoutofgroup" || name === "togglegroup" || name === "movewindowv2"
           // Workspaces made, gone or moved to another display take windows with them.
-          || name === "createworkspacev2" || name === "destroyworkspacev2" || name === "moveworkspacev2")
+          // One given another number changes that of the windows on it.
+          || name === "createworkspacev2" || name === "destroyworkspacev2" || name === "moveworkspacev2" || name === "changeworkspaceid")
         toplevelRefresh.restart()
       // A display came or went: read the screens again (their make and model
       // tell a virtual display), and the windows that were on it.
@@ -553,8 +568,7 @@ BarWidget {
     root.shownItems = root.arranged
     if (root.part === "apps")
       Hyprland.refreshMonitors()
-    if (root.needsReport)
-      monitorReport.restart()
+    monitorReport.restart()
   }
   Component.onDestruction: if (root.lastRaised) root.lastRaised.z = 0
 
