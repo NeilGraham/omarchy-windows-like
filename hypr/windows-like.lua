@@ -659,6 +659,102 @@ if setting("games.tearing", false) then
   o.window("^steam_app_.*$", { immediate = true })
 end
 
+-- ---------- Apps' own title bars ----------
+--
+-- An app that draws its own title bar, with minimize, maximize and close in
+-- it (Chrome beside its tabs, GTK apps), has no second one from Omarchy over
+-- it, as on Windows (general.appButtons; apply has those apps show the
+-- buttons, which Omarchy turns off). Which apps do is told by what they run
+-- on: GTK 4 always draws its own, GTK 3 does on Wayland, and on X11 when it
+-- asks for no decorations. Chromium browsers are Omarchy's own rule.
+--
+-- Electron apps load GTK too, and one that draws its own frame may have no
+-- buttons in it, so only those known to have all three count, and only while
+-- they ask to draw their own (each has a setting for the system's). Whatever
+-- else is in general.ownTitleBars (window classes) never has Omarchy's.
+-- Everything else keeps it.
+local own_frames = setting("general.appButtons", true)
+local OWN_FRAME_TAG = "windows-like-own-frame"
+local OWN_BUTTONS = {
+  -- VS Code and the editors made from it.
+  ["com.microsoft.vscode"] = true, ["code"] = true, ["code-url-handler"] = true, ["code-insiders"] = true, ["code-oss"] = true,
+  ["code - oss"] = true, ["codium"] = true, ["vscodium"] = true, ["cursor"] = true, ["windsurf"] = true,
+  ["md.obsidian.obsidian"] = true, ["obsidian"] = true,
+  -- With its integrated title bar (window.titleBar in its config.json).
+  ["teams-for-linux"] = true,
+  ["steam"] = true,
+}
+
+local function full_address(window)
+  local address = tostring(window and window.address or "")
+  if address ~= "" and address:sub(1, 2) ~= "0x" then
+    address = "0x" .. address
+  end
+  return address
+end
+
+-- Whether the native plugin has X11 windows dragged by their own title bars;
+-- Hyprland doesn't, and without it they would have nothing to be dragged by.
+local x11_drags = false
+
+local function draws_own_frame(window)
+  -- On X11 an app says so by asking for no decorations (GTK 4 always does).
+  local bare = false
+  if window.xwayland then
+    local plugin = hl.plugin.windows_like
+    if not x11_drags then
+      return false
+    end
+    bare = plugin.x11_undecorated ~= nil and plugin.x11_undecorated(full_address(window)) == true
+  end
+  if OWN_BUTTONS[tostring(window.class or ""):lower()] then
+    return bare or not window.xwayland
+  end
+  local pid = tonumber(window.pid) or 0
+  local maps = pid > 0 and io.open("/proc/" .. math.floor(pid) .. "/maps", "r")
+  if not maps then
+    return false
+  end
+  local text = maps:read("a") or ""
+  maps:close()
+  if text:find("icudtl.dat", 1, true) then -- Chromium and Electron
+    return false
+  end
+  return text:find("/libgtk-4.so", 1, true) ~= nil or ((bare or not window.xwayland) and text:find("/libgtk-3.so", 1, true) ~= nil)
+end
+
+local function tag_own_frame(window)
+  local address = full_address(window)
+  if address ~= "" and draws_own_frame(window) then
+    hl.dispatch(hl.dsp.window.tag({ tag = "+" .. OWN_FRAME_TAG, window = "address:" .. address }))
+  end
+end
+
+-- The native plugin says what the buttons ask for, which Hyprland and Omarchy
+-- drop (native/drag-events/appbuttons.cpp): maximize goes to the shell, as
+-- the title bar's does, and minimize comes here.
+if hl.plugin.windows_like and hl.plugin.windows_like.app_buttons then
+  x11_drags = hl.plugin.windows_like.app_buttons(own_frames) == true
+end
+if own_frames then
+  hl.window_rule({ match = { tag = OWN_FRAME_TAG }, ["hyprbars:no_bar"] = "csd" })
+  for _, class in ipairs(setting("general.ownTitleBars", {})) do
+    if type(class) == "string" and class ~= "" then
+      hl.window_rule({ match = { class = class }, ["hyprbars:no_bar"] = true })
+    end
+  end
+  hl.on("window.open", tag_own_frame)
+  for _, window in ipairs(hl.get_windows()) do
+    tag_own_frame(window)
+  end
+  hl.on("window.minimize", function(window, minimized)
+    local workspace = window and window.workspace
+    if minimized ~= false and workspace and layout_of(workspace.id) == "windows" then
+      hl.exec_cmd((minimize_command:gsub("%%WINDOW%%", full_address(window))))
+    end
+  end)
+end
+
 -- Maximize, as on Windows: the window fills the screen and stays an ordinary
 -- window, so one brought forward over it is on top and takes the clicks.
 -- Hyprland's "maximized" is a kind of fullscreen that keeps the pointer to
@@ -670,12 +766,9 @@ hl.on("window.fullscreen", function(window)
   if not window or not window.floating or (window.fullscreen or 0) ~= 1 then
     return
   end
-  local address = tostring(window.address or "")
+  local address = full_address(window)
   if address == "" then
     return
-  end
-  if address:sub(1, 2) ~= "0x" then
-    address = "0x" .. address
   end
   hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "unset", window = window }))
   hl.dispatch(hl.dsp.event("windows-like-maximize:" .. address))

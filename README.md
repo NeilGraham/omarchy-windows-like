@@ -310,6 +310,20 @@ direction only (Hyprland on its own always resizes from the nearest corner),
 corners resize both ways, and the top edge above the title bar shows a resize
 cursor and resizes the top, just like the other three sides.
 
+**Apps with their own title bar** (Chrome's tabs with minimize, maximize and
+close beside them, GTK apps, Amazon WorkSpaces) have only that one, as on
+Windows, with its buttons shown and working; every other app has Omarchy's.
+Which is which is told by what the app runs on and asks for; of Electron
+apps, which may draw a title bar with no buttons in it, only those known to
+have all three: VS Code and the editors made from it, Obsidian, Steam, and
+Teams for Linux with its integrated title bar, each only while it asks to draw
+its own. Another app that shows two can be named in `general.ownTitleBars`, a
+list of window classes (`hyprctl clients`).
+Omarchy turns apps' own buttons off (the desktop's `button-layout`);
+`general.appButtons` set to false in settings.json, then `apply`, puts that
+back. Chrome has to be let: right-click an empty part of its tab strip and
+turn off **Use system title bar and borders**.
+
 **Tabs for any window** (Mac Terminal style), in the title bar: the app's logo
 sits where its name was (rest the pointer on it for the name), then the tabs, then a **+** that opens another
 window of the same app as a new tab, with the minimize, maximize and close
@@ -743,6 +757,7 @@ python -I tests/test_workspace_layouts.py
 python -I tests/test_display_loss.py
 python -I tests/test_display_return_look.py
 python -I tests/test_titlebar_buttons.py
+python -I tests/test_app_buttons.py
 python -I tests/test_look_keeps_places.py
 python -I tests/test_open_linux.py
 python -I tests/test_alt_enter.py

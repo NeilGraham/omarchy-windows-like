@@ -42,7 +42,7 @@ calls = artifacts / 'calls.txt'
 # Runs what it is given here, never in the session the tests run from.
 (stubs / 'uwsm-app').write_text('#!/bin/sh\n[ "$1" = -- ] && shift\nexec "$@"\n')
 (stubs / 'uwsm-app').chmod(0o755)
-for name in ('omarchy', 'hyprctl'):
+for name in ('omarchy', 'hyprctl', 'gsettings'):
   (stubs / name).write_text('#!/bin/sh\nexit 0\n')
   (stubs / name).chmod(0o755)
 subprocess.run([str(REPO / 'bin/omarchy-windows-like'), 'apply'], check=True,

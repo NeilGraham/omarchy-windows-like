@@ -38,7 +38,7 @@ quiet, stubs, calls = artifacts / 'quiet', artifacts / 'stubs', artifacts / 'cal
 for folder in (quiet, stubs):
   shutil.rmtree(folder, ignore_errors=True)
   folder.mkdir()
-for name in ('omarchy', 'hyprctl'):
+for name in ('omarchy', 'hyprctl', 'gsettings'):
   (quiet / name).write_text('#!/bin/sh\nexit 0\n')
   (quiet / name).chmod(0o755)
 for name in ('uwsm-app', 'omarchy-system', 'systemctl', 'omarchy-launch-terminal', 'omarchy-launch-tui', 'omarchy-launch-files', 'omarchy-menu', 'uwsm',

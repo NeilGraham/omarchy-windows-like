@@ -38,7 +38,7 @@ settings.write_text(json.dumps({'taskbar': {'style': 'classic', 'position': 'bot
 stubs = artifacts / 'stubs'
 shutil.rmtree(stubs, ignore_errors=True)
 stubs.mkdir()
-for name in ('omarchy', 'hyprctl'):
+for name in ('omarchy', 'hyprctl', 'gsettings'):
   (stubs / name).write_text('#!/bin/sh\nexit 0\n')
   (stubs / name).chmod(0o755)
 subprocess.run([str(REPO / 'bin/omarchy-windows-like'), 'apply'], check=True,

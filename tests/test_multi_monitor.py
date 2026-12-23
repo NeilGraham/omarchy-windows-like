@@ -44,7 +44,7 @@ settings.write_text(json.dumps({'taskbar': {'pinned': []}, 'general': {'defaultL
 stubs = artifacts / 'stubs'
 shutil.rmtree(stubs, ignore_errors=True)
 stubs.mkdir()
-for name in ('omarchy', 'hyprctl'):
+for name in ('omarchy', 'hyprctl', 'gsettings'):
   (stubs / name).write_text('#!/bin/sh\nexit 0\n')
   (stubs / name).chmod(0o755)
 env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / '.config'), XDG_DATA_HOME=str(home / '.local/share'), XDG_STATE_HOME=str(state), PATH=f'{stubs}:{os.environ["PATH"]}')

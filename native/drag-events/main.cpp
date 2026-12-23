@@ -69,6 +69,8 @@ extern "C" {
 #include <lua.h>
 }
 
+#include "appbuttons.hpp"
+#include "frames.hpp"
 #include "popups.hpp"
 #include "tabs.hpp"
 #include "titlebar.hpp"
@@ -584,7 +586,7 @@ void onButton(const IPointer::SButtonEvent &e) {
   });
 }
 
-// What each window has above its content, without the border: the title bar,
+// What each window has above its content (frameHeight): the title bar,
 // or the tab bar of a window with tabs and no title bar. Omarchy hides its
 // title bar on apps that draw their own (Chrome), so the shell can't tell
 // from tags alone; this is measured from the decorations actually placed.
@@ -593,8 +595,7 @@ IPC::Socket1::SResponse framesJson(const IPC::Socket1::SRequest &) {
   for (const auto &w : Desktop::windowState()->windows()) {
     if (!validMapped(w))
       continue;
-    const double top = std::max(0.0, w->getWindowMainSurfaceBox().y - outerBox(w).y);
-    out += std::format("{}\"0x{:x}\":{}", out.size() > 1 ? "," : "", reinterpret_cast<uintptr_t>(w.get()), std::lround(top));
+    out += std::format("{}\"0x{:x}\":{}", out.size() > 1 ? "," : "", reinterpret_cast<uintptr_t>(w.get()), frameHeight(w));
   }
   return out + "}";
 }
@@ -667,6 +668,10 @@ int luaCoverLayer(lua_State *L) {
 
 void reportDragSoon() { checkSoon(); }
 
+bool mouseButtonHeld() { return g_buttonsHeld > 0; }
+
+long frameHeight(PHLWINDOW w) { return std::lround(std::max(0.0, w->getWindowMainSurfaceBox().y - outerBox(w).y)); }
+
 APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
   PHANDLE = handle;
 
@@ -698,6 +703,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
   Tabs::init(handle);
   Popups::init(handle);
   Titlebar::init(handle);
+  AppButtons::init(handle);
   HyprlandAPI::addLuaFunction(handle, "windows_like", "wake_layer", luaWakeLayer);
   HyprlandAPI::addLuaFunction(handle, "windows_like", "cover_layer", luaCoverLayer);
   g_framesCommand = HyprlandAPI::registerHyprCtlCommand(
@@ -720,6 +726,7 @@ APICALL EXPORT void PLUGIN_EXIT() {
   g_modsCommand.reset();
   Tabs::exit();
   Titlebar::exit();
+  AppButtons::exit();
   if (g_cursorSet)
     Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_WINDOW_EDGE);
   if (g_state.active)

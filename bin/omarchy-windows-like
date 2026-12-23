@@ -59,6 +59,8 @@ SETTINGS="$SETTINGS_DIR/settings.json"
 SETTINGS_LUA="$SETTINGS_DIR/settings.lua"
 DEFAULTS="$REPO/config/defaults.json"
 STATE_DIR="$HOME/.local/state/omarchy-windows-like"
+# The desktop's button-layout before apps were given their buttons.
+BUTTONS_BEFORE="$STATE_DIR/button-layout-before"
 BAR_BACKUP="$STATE_DIR/bar-backup.json"
 # The taskbar as apply lays it out, and its lines for shell.toml: the shell
 # swaps them in on a Windows workspace (WindowsLike.qml).
@@ -872,6 +874,32 @@ restore_mode() {
   omarchy-theme-set-gnome 2>/dev/null || true
 }
 
+# Minimize, maximize and close in the title bars apps draw themselves
+# (general.appButtons): Omarchy sets the desktop's button-layout to none.
+APP_BUTTONS=':minimize,maximize,close'
+apply_app_buttons() {
+  command -v gsettings >/dev/null || return 0
+  if [[ $(setting '.general.appButtons') != true ]]; then
+    restore_app_buttons
+    return 0
+  fi
+  # Set once: a layout of the user's own since then stays.
+  [[ -e $BUTTONS_BEFORE ]] && return 0
+  local before
+  before=$(gsettings get org.gnome.desktop.wm.preferences button-layout 2>/dev/null) || return 0
+  mkdir -p "$STATE_DIR"
+  printf '%s\n' "$before" >"$BUTTONS_BEFORE"
+  gsettings set org.gnome.desktop.wm.preferences button-layout "$APP_BUTTONS" 2>/dev/null || true
+}
+
+restore_app_buttons() {
+  [[ -e $BUTTONS_BEFORE ]] || return 0
+  if [[ $(gsettings get org.gnome.desktop.wm.preferences button-layout 2>/dev/null) == "'$APP_BUTTONS'" ]]; then
+    gsettings set org.gnome.desktop.wm.preferences button-layout "$(<"$BUTTONS_BEFORE")" 2>/dev/null || true
+  fi
+  rm -f "$BUTTONS_BEFORE"
+}
+
 cmd_apply() {
   command -v jq >/dev/null || fail "jq is required"
   seed_settings
@@ -883,6 +911,7 @@ cmd_apply() {
   apply_open
   apply_file_manager
   apply_mode
+  apply_app_buttons
   if command -v hyprctl >/dev/null && hyprctl version >/dev/null 2>&1; then
     hyprctl reload >/dev/null
   fi
@@ -1123,6 +1152,7 @@ cmd_uninstall() {
   "$REPO/bin/windows-like-open" associate off 2>/dev/null || true
   restore_file_manager
   restore_mode
+  restore_app_buttons
   remove_require
   remove_fzf_binding
   rm -f "$HYPR_STUB" "$HOOK_FILE"
