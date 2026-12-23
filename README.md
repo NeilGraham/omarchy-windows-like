@@ -127,8 +127,8 @@ numbers can come back there with *Show Omarchy's workspace row* in Settings.
   after that only what is new counts. New is a notification from the app, or
   a higher unread count at the start of its window's title ("(3) Chat |
   Microsoft Teams", as Teams, Slack, Gmail, WhatsApp, Discord and Outlook
-  do). Until it is cleared the app's button shows on every workspace, and a
-  click goes to the window that asked. With such an app behind **•••**, the
+  do). They show on the workspaces the app has a window on, and a click goes
+  to the window that asked; an app with no window at all has them on its pin. With such an app behind **•••**, the
   tile and number are on that too. `taskbar.badges`, *Show badges on taskbar
   apps* in Settings.
 - **Progress on the taskbar.** While an app downloads or copies, its button

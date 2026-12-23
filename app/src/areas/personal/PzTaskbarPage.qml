@@ -107,7 +107,7 @@ SettingsPage {
         iconPath: PIcons.badge
         iconDuo: PIcons.badgeDuo
         title: qsTr("Show badges on taskbar apps")
-        description: qsTr("A red highlight and the number of new messages on an app that got a notification or unread messages since you last used it. Clicking the app clears them. An app on another workspace shows on the taskbar too: click it to go there.")
+        description: qsTr("A red highlight and the number of new messages on an app that got a notification or unread messages since you last used it. Clicking the app clears them. They show on the workspace the app is on.")
         keywords: "badge unread count notifications messages teams slack"
     }
 

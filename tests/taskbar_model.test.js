@@ -112,22 +112,33 @@ test("unread counts come from the start of a window's title", () => {
   assert.deepEqual([0, 5, 99, 100].map(M.badgeText), ["", "5", "99", "99+"])
 })
 
-test("an app that wants attention shows from every workspace, and a click goes to the window that asks", () => {
+test("an app that wants attention says so only where its windows are, and a click goes to the one that asks", () => {
   const windows = [win("teams", { workspaceId: 3, title: "(3) Chat | Microsoft Teams" }), win("quiet", { workspaceId: 3, title: "Notes" }), win("here")]
-  assert.deepEqual(M.buildItems([], windows, 1).map(i => i.key), ["here"])
-  const items = M.buildItems(["teams"], windows, 1, { teams: { count: 2, pids: [] } })
-  assert.deepEqual(items.map(i => [i.key, i.windows.length, i.fresh]), [["teams", 1, 2], ["here", 1, 0]])
-  assert.deepEqual(M.clickAction(items[0], 1), { action: "focus", index: 0 })
-  // Cleared, though still unread: it is on its own workspace's taskbar only again.
-  assert.deepEqual(M.buildItems([], windows, 1, {}).map(i => i.key), ["here"])
+  const wanted = { teams: { count: 2, pids: [] } }
+  const seen = items => items.map(i => [i.key, i.windows.length, i.fresh])
+  assert.deepEqual(seen(M.buildItems([], windows, 1, wanted)), [["here", 1, 0]])
+  // Its pin is on every workspace, without the badge where it has no window.
+  assert.deepEqual(seen(M.buildItems(["teams"], windows, 1, wanted)), [["teams", 0, 0], ["here", 1, 0]])
+  const there = M.buildItems(["teams"], windows, 3, wanted)
+  assert.deepEqual(seen(there), [["teams", 1, 2], ["quiet", 1, 0]])
+  assert.deepEqual(M.clickAction(there[0], 3), { action: "focus", index: 0 })
+  // One with no window at all (in the tray) has it on its pin.
+  assert.deepEqual(seen(M.buildItems(["mail"], [], 1, { mail: { count: 1, pids: [] } })), [["mail", 0, 1]])
   // A notification's process tells which window asks.
-  const terminals = [win("foot", { pid: 10 }), win("foot", { pid: 11, workspaceId: 3 }), win("foot", { pid: 12, workspaceId: 3 })]
+  const terminals = [win("foot", { pid: 10 }), win("foot", { pid: 12 }), win("foot", { pid: 11, workspaceId: 3 })]
   const foot = M.buildItems([], terminals, 1, { foot: { count: 1, pids: [12] } })[0]
   assert.deepEqual(foot.windows.map(w => w.pid), [10, 12])
   assert.deepEqual(M.clickAction(foot, 1), { action: "focus", index: 1 })
-  // None can be told, and none is here: all of them show.
-  const away = M.buildItems([], terminals.slice(1), 1, { foot: { count: 1, pids: [] } })[0]
-  assert.deepEqual(away.windows.map(w => w.pid), [11, 12])
+})
+
+test("a minimized window waits on the taskbar of the workspace it was minimized from", () => {
+  const on = (from, ws) => M.buildItems([], [win("a", { workspaceId: -99, minimized: true, minimizedFrom: from })], ws).length
+  assert.deepEqual([on([1], 1), on([1], 2), on([1, 2], 2)], [1, 0, 1])
+  // Not known, or its display is gone: on all, or it couldn't be reached.
+  assert.deepEqual([on([], 1), on([], 2)], [1, 1])
+  assert.deepEqual(M.minimizedFrom(["terminal*", "omarchy-minimized-from-3", "omarchy-minimized-from-12*"], [1]), [3])
+  assert.deepEqual(M.minimizedFrom(["omarchy-minimized-from-12"], [1, 14]), [12])
+  assert.deepEqual(M.minimizedFrom(undefined, [1]), [])
 })
 
 test("indicators", () => {

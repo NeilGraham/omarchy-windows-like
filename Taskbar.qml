@@ -271,8 +271,18 @@ BarWidget {
     })
   }
 
+  // The workspace each display shows.
+  readonly property var shownWorkspaces: {
+    var out = [root.workspaceId]
+    var monitors = Hyprland.monitors.values
+    for (var i = 0; i < monitors.length; i++)
+      if (monitors[i].activeWorkspace)
+        out.push(monitors[i].activeWorkspace.id)
+    return out
+  }
+
   // Every window, wherever it is (one entry per tabbed window); the buttons
-  // show those of this workspace, minimized and stranded ones.
+  // show those of this workspace, minimized from it and stranded.
   readonly property var allWindows: {
     if (root.part !== "apps")
       return []
@@ -309,6 +319,7 @@ BarWidget {
         address: toplevels[i].address,
         workspaceId: placed.id,
         minimized: placed.name !== "" && Model.isMinimizedWorkspace(placed.name),
+        minimizedFrom: Model.minimizedFrom(ipc.tags, root.shownWorkspaces),
         activated: t.activated,
         title: t.title,
         toplevel: t,

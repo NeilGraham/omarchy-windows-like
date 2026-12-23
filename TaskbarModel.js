@@ -34,12 +34,36 @@ function claimingEntryId(appId, entries) {
 }
 
 // Which windows a taskbar on a monitor shows: those on the workspace that
-// monitor shows, and minimized ones (they wait on the taskbar, as on Windows).
-// A window shows on the taskbar of the workspace it is on, when minimized, and
-// when stranded: on a virtual display (a headless output) that no screen
-// shows, where it could otherwise never be reached.
+// monitor shows, those minimized from it (they wait on its taskbar), and
+// stranded ones: on a virtual display (a headless output) that no screen
+// shows, where they could otherwise never be reached. So is a minimized one
+// that can't be told where it is from (minimizedFrom, the workspaces its tags
+// name, is empty), or whose workspace belongs to a display that isn't there.
 function visibleWindow(window, workspaceId) {
-  return !!window && (window.minimized || window.workspaceId === workspaceId || !!window.stranded)
+  if (!window)
+    return false
+  if (window.stranded)
+    return true
+  if (!window.minimized)
+    return window.workspaceId === workspaceId
+  var from = window.minimizedFrom || []
+  return from.length === 0 || from.indexOf(workspaceId) >= 0
+}
+
+// The workspaces a minimized window came from, by its tags
+// (omarchy-minimized-from-<id>), of those a display that is there has: each
+// has a block of ten (1-10, 11-20...), told by one of its workspaces in
+// `shown`.
+function minimizedFrom(tags, shown) {
+  var block = function(id) { return Math.floor((id - 1) / 10) }
+  var out = []
+  for (var i = 0; i < (tags || []).length; i++) {
+    var m = /^omarchy-minimized-from-(\d+)\*?$/.exec(String(tags[i]))
+    var id = m ? Number(m[1]) : 0
+    if (id > 0 && (shown || []).some(function(s) { return s > 0 && block(s) === block(id) }))
+      out.push(id)
+  }
+  return out
 }
 
 // Tabs are Hyprland groups: each tab is a window of its own to Hyprland, but
@@ -253,15 +277,17 @@ function entryForProcess(proc, entries, title, home) {
 //   pinned:  ["firefox.desktop", ...]  (desktop ids)
 //   windows: [{ key, address, workspaceId, minimized, activated }]
 // An app in `pending` (Attention.js) wants attention. Its button carries how
-// much is new (`fresh`) and shows on every workspace, with the windows that
-// ask for it wherever they are (all of the app's when none can be told), and
-// a click goes to the first of those (`asking`, its index or -1).
+// much is new (`fresh`) on the workspaces its windows are on, and a click goes
+// to the first window here that asks for it (`asking`, its index or -1). On
+// other workspaces nothing tells of it; an app with no window anywhere (one
+// that waits in the tray) has it on its pin.
 function buildItems(pinned, windows, workspaceId, pending) {
   var items = []
   var byKey = {}
+  var open = {}
   function itemFor(key, isPinned) {
     if (!byKey[key]) {
-      byKey[key] = { key: key, pinned: isPinned, windows: [], fresh: pending && pending[key] ? pending[key].count : 0, asking: -1 }
+      byKey[key] = { key: key, pinned: isPinned, windows: [], fresh: 0, asking: -1 }
       items.push(byKey[key])
     }
     return byKey[key]
@@ -273,21 +299,17 @@ function buildItems(pinned, windows, workspaceId, pending) {
     var w = windows[j]
     if (!w || !w.key)
       continue
-    var asks = !!pending && asksAttention(w, pending[w.key])
-    if (!asks && !visibleWindow(w, workspaceId))
+    open[w.key] = true
+    if (!visibleWindow(w, workspaceId))
       continue
     var item = itemFor(w.key, false)
-    if (asks && item.asking < 0)
+    if (item.asking < 0 && !!pending && asksAttention(w, pending[w.key]))
       item.asking = item.windows.length
     item.windows.push(w)
   }
-  for (var k = 0; pending && k < (windows || []).length; k++) {
-    var other = windows[k]
-    if (other && other.key && pending[other.key] && (!byKey[other.key] || byKey[other.key].windows.length === 0 || byKey[other.key].elsewhere)) {
-      itemFor(other.key, false).elsewhere = true
-      byKey[other.key].windows.push(other)
-    }
-  }
+  for (var k = 0; pending && k < items.length; k++)
+    if (pending[items[k].key] && (items[k].windows.length > 0 || !open[items[k].key]))
+      items[k].fresh = pending[items[k].key].count
   return items
 }
 
@@ -962,6 +984,7 @@ if (typeof module !== "undefined")
     fileLocations: fileLocations,
     claimingEntryId: claimingEntryId,
     visibleWindow: visibleWindow,
+    minimizedFrom: minimizedFrom,
     buildItems: buildItems,
     arrange: arrange,
     move: move,
