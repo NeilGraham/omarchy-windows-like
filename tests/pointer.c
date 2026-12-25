@@ -55,6 +55,10 @@ int main(int argc, char **argv) {
       const uint32_t axis = command[0] == 'h' ? WL_POINTER_AXIS_HORIZONTAL_SCROLL : WL_POINTER_AXIS_VERTICAL_SCROLL;
       zwlr_virtual_pointer_v1_axis_source(pointer, WL_POINTER_AXIS_SOURCE_FINGER);
       zwlr_virtual_pointer_v1_axis(pointer, now, axis, wl_fixed_from_int(x));
+    } else if (!strcmp(command, "wheel")) {
+      // x notches of a mouse's wheel (down is positive).
+      zwlr_virtual_pointer_v1_axis_source(pointer, WL_POINTER_AXIS_SOURCE_WHEEL);
+      zwlr_virtual_pointer_v1_axis_discrete(pointer, now, WL_POINTER_AXIS_VERTICAL_SCROLL, wl_fixed_from_int(15 * x), x);
     } else if (!strcmp(command, "wait"))
       usleep(x * 1000);
     zwlr_virtual_pointer_v1_frame(pointer);

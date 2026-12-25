@@ -60,6 +60,9 @@ KeyboardPanel {
     query = ""
     search.text = ""
     pageMotion = false
+    pinPage = 0
+    pinScroll = 0
+    pinScrolled = 0
     page = (view === "all" || classic) && !newStart ? "all" : "home"
     pageMotion = true
     selected = 0
@@ -68,7 +71,6 @@ KeyboardPanel {
     viewMenuOpen = false
     openGroup = null
     showAllPins = false
-    pinPage = 0
     appMenu.close()
     pinDragFrom = -1
     pinDragTo = -1
@@ -296,6 +298,38 @@ KeyboardPanel {
   readonly property int pinPages: Math.max(1, Math.ceil(pinnedApps.length / pinsPerPage))
   readonly property int pinOffset: newStart || classic ? 0 : pinPage * pinsPerPage
   onPinPagesChanged: if (pinPage >= pinPages) pinPage = pinPages - 1
+
+  // Each notch of a wheel (120) turns a page. A touchpad sends many small
+  // steps: they add up to one page a swipe, until the fingers rest or turn
+  // back, which turns the page back at once.
+  property real pinScroll: 0
+  // The way the swipe under way turned a page (the sign of its steps), or 0.
+  property int pinScrolled: 0
+  property Timer pinScrollRest: Timer {
+    id: pinScrollRest
+    interval: 100
+    onTriggered: {
+      root.pinScroll = 0
+      root.pinScrolled = 0
+    }
+  }
+  function scrollPins(delta) {
+    if (delta === 0 || pinDragFrom >= 0)
+      return
+    var notch = delta % 120 === 0
+    pinScrollRest.restart()
+    if (!notch && pinScrolled * delta > 0) {
+      pinScroll = 0
+      return
+    }
+    pinScroll = notch ? delta : pinScroll * delta < 0 ? delta : pinScroll + delta
+    if (Math.abs(pinScroll) < 120)
+      return
+    var step = pinScroll < 0 ? 1 : -1
+    pinScroll = 0
+    pinScrolled = notch ? 0 : -step
+    pinPage = Math.max(0, Math.min(pinPages - 1, pinPage + step))
+  }
 
   function closeMenus() {
     appMenu.close()
@@ -1348,27 +1382,56 @@ KeyboardPanel {
         // wheel turns the page, as on Windows.
         Item {
           width: parent.width
-          height: pinnedGrid.rowsShown * pinnedGrid.pitch
-          Grid {
-            id: pinnedGrid
-            columns: root.rows.pinColumns
-            width: parent.width - Style.space(20)
+          height: pinnedPages.height
+          // The pages one under another; turning slides them, as Windows does.
+          Item {
+            id: pinnedPages
+            readonly property int columns: root.rows.pinColumns
             readonly property real cell: width / columns
             readonly property real pitch: Style.space(84)
             readonly property int rowsShown: Math.max(1, Math.min(root.rows.pins, Math.ceil(root.pinnedApps.length / columns)))
-            Repeater {
-              model: root.pinnedApps.slice(root.pinPage * root.pinsPerPage, (root.pinPage + 1) * root.pinsPerPage)
-              AppTile {
-                required property var modelData
-                required property int index
-                width: pinnedGrid.cell
-                height: pinnedGrid.pitch
-                entry: modelData
-                pinIndex: root.pinPage * root.pinsPerPage + index
-                gridColumns: pinnedGrid.columns
-                pitchX: pinnedGrid.cell
-                pitchY: pinnedGrid.pitch
-                onActivated: root.launch(modelData)
+            readonly property bool turning: Math.abs(pinnedStrip.y + root.pinPage * height) > 0.5
+            width: parent.width - Style.space(20)
+            height: rowsShown * pitch
+            // Only while a page turns, so a tile can be dragged past the edge.
+            clip: turning
+            Item {
+              id: pinnedStrip
+              width: parent.width
+              y: -root.pinPage * pinnedPages.height
+              Behavior on y {
+                enabled: root.pageMotion
+                NumberAnimation {
+                  duration: Style.duration(root.animated ? 250 : 0)
+                  easing.type: Easing.OutCubic
+                }
+              }
+              Repeater {
+                model: root.pinPages
+                Grid {
+                  id: pinnedGrid
+                  required property int index
+                  readonly property int firstPin: index * root.pinsPerPage
+                  y: index * pinnedPages.height
+                  width: parent.width
+                  columns: pinnedPages.columns
+                  visible: index === root.pinPage || pinnedPages.turning
+                  Repeater {
+                    model: root.pinnedApps.slice(pinnedGrid.firstPin, pinnedGrid.firstPin + root.pinsPerPage)
+                    AppTile {
+                      required property var modelData
+                      required property int index
+                      width: pinnedPages.cell
+                      height: pinnedPages.pitch
+                      entry: modelData
+                      pinIndex: pinnedGrid.firstPin + index
+                      gridColumns: pinnedPages.columns
+                      pitchX: pinnedPages.cell
+                      pitchY: pinnedPages.pitch
+                      onActivated: root.launch(modelData)
+                    }
+                  }
+                }
               }
             }
           }
@@ -1378,7 +1441,6 @@ KeyboardPanel {
           Column {
             visible: root.pinPages > 1
             anchors.right: parent.right
-            anchors.rightMargin: -Style.space(4)
             anchors.verticalCenter: parent.verticalCenter
             spacing: Style.space(4)
             PageArrow {
@@ -1419,10 +1481,9 @@ KeyboardPanel {
           }
           WheelHandler {
             enabled: root.pinPages > 1
-            onWheel: function(event) {
-              var step = event.angleDelta.y < 0 ? 1 : event.angleDelta.y > 0 ? -1 : 0
-              root.pinPage = Math.max(0, Math.min(root.pinPages - 1, root.pinPage + step))
-            }
+            // A mouse alone unless told otherwise.
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: function(event) { root.scrollPins(event.angleDelta.y) }
           }
         }
         Label {
