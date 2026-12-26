@@ -7,6 +7,7 @@ Usage: python -I tests/test_open_linux.py
 """
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -124,10 +125,50 @@ text = mimeapps.read_text()
 assert 'application/x-shellscript=windows-like-open.desktop' in text and 'application/vnd.appimage=windows-like-open.desktop' in text, text
 assert 'text/html=firefox.desktop' in text and 'omarchy-launch-editor' not in text, text
 entry = home / '.local/share/applications/windows-like-open.desktop'
-assert f'Exec="{REPO / "bin/omarchy-windows-like"}" open %f' in entry.read_text() and 'NoDisplay=true' in entry.read_text()
+assert f'Exec={REPO / "bin/omarchy-windows-like"} open %f' in entry.read_text() and 'NoDisplay=true' in entry.read_text()
 assert subprocess.run(['xdg-mime', 'query', 'default', 'application/x-pie-executable'], env=ENV, capture_output=True,
                       text=True).stdout.strip() == 'windows-like-open.desktop'
+# xdg-open and xdg-mime pass over a command in quotes, for the system's default.
+assert subprocess.run(['xdg-mime', 'query', 'default', 'application/x-shellscript'], env=ENV, capture_output=True,
+                      text=True).stdout.strip() == 'windows-like-open.desktop'
 print('PASS: on, the entry opens programs and scripts; other types are left alone', flush=True)
+
+# ---------- From File Explorer, which opens files with gio ----------
+runner = stubs / 'windows-run'
+runner.write_text(RECORD)
+runner.chmod(0o755)
+types = re.search(r'pub const TYPES.*?\];', (REPO / 'compat/src/associate.rs').read_text(), re.S).group(0)
+types = re.findall(r'"([^"]+)"', types)
+(entry.parent / 'windows-like-run.desktop').write_text(
+  f'[Desktop Entry]\nType=Application\nName=Windows program\nExec={runner} run %f\nNoDisplay=true\nMimeType={";".join(types)};\n')
+mimeapps.write_text(text + ''.join(f'{t}=windows-like-run.desktop\n' for t in types))
+
+
+def opened(path, *command, **env):
+  calls.write_text('')
+  subprocess.run([*command, str(path)], env=dict(ENV, **env), check=True, timeout=30)
+  for _ in range(50):
+    time.sleep(.1)
+    if calls.read_text():
+      break
+  time.sleep(.3)
+  return [json.loads(line) for line in calls.read_text().splitlines()]
+
+
+pe = bytearray(b'MZ' + bytes(510))
+pe[60:64] = (128).to_bytes(4, 'little')
+pe[128:134] = b'PE\0\0\x64\x86'
+for name, data in (('set up.exe', bytes(pe)), ('old.exe', b'MZ' + bytes(4096)), ('setup.msi', b'x'), ('go.bat', b'echo hi\r\n'),
+                   ('Game.lnk', b'x'), ('keys.reg', b'x')):
+  (files / name).write_bytes(data)
+  assert opened(files / name, 'gio', 'open') == [['windows-run', 'run', str(files / name)]], (name, calls.read_text())
+print('PASS: gio open gives Windows programs, installers, batch files and shortcuts to the runner', flush=True)
+assert names(opened(cli, 'gio', 'open')) == ['xdg-terminal-exec']
+assert opened(gui, 'gio', 'open') == [['uwsm-app', '--', str(gui)]]
+assert names(opened(image, 'gio', 'open')) == ['uwsm-app']
+assert names(opened(script, 'gio', 'open')) == ['xdg-terminal-exec']
+print('PASS: gio open runs Linux programs, AppImages and scripts', flush=True)
+mimeapps.write_text(text)
 
 subprocess.run([sys.executable, '-I', str(OPEN), 'associate', 'on'], env=ENV, check=True)
 assert mimeapps.read_text() == text, 'on twice is on once'

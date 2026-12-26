@@ -431,7 +431,7 @@ another.
 
 ## Windows programs
 
-Double-click an `.exe` or `.msi` in Files and it runs, as on Windows; or
+Double-click an `.exe` or `.msi` in File Explorer or Files and it runs, as on Windows; or
 from a terminal:
 
 ```sh
@@ -623,9 +623,10 @@ it by a best guess. Under *Proton from Steam* a console program runs but its
 output doesn't reach the terminal (Valve's build starts programs through its
 stand-in for Steam); the other layers pass it on.
 
-## Linux programs from Files
+## Linux programs from File Explorer and Files
 
-A double-click in Files runs a Linux program, as Windows runs a program:
+A double-click in File Explorer, on the desktop or in Files runs a Linux
+program, as Windows runs a program:
 
 - An app (a program that opens windows, or an `.AppImage`) starts.
 - A program for the terminal, or a `.sh` script, runs in a terminal that stays

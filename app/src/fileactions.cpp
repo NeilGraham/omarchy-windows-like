@@ -524,7 +524,7 @@ bool FileActions::setPinnedToStart(const QString &path, bool pinned) {
             const QString icon = info.isDir() ? QString("folder") : db.mimeTypeForFile(path).iconName();
             const QString exec = info.isDir()
                 ? QString("windows-like-settings --file-explorer %1").arg(execQuote(info.absoluteFilePath()))
-                : QString("xdg-open %1").arg(execQuote(info.absoluteFilePath()));
+                : QString("gio open %1").arg(execQuote(info.absoluteFilePath()));
             QDir().mkpath(m_tools.pinDirectory);
             QSaveFile entry(m_tools.pinDirectory + "/" + file);
             if (!entry.open(QIODevice::WriteOnly))

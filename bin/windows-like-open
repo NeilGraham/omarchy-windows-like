@@ -26,6 +26,7 @@ What a double-click does:
 """
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -239,10 +240,18 @@ def default_for(mime):
     return ''
 
 
+def exec_word(word):
+  """A word of an Exec line, in quotes only when it needs them: xdg-open and
+  xdg-mime don't read quotes, and pass over an entry whose command has them."""
+  if re.fullmatch(r'[\w@+:,./-]+', word):
+    return word
+  return '"' + re.sub(r'(["`$\\])', r'\\\1', word).replace('\\', '\\\\').replace('%', '%%') + '"'
+
+
 def entry_text():
   return '\n'.join([
     '[Desktop Entry]', 'Type=Application', 'Name=Run program', 'Comment=Run a Linux program or script',
-    f'Exec="{cli()}" open %f', 'Icon=application-x-executable', 'Terminal=false', 'NoDisplay=true',
+    f'Exec={exec_word(cli())} open %f', 'Icon=application-x-executable', 'Terminal=false', 'NoDisplay=true',
     'MimeType=' + ';'.join(TYPES) + ';', '',
   ])
 

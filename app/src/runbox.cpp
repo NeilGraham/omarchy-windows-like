@@ -132,7 +132,7 @@ QString RunBox::run(const QString &typed) {
                 remember(text);
                 return {};
             }
-            command = opened.value("ask").toBool() ? QStringList{self, "--file-explorer", item.path} : QStringList{"xdg-open", item.path};
+            command = opened.value("ask").toBool() ? QStringList{self, "--file-explorer", item.path} : QStringList{"gio", "open", item.path};
         } else if (item.kind == "program") {
             const Shortcuts::Known known = m_actions->shortcuts()->known(item.words);
             const QString name = QFileInfo(item.words.first()).fileName();

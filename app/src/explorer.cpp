@@ -325,7 +325,9 @@ Explorer::Tools Explorer::defaultTools() {
                          + "/omarchy-windows-like/file-explorer.ini";
     tools.recentFile = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/recently-used.xbel";
     const bool uwsm = !QStandardPaths::findExecutable("uwsm-app").isEmpty();
-    tools.opener = uwsm ? QStringList{"uwsm-app", "--", "xdg-open"} : QStringList{"xdg-open"};
+    // gio, as Files opens them: outside GNOME and KDE xdg-open goes by file(1)'s
+    // types, and a .bat, .lnk or .msi isn't what it is there, so it didn't run.
+    tools.opener = uwsm ? QStringList{"uwsm-app", "--", "gio", "open"} : QStringList{"gio", "open"};
     if (!QStandardPaths::findExecutable("omarchy-launch-terminal").isEmpty())
         tools.terminal = {"omarchy-launch-terminal", "--dir={dir}"};
     else if (!QStandardPaths::findExecutable("xdg-terminal-exec").isEmpty())

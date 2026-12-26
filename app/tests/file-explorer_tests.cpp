@@ -1135,7 +1135,7 @@ private slots:
         const QString launcher = QString::fromUtf8(readBytes(dir.filePath("apps/" + id)));
         QVERIFY(launcher.contains("Name=Plan\n"));
         QVERIFY(launcher.contains("NoDisplay=true"));
-        QVERIFY(launcher.contains("Exec=xdg-open \"" + plan + "\""));
+        QVERIFY(launcher.contains("Exec=gio open \"" + plan + "\""));
         id.chop(8);
         QCOMPARE(actions.startPins(), QStringList({"foot", id}));
         const QJsonObject saved = QJsonDocument::fromJson(readBytes(dir.filePath("settings.json"))).object();
@@ -1502,6 +1502,12 @@ private slots:
 
     // ---------- The Run box ----------
 
+    // Not xdg-open, which doesn't know a .bat, .lnk or .msi for what it is.
+    void filesOpenWithGio()
+    {
+        QCOMPARE(Explorer::defaultTools().opener.last(2), QStringList({"gio", "open"}));
+    }
+
     void theRunBoxOpensWhatIsTyped()
     {
         QTemporaryDir dir;
@@ -1526,7 +1532,7 @@ private slots:
         QCOMPARE(runs("~"), QStringList({self, "--file-explorer", dir.path()}));
         QCOMPARE(runs("documents"), (QStringList{"error", box.run("documents")})); // names here have their case
         QCOMPARE(runs("Documents"), QStringList({self, "--file-explorer", dir.filePath("Documents")}));
-        QCOMPARE(runs(dir.filePath("Documents/a plan.txt")), QStringList({"xdg-open", dir.filePath("Documents/a plan.txt")}));
+        QCOMPARE(runs(dir.filePath("Documents/a plan.txt")), QStringList({"gio", "open", dir.filePath("Documents/a plan.txt")}));
         // A program's words go as they are, never through a shell.
         QCOMPARE(runs("sh -c 'echo \"$HOME\"; true' \"a b\""), QStringList({"sh", "-c", "echo \"$HOME\"; true", "a b"}));
         // One that only prints, in a terminal.
