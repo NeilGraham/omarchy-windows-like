@@ -7,7 +7,7 @@ import QtQuick.Layouts
 // what will happen, an optional tick box (also remove what's left behind),
 // and the action by name rather than "OK". Cancel has the focus, so Enter on
 // a dialog that came up unexpectedly does nothing.
-Dialog {
+AppDialog {
     id: dialog
     property string text: ""
     property string confirmText: qsTr("OK")
@@ -27,11 +27,7 @@ Dialog {
         whenRejected = question.rejected || null
         open()
     }
-
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    modal: true
-    width: Math.min(480, parent ? parent.width - 32 : 480)
+    wide: 480
     onOpened: { cancelButton.forceActiveFocus(); focusAgain.restart() }
     // A menu it was chosen from gives the keys back to what had them as it goes.
     property Timer focusAgain: Timer { interval: 150; onTriggered: if (dialog.opened && !footer.activeFocus) cancelButton.forceActiveFocus() }
@@ -39,21 +35,7 @@ Dialog {
     // Its own background in the theme's colors, as Windows' dialogs have,
     // rather than Material's (which some renderers leave see-through).
     readonly property color ink: theme.foreground
-    background: Rectangle {
-        radius: Math.max(8, theme.radius)
-        color: theme.card
-        border.color: Qt.rgba(dialog.ink.r, dialog.ink.g, dialog.ink.b, 0.14)
-    }
     // The title on the same background (Material's own is a shade apart).
-    header: Label {
-        text: dialog.title
-        visible: text !== ""
-        padding: 24
-        bottomPadding: 0
-        font.pixelSize: 18
-        font.weight: Font.DemiBold
-        wrapMode: Text.WordWrap
-    }
     onAccepted: if (whenAccepted) whenAccepted(optionChecked)
     onRejected: if (whenRejected) whenRejected()
 

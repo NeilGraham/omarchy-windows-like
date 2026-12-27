@@ -850,7 +850,7 @@ ApplicationWindow {
 
     // ---------- Keys ----------
 
-    Shortcut { sequences: ["Alt+Left", "Back"]; context: Qt.WindowShortcut; onActivated: win.back() }
+    Shortcut { sequences: ["Alt+Left", "Back"]; context: Qt.WindowShortcut; enabled: !win.popupOpen; onActivated: win.back() }
     Shortcut { sequences: ["Alt+Right", "Forward"]; context: Qt.WindowShortcut; onActivated: win.forward() }
     Shortcut { sequence: "Alt+Up"; context: Qt.WindowShortcut; onActivated: win.up() }
     Shortcut { sequence: "Backspace"; context: Qt.WindowShortcut; enabled: win.keysFree; onActivated: win.up() }
@@ -1213,7 +1213,6 @@ ApplicationWindow {
         id: shortcuts
         onMade: path => win.reloadAndSelect([path])
         onFailed: message => win.message = message
-        onReturned: win.requestActivate()
     }
 
     // Get Info windows open from here: one for each item (a summary past
@@ -1251,7 +1250,7 @@ ApplicationWindow {
     FeConflictDialog { id: conflictDialog }
 
     // Save As over a file that is there: Windows asks, with No as the default.
-    Dialog {
+    AppDialog {
         id: replaceDialog
         property string text: ""
         property var then: null
@@ -1260,10 +1259,7 @@ ApplicationWindow {
             then = action
             open()
         }
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        width: Math.min(440, win.width - 40)
+        wide: 440
         title: qsTr("Confirm Save As")
         onOpened: noButton.forceActiveFocus()
         onAccepted: if (then) then()
@@ -1666,7 +1662,7 @@ ApplicationWindow {
                     Keys.onEscapePressed: win.request.cancel()
                 }
                 // Open: the type beside the name.
-                ComboBox {
+                AppComboBox {
                     visible: !win.saving && !win.pickingFolder && win.chooserFilters.length > 0
                     Layout.preferredWidth: 240
                     model: win.chooserFilters.map(f => f.name)
@@ -1680,7 +1676,7 @@ ApplicationWindow {
                     text: qsTr("Save as type:")
                     Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 }
-                ComboBox {
+                AppComboBox {
                     visible: win.saving && win.chooserFilters.length > 0
                     Layout.fillWidth: true
                     Layout.columnSpan: 2
@@ -1709,7 +1705,7 @@ ApplicationWindow {
                                 onToggled: { const v = Object.assign({}, win.choiceValues); v[choiceRow.modelData.id] = checked ? "true" : "false"; win.choiceValues = v }
                             }
                             Label { visible: !choiceRow.tick; text: choiceRow.modelData.label + ":" }
-                            ComboBox {
+                            AppComboBox {
                                 visible: !choiceRow.tick
                                 Layout.preferredWidth: 200
                                 model: choiceRow.modelData.options
@@ -1854,61 +1850,44 @@ ApplicationWindow {
         }
 
         // Keyboard shortcuts (F1)
-        Rectangle {
-            anchors.fill: parent
-            visible: win.helpVisible
-            color: "#cc000000"
-            MouseArea {
-                anchors.fill: parent
-                onClicked: win.helpVisible = false
-            }
-            Pane {
-                anchors.centerIn: parent
-                padding: 24
-                Material.roundedScale: theme.radius
-                GridLayout {
-                    columns: 4
-                    columnSpacing: 24
-                    rowSpacing: 6
-                    Repeater {
-                        // Key, then what it does.
-                        model: [
-                            "Alt + ←, Alt + →", qsTr("Back, forward"),
-                            "Alt + ↑, Backspace", qsTr("Up a folder"),
-                            "Ctrl + L, Alt + D", qsTr("Type an address"),
-                            "Ctrl + F, F3", qsTr("Search"),
-                            "Enter", qsTr("Open"),
-                            "Alt + Enter", qsTr("Properties"),
-                            "F2", qsTr("Rename"),
-                            "Ctrl + Shift + N", qsTr("New folder"),
-                            "Ctrl + C, X, V", qsTr("Copy, cut, paste"),
-                            "Delete", qsTr("Move to the Recycle Bin"),
-                            "Ctrl + Z, Ctrl + Y", qsTr("Undo, redo"),
-                            "Shift + Delete", qsTr("Delete permanently"),
-                            "Ctrl + A", qsTr("Select all"),
-                            "Ctrl + H", qsTr("Show hidden items"),
-                            "Alt + P", qsTr("Show the preview pane"),
-                            "Ctrl + Shift + 2…7", qsTr("Change the view"),
-                            "Ctrl + wheel", qsTr("Bigger or smaller icons"),
-                            "F5", qsTr("Refresh"),
-                            "Ctrl + N", qsTr("New window"),
-                            "Ctrl + T, Ctrl + W", qsTr("New tab, close the tab"),
-                            "Ctrl + Tab, Ctrl + 1…9", qsTr("Next tab, that tab"),
-                            "Ctrl + Shift + T", qsTr("Open the last tab closed again"),
-                            "Menu", qsTr("Right-click menu"),
-                            "Shift + F10", qsTr("The full right-click menu"),
-                            "Ctrl + Shift + C", qsTr("Copy as path"),
-                            "F1", qsTr("Show or hide these shortcuts")
-                        ]
-                        delegate: Label {
-                            required property var modelData
-                            required property int index
-                            text: modelData
-                            font.bold: index % 2 === 0
-                        }
-                    }
-                }
-            }
+        KeysDialog {
+            id: keysDialog
+            columns: 4
+            withF1: true
+            onClosed: win.helpVisible = false
+            // A key, then what it does.
+            keys: [
+                "Alt + ←, Alt + →", qsTr("Back, forward"),
+                "Alt + ↑, Backspace", qsTr("Up a folder"),
+                "Ctrl + L, Alt + D", qsTr("Type an address"),
+                "Ctrl + F, F3", qsTr("Search"),
+                "Enter", qsTr("Open"),
+                "Alt + Enter", qsTr("Properties"),
+                "F2", qsTr("Rename"),
+                "Ctrl + Shift + N", qsTr("New folder"),
+                "Ctrl + C, X, V", qsTr("Copy, cut, paste"),
+                "Delete", qsTr("Move to the Recycle Bin"),
+                "Ctrl + Z, Ctrl + Y", qsTr("Undo, redo"),
+                "Shift + Delete", qsTr("Delete permanently"),
+                "Ctrl + A", qsTr("Select all"),
+                "Ctrl + H", qsTr("Show hidden items"),
+                "Alt + P", qsTr("Show the preview pane"),
+                "Ctrl + Shift + 2…7", qsTr("Change the view"),
+                "Ctrl + wheel", qsTr("Bigger or smaller icons"),
+                "F5", qsTr("Refresh"),
+                "Ctrl + N", qsTr("New window"),
+                "Ctrl + T, Ctrl + W", qsTr("New tab, close the tab"),
+                "Ctrl + Tab, Ctrl + 1…9", qsTr("Next tab, that tab"),
+                "Ctrl + Shift + T", qsTr("Open the last tab closed again"),
+                "Menu", qsTr("Right-click menu"),
+                "Shift + F10", qsTr("The full right-click menu"),
+                "Ctrl + Shift + C", qsTr("Copy as path"),
+                "F1", qsTr("Show or hide these shortcuts")
+            ]
+        }
+        Connections {
+            target: win
+            function onHelpVisibleChanged() { if (win.helpVisible) keysDialog.open(); else keysDialog.close() }
         }
     }
 }

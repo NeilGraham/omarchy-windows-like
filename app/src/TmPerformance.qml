@@ -72,45 +72,45 @@ Item {
     Shortcut { sequence: "Esc"; enabled: page.visible && page.summary; onActivated: page.summary = false }
 
     // A right-click on a graph, as Windows has it.
-    Menu {
+    FeMenu {
         id: graphMenu
-        Menu {
+        FeSubMenu {
             id: changeGraph
             title: qsTr("Change graph to")
             enabled: page.current !== null && page.current.kind === "cpu" && (page.current.cores || []).length > 1
-            MenuItem {
+            FeMenuItem {
                 text: qsTr("Overall utilization")
                 checkable: true
                 checked: !page.perProcessor
                 onTriggered: page.perProcessor = false
             }
-            MenuItem {
+            FeMenuItem {
                 text: qsTr("Logical processors")
                 checkable: true
                 checked: page.perProcessor
                 onTriggered: page.perProcessor = true
             }
         }
-        MenuItem {
+        FeMenuItem {
             text: qsTr("Show kernel times")
             checkable: true
-            enabled: page.current !== null && page.current.kind === "cpu"
+            allowed: page.current !== null && page.current.kind === "cpu"
             checked: page.kernelTimes
             onTriggered: page.kernelTimes = !page.kernelTimes
         }
         MenuSeparator {}
-        MenuItem {
+        FeMenuItem {
             text: qsTr("Graph summary view")
             checkable: true
             checked: page.summary
             onTriggered: page.summary = !page.summary
         }
-        Menu {
+        FeSubMenu {
             id: viewMenu
             title: qsTr("View")
             Instantiator {
                 model: page.devices
-                delegate: MenuItem {
+                delegate: FeMenuItem {
                     required property var modelData
                     text: modelData.title
                     checkable: true
@@ -122,7 +122,7 @@ Item {
             }
         }
         MenuSeparator {}
-        MenuItem {
+        FeMenuItem {
             text: qsTr("Copy")
             onTriggered: page.copy()
         }
@@ -313,7 +313,7 @@ Item {
                         }
                         TapHandler {
                             acceptedButtons: Qt.RightButton
-                            onTapped: graphMenu.popup()
+                            onTapped: point => graphMenu.openAt(parent, point.position.x, point.position.y)
                         }
                         TapHandler {
                             onDoubleTapped: page.summary = !page.summary

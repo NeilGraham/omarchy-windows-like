@@ -7,13 +7,11 @@ import "FeIcons.js" as FeIcons
 // New > Shortcut: Windows' Create Shortcut wizard. What to open first (a file,
 // a folder, a program or a command, a web address), then its name. Enter goes
 // on, Esc gives up, and the arrow at the top (or Alt + Left) goes back.
-Dialog {
+AppDialog {
     id: wizard
     property string folder: ""
     property int step: 0
     signal made(string path)
-    // Back from Browse's window.
-    signal returned()
 
     property var checked: ({ kind: "", hint: "" })
     property string error: ""
@@ -73,29 +71,16 @@ Dialog {
         })
     }
     // Once the picker's window has gone, and the keys with it.
-    Timer { id: back_; interval: 350; onTriggered: if (wizard.visible) { wizard.returned(); wizard.focusField() } }
+    Timer { id: back_; interval: 350; onTriggered: if (wizard.visible) { place.Window.window.requestActivate(); wizard.focusField() } }
 
-    // In the middle, or by a point of the window (the desktop, which windows
-    // may cover: where it was clicked it can be seen).
-    property var near: null
-    parent: Overlay.overlay
-    x: parent ? Math.round(Math.max(8, Math.min(parent.width - width - 8, near ? near.x - 60 : (parent.width - width) / 2))) : 0
-    y: parent ? Math.round(Math.max(8, Math.min(parent.height - height - 8, near ? near.y - 40 : (parent.height - height) / 2))) : 0
-    modal: true
-    Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.3) }
     focus: true
     // Not lost to a click beside it.
     closePolicy: Popup.CloseOnEscape
-    width: Math.min(520, parent ? parent.width - 32 : 520)
+    wide: 520
     title: qsTr("Create Shortcut")
     onOpened: focusField()
 
     readonly property color ink: theme.foreground
-    background: Rectangle {
-        radius: Math.max(8, theme.radius)
-        color: theme.card
-        border.color: Qt.rgba(wizard.ink.r, wizard.ink.g, wizard.ink.b, 0.14)
-    }
 
     // A box to type in, as the app's others are.
     component Field: TextField {
@@ -172,6 +157,12 @@ Dialog {
     // Both pages at once, so the dialog is one size.
     contentItem: StackLayout {
         currentIndex: wizard.step
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Left && event.modifiers === Qt.AltModifier && wizard.step === 1) {
+                wizard.back()
+                event.accepted = true
+            }
+        }
 
         ColumnLayout {
             spacing: 10
@@ -275,6 +266,4 @@ Dialog {
             onClicked: wizard.reject()
         }
     }
-
-    Shortcut { sequences: ["Alt+Left"]; enabled: wizard.visible && wizard.step === 1; onActivated: wizard.back() }
 }

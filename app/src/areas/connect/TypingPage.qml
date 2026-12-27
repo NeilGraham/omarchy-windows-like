@@ -126,32 +126,32 @@ SettingsPage {
                 implicitHeight: 36
                 enabled: !page.busy
                 Accessible.name: qsTr("More options")
-                onClicked: layoutMenu.open()
+                onClicked: layoutMenu.openAt(this, 0, height)
                 contentItem: Item {
                     Icon { anchors.centerIn: parent; path: Icons.more; color: Material.foreground; size: 18; lineWidth: 2.4 }
                 }
-                Menu {
+                FeMenu {
                     id: layoutMenu
-                    y: parent.height
-                    MenuItem {
+                    plain: true
+                    FeMenuItem {
                         text: qsTr("Make default")
-                        enabled: layoutCard.index > 0
+                        allowed: layoutCard.index > 0
                         onTriggered: page.move(layoutCard.index, -layoutCard.index)
                     }
-                    MenuItem {
+                    FeMenuItem {
                         text: qsTr("Move up")
-                        enabled: layoutCard.index > 0
+                        allowed: layoutCard.index > 0
                         onTriggered: page.move(layoutCard.index, -1)
                     }
-                    MenuItem {
+                    FeMenuItem {
                         text: qsTr("Move down")
-                        enabled: layoutCard.index < page.layouts.length - 1
+                        allowed: layoutCard.index < page.layouts.length - 1
                         onTriggered: page.move(layoutCard.index, 1)
                     }
                     MenuSeparator {}
-                    MenuItem {
+                    FeMenuItem {
                         text: qsTr("Remove")
-                        enabled: page.layouts.length > 1
+                        allowed: page.layouts.length > 1
                         onTriggered: page.save(page.layouts.filter((k, i) => i !== layoutCard.index))
                     }
                 }
@@ -245,19 +245,11 @@ SettingsPage {
         onClicked: page.navigate("devices/keyboard")
     }
 
-    Dialog {
+    AppDialog {
         id: addDialog
         title: qsTr("Add a keyboard layout")
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        background: Rectangle {
-            color: theme.card
-            radius: Math.max(8, theme.radius)
-            border.color: Qt.rgba(Material.foreground.r, Material.foreground.g, Material.foreground.b, 0.12)
-        }
-        width: Math.min(460, parent ? parent.width - 32 : 460)
-        height: Math.min(540, parent ? parent.height - 32 : 540)
+        wide: 460
+        tall: 540
         onOpened: { filter.text = ""; filter.forceActiveFocus() }
         readonly property var choices: Object.keys(page.catalog)
             .filter(k => page.layouts.indexOf(k) < 0)

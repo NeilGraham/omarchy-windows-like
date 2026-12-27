@@ -840,6 +840,19 @@ o.window({ class = "^windows-like-file-explorer$", title = "^.* Info$" },
 -- Every app's Open and Save As dialog (File Explorer as the portal's file
 -- chooser) floats in the middle, dialog-sized, as Windows' do.
 o.window({ class = "^windows-like-file-chooser$" }, { float = true, center = true, size = { 900, 600 } })
+-- The apps' own questions and dialogs (app/src/AppDialog.qml): each has its
+-- title inside, so no title bar. They come up in the middle of their app's
+-- window, or of the screen for the desktop's, which is no window. Not
+-- o.window, which would have floating workspaces leave the whole app alone;
+-- they leave modal windows alone already.
+hl.window_rule({ name = "windows-like-dialogs", match = { class = "^windows-like-.*$", modal = true }, float = true })
+if hl.plugin and hl.plugin.hyprbars then
+  hl.window_rule({ name = "windows-like-dialogs-bar", match = { class = "^windows-like-.*$", modal = true }, ["hyprbars:no_bar"] = true })
+end
+-- Nor is the window it belongs to darkened, as Hyprland does for every modal
+-- dialog, and Windows for none (no window rule has a say in it).
+hl.config({ decoration = { dim_modal = false } })
+hl.window_rule({ name = "windows-like-desktop-dialogs", match = { class = "^windows-like-desktop$", modal = true }, center = true })
 hl.window_rule({ name = "windows-like-fullscreen-focus", match = { fullscreen = true, xwayland = true }, focus_on_activate = false })
 
 -- The taskbar going back under a fullscreen window (Taskbar.qml), once its move

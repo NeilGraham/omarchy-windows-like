@@ -202,10 +202,15 @@ with Nested(artifacts, extra_config=CONFIG) as n:
   n.key('www.example.org')
   n.shortcut('Return')
   time.sleep(.4)
+  # Back to the location and on again: were Alt + Left not taken, the second
+  # Enter would make it, and the name typed go nowhere.
+  n.shortcut('Alt_L', 'Left')
+  n.shortcut('Return')
+  n.key('Example two')
   n.capture('explorer-wizard-name')
   n.shortcut('Return')
   time.sleep(1)
-  expect('File Explorer makes one too', 'example.org.desktop' in names())
+  expect('File Explorer makes one too', 'Example two.desktop' in names())
   n.shortcut('Control_L', 'Shift_L', '2')
   time.sleep(1)
   n.capture('explorer-large')

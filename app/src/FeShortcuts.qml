@@ -10,14 +10,9 @@ Item {
     readonly property bool busy: wizard.visible || asking.visible || soon.running
     readonly property alias wizard: wizard
     readonly property alias question: asking
-    // Where they open, as points of the window (null: in the middle).
-    property alias wizardNear: wizard.near
-    property alias questionNear: asking.near
     // Made: select it. Something to say: an error.
     signal made(string path)
     signal failed(string message)
-    // Back from Browse's window: the keys belong here again.
-    signal returned()
 
     function create(folder) {
         wizard.folder = folder
@@ -62,7 +57,6 @@ Item {
     FeShortcutWizard {
         id: wizard
         onMade: path => shortcuts.made(path)
-        onReturned: shortcuts.returned()
     }
     FeLaunchDialog {
         id: asking

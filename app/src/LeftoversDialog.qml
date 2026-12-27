@@ -7,7 +7,7 @@ import QtQuick.Layouts
 // tick: settings, caches and its own folders are ticked to go; saves and
 // what's in your own folders are shown, but they are yours and stay. Each
 // group says where it is and how big, and can show its files.
-Dialog {
+AppDialog {
     id: dialog
     property string program: ""
     property string name: ""
@@ -47,12 +47,8 @@ Dialog {
         open[index] = !open[index]
         expanded = open
     }
-
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    modal: true
-    width: Math.min(620, parent ? parent.width - 32 : 620)
-    height: Math.min(implicitHeight, parent ? parent.height - 48 : 560)
+    wide: 620
+    tall: Math.min(implicitHeight, 640)
     title: qsTr("What %1 left behind").arg(name)
     onOpened: keepButton.forceActiveFocus()
     onAccepted: compat.removeLeftovers(program, chosen)

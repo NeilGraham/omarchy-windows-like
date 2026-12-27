@@ -81,27 +81,27 @@ Item {
             onActivated: row => processes.properties(row.pid)
             onMenuRequested: (row, item, x, y) => {
                 page.target = row
-                menu.popup(item, x, y)
+                menu.openAt(item, x, y)
             }
         }
     }
 
-    Menu {
+    FeMenu {
         id: menu
-        MenuItem {
+        FeMenuItem {
             text: qsTr("End task")
             onTriggered: win.endTask(page.target, false)
         }
-        MenuItem {
+        FeMenuItem {
             text: qsTr("End task now")
             onTriggered: win.endTask(page.target, true)
         }
-        MenuItem {
+        FeMenuItem {
             text: qsTr("End process tree")
             onTriggered: win.endTree(page.target)
         }
         MenuSeparator {}
-        Menu {
+        FeSubMenu {
             id: priorityMenu
             title: qsTr("Set priority")
             Instantiator {
@@ -112,7 +112,7 @@ Item {
                     { nice: 5, text: qsTr("Below normal") },
                     { nice: 19, text: qsTr("Low") }
                 ]
-                MenuItem {
+                FeMenuItem {
                     required property var modelData
                     text: modelData.text
                     checkable: true
@@ -123,26 +123,26 @@ Item {
                 onObjectRemoved: (index, object) => priorityMenu.removeItem(object)
             }
         }
-        MenuItem {
+        FeMenuItem {
             text: qsTr("Efficiency mode")
             checkable: true
             checked: page.target.efficient === true
-            enabled: page.target.pids !== undefined && processes.canSetEfficiency(page.target.pids)
+            allowed: page.target.pids !== undefined && processes.canSetEfficiency(page.target.pids)
             onTriggered: {
                 win.toggleEfficiency(page.target)
                 checked = Qt.binding(() => page.target.efficient === true)
             }
         }
         MenuSeparator {}
-        MenuItem {
+        FeMenuItem {
             text: qsTr("Open file location")
             onTriggered: processes.openLocation(page.target.pid)
         }
-        MenuItem {
+        FeMenuItem {
             text: qsTr("Search online")
             onTriggered: win.searchOnline(page.target.processName || page.target.name)
         }
-        MenuItem {
+        FeMenuItem {
             text: qsTr("Properties")
             onTriggered: processes.properties(page.target.pid)
         }

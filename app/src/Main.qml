@@ -63,6 +63,7 @@ ApplicationWindow {
     }
 
     property bool helpVisible: false
+    readonly property bool dialogOpen: typeof popups !== "undefined" && popups.dialogOpen
     property string pageId: "home"
     // The pages visited before this one, for Back.
     property var history: []
@@ -369,10 +370,9 @@ ApplicationWindow {
     Shortcut {
         sequence: "Esc"
         context: Qt.ApplicationShortcut
+        enabled: !win.dialogOpen
         onActivated: {
-            if (win.helpVisible)
-                win.helpVisible = false
-            else if (searchField.activeFocus || searchField.text !== "") {
+            if (searchField.activeFocus || searchField.text !== "") {
                 searchField.text = ""
                 searchField.focus = false
             } else {
@@ -843,43 +843,25 @@ ApplicationWindow {
         }
 
         // Shortcuts
-        Rectangle {
-            anchors.fill: parent
-            visible: win.helpVisible
-            color: "#cc000000"
-            MouseArea {
-                anchors.fill: parent
-                onClicked: win.helpVisible = false
-            }
-            Pane {
-                anchors.centerIn: parent
-                padding: 24
-                Material.roundedScale: theme.radius
-                GridLayout {
-                    columns: 2
-                    columnSpacing: 32
-                    rowSpacing: 8
-                    Repeater {
-                        // Key, then what it does: two cells per row.
-                        model: [
-                            "Ctrl + F", qsTr("Find a setting"),
-                            "Ctrl + 1 … 9", qsTr("Go to a category"),
-                            "Ctrl + Tab", qsTr("Next category"),
-                            "Ctrl + Shift + Tab", qsTr("Previous category"),
-                            "Alt + ←", qsTr("Back"),
-                            "Space", qsTr("Toggle the focused setting"),
-                            "?", qsTr("Show or hide these shortcuts"),
-                            "Ctrl + Q", qsTr("Quit")
-                        ]
-                        delegate: Label {
-                            required property var modelData
-                            required property int index
-                            text: modelData
-                            font.bold: index % 2 === 0
-                        }
-                    }
-                }
-            }
+        KeysDialog {
+            id: keysDialog
+            columns: 2
+            onClosed: win.helpVisible = false
+            // A key, then what it does.
+            keys: [
+                "Ctrl + F", qsTr("Find a setting"),
+                "Ctrl + 1 … 9", qsTr("Go to a category"),
+                "Ctrl + Tab", qsTr("Next category"),
+                "Ctrl + Shift + Tab", qsTr("Previous category"),
+                "Alt + ←", qsTr("Back"),
+                "Space", qsTr("Toggle the focused setting"),
+                "?", qsTr("Show or hide these shortcuts"),
+                "Ctrl + Q", qsTr("Quit")
+            ]
+        }
+        Connections {
+            target: win
+            function onHelpVisibleChanged() { if (win.helpVisible) keysDialog.open(); else keysDialog.close() }
         }
     }
 }

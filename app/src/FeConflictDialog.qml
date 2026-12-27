@@ -4,7 +4,7 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 
 // Pasting or dropping over what is there: Windows' Replace or Skip Files.
-Dialog {
+AppDialog {
     id: dialog
     property string folderPath: ""
     property var names: []
@@ -20,10 +20,7 @@ Dialog {
         close()
         then(policy)
     }
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    modal: true
-    width: Math.min(500, parent ? parent.width - 32 : 500)
+    wide: 500
     title: qsTr("Replace or skip files")
     onOpened: keepButton.forceActiveFocus()
     ColumnLayout {

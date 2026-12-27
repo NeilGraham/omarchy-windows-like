@@ -150,7 +150,7 @@ SettingsPage {
             Label { text: qsTr("Command") }
             TextField { id: tuiCommand; Layout.fillWidth: true; placeholderText: "dust" }
             Label { text: qsTr("Window") }
-            ComboBox {
+            AppComboBox {
                 id: tuiStyle
                 Layout.preferredWidth: 220
                 model: [{ value: "float", label: qsTr("Floating") }, { value: "tile", label: qsTr("Tiled") }]

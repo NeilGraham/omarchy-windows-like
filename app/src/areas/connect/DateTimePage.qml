@@ -155,7 +155,7 @@ SettingsPage {
         onSwitched: value => clock.setClock(f => Util.withSeconds(f, value))
     }
 
-    Dialog {
+    AppDialog {
         id: timeDialog
         function edit() {
             const now = new Date()
@@ -165,15 +165,7 @@ SettingsPage {
         }
         readonly property bool valid: /^\d{4}-\d{2}-\d{2}$/.test(dateField.text.trim()) && /^\d{1,2}:\d{2}$/.test(timeField.text.trim())
         title: qsTr("Change date and time")
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        background: Rectangle {
-            color: theme.card
-            radius: Math.max(8, theme.radius)
-            border.color: Qt.rgba(Material.foreground.r, Material.foreground.g, Material.foreground.b, 0.12)
-        }
-        width: Math.min(400, parent ? parent.width - 32 : 400)
+        wide: 400
         GridLayout {
             width: parent.width
             columns: 2

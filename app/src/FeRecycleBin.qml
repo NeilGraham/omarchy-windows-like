@@ -257,7 +257,7 @@ FocusScope {
     }
 
     // Something is where it was: Windows' Replace or Skip Files.
-    Dialog {
+    AppDialog {
         id: clash
         property var ids: []
         property var names: []
@@ -270,10 +270,7 @@ FocusScope {
             close()
             bv.bin.restore(ids, policy)
         }
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        width: Math.min(500, parent ? parent.width - 32 : 500)
+        wide: 500
         title: qsTr("Replace or skip files")
         onOpened: focusLater.on(keepButton)
         onClosed: bv.focusView()
@@ -312,14 +309,11 @@ FocusScope {
 
     // Properties, as Windows' for a deleted file: what it was, not the file
     // in the trash (Get Info could rename that).
-    Dialog {
+    AppDialog {
         id: facts
         property var items: []
         readonly property var only: items.length === 1 ? items[0] : null
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        width: Math.min(480, parent ? parent.width - 32 : 480)
+        wide: 480
         title: only ? qsTr("%1 Properties").arg(only.name) : qsTr("%n item(s)", "", items.length)
         onOpened: focusLater.on(closeButton)
         onClosed: bv.focusView()

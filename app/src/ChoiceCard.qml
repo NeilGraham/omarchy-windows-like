@@ -24,7 +24,7 @@ SettingsCard {
         implicitWidth: 22
         implicitHeight: 22
     }
-    ComboBox {
+    AppComboBox {
         Layout.preferredWidth: choice.comboWidth
         enabled: choice.enabled && !choice.busy
         model: choice.normalized

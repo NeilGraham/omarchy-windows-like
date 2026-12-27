@@ -28,6 +28,7 @@ ApplicationWindow {
     Material.roundedScale: theme.radius
 
     property bool helpVisible: false
+    readonly property bool dialogOpen: typeof popups !== "undefined" && popups.dialogOpen
     property string pageId: "processes"
     // The names beside the icons: there while the window is wide and ≡ hasn't
     // put them away; in a narrow window ≡ opens them over the page.
@@ -224,11 +225,9 @@ ApplicationWindow {
     Shortcut {
         sequence: "Esc"
         context: Qt.ApplicationShortcut
-        enabled: win.helpVisible || win.navOver || searchField.activeFocus || searchField.text !== ""
+        enabled: !win.dialogOpen && (win.navOver || searchField.activeFocus || searchField.text !== "")
         onActivated: {
-            if (win.helpVisible) {
-                win.helpVisible = false
-            } else if (win.navOver) {
+            if (win.navOver) {
                 win.navOver = false
             } else {
                 searchField.text = ""
@@ -486,28 +485,12 @@ ApplicationWindow {
         ConfirmDialog { id: confirm }
 
         // Run new task, as Windows asks: a command, run as typed.
-        Dialog {
+        AppDialog {
             id: runDialog
-            parent: Overlay.overlay
-            anchors.centerIn: parent
-            width: Math.min(460, win.width - 32)
-            modal: true
+            wide: 460
             title: qsTr("Create new task")
             onOpened: runField.forceActiveFocus()
             onAccepted: processes.run(runAdmin.checked ? "pkexec sh -c " + "'" + runField.text.replace(/'/g, "'\\''") + "'" : runField.text)
-            readonly property color ink: theme.foreground
-            background: Rectangle {
-                radius: Math.max(8, theme.radius)
-                color: theme.card
-                border.color: Qt.rgba(runDialog.ink.r, runDialog.ink.g, runDialog.ink.b, 0.14)
-            }
-            header: Label {
-                text: runDialog.title
-                padding: 24
-                bottomPadding: 0
-                font.pixelSize: 18
-                font.weight: Font.DemiBold
-            }
 
             ColumnLayout {
                 width: parent.width
@@ -550,46 +533,28 @@ ApplicationWindow {
         }
 
         // Shortcuts
-        Rectangle {
-            anchors.fill: parent
-            visible: win.helpVisible
-            color: "#cc000000"
-            MouseArea {
-                anchors.fill: parent
-                onClicked: win.helpVisible = false
-            }
-            Pane {
-                anchors.centerIn: parent
-                padding: 24
-                Material.roundedScale: theme.radius
-                GridLayout {
-                    columns: 2
-                    columnSpacing: 32
-                    rowSpacing: 8
-                    Repeater {
-                        // Key, then what it does: two cells per row.
-                        model: [
-                            "Ctrl + 1 – 7", qsTr("Processes, Performance, Startup apps, Users, Details, Services, Settings"),
-                            "Ctrl + Tab", qsTr("The next page"),
-                            "Ctrl + F", qsTr("Search"),
-                            "Ctrl + N", qsTr("Run new task"),
-                            qsTr("Arrow keys"), qsTr("Move up and down; open and close a group"),
-                            "Delete", qsTr("End task (with Shift: at once)"),
-                            "Menu, Shift + F10", qsTr("More: switch to, efficiency mode, go to details, properties"),
-                            "Ctrl + C", qsTr("Copy a device's figures, on Performance"),
-                            "F5", qsTr("Refresh now"),
-                            "?", qsTr("Show or hide these shortcuts"),
-                            "Q", qsTr("Quit")
-                        ]
-                        delegate: Label {
-                            required property var modelData
-                            required property int index
-                            text: modelData
-                            font.bold: index % 2 === 0
-                        }
-                    }
-                }
-            }
+        KeysDialog {
+            id: keysDialog
+            columns: 2
+            onClosed: win.helpVisible = false
+            // A key, then what it does.
+            keys: [
+                "Ctrl + 1 – 7", qsTr("Processes, Performance, Startup apps, Users, Details, Services, Settings"),
+                "Ctrl + Tab", qsTr("The next page"),
+                "Ctrl + F", qsTr("Search"),
+                "Ctrl + N", qsTr("Run new task"),
+                qsTr("Arrow keys"), qsTr("Move up and down; open and close a group"),
+                "Delete", qsTr("End task (with Shift: at once)"),
+                "Menu, Shift + F10", qsTr("More: switch to, efficiency mode, go to details, properties"),
+                "Ctrl + C", qsTr("Copy a device's figures, on Performance"),
+                "F5", qsTr("Refresh now"),
+                "?", qsTr("Show or hide these shortcuts"),
+                "Q", qsTr("Quit")
+            ]
+        }
+        Connections {
+            target: win
+            function onHelpVisibleChanged() { if (win.helpVisible) keysDialog.open(); else keysDialog.close() }
         }
     }
 }

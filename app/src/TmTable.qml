@@ -97,7 +97,6 @@ Item {
         takeFocus()
     }
     function takeFocus() { list.forceActiveFocus() }
-    function columnMenu() { headingMenu.popup() }
 
     TmColumnMenu {
         id: headingMenu
@@ -192,7 +191,7 @@ Item {
                         }
                         TapHandler {
                             acceptedButtons: Qt.RightButton
-                            onTapped: headingMenu.popup()
+                            onTapped: point => headingMenu.openAt(heading, point.position.x, point.position.y)
                         }
                         TmColumnHandle {
                             columns: table.columnState

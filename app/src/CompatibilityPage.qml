@@ -128,7 +128,7 @@ SettingsPage {
         property int boxWidth: 220
         signal chosen(var value)
 
-        ComboBox {
+        AppComboBox {
             Layout.preferredWidth: choiceCard.boxWidth
             model: choiceCard.options
             textRole: "label"

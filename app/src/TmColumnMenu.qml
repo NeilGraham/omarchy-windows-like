@@ -6,7 +6,7 @@ import QtQuick.Controls.Material
 // and on Processes how memory, disk and network read (Resource values).
 // A column nothing here can fill is there, greyed, as Windows greys GPU
 // where it can't tell.
-Menu {
+FeMenu {
     id: menu
     property var columns  // a TmColumns
     property bool resourceValues: false
@@ -18,11 +18,11 @@ Menu {
 
     Instantiator {
         model: menu.columns ? menu.columns.columns.filter(c => !c.fixed) : []
-        delegate: MenuItem {
+        delegate: FeMenuItem {
             required property var modelData
             text: modelData.title
             checkable: true
-            enabled: modelData.unavailable !== true
+            allowed: modelData.unavailable !== true
             checked: menu.columns.isShown(modelData) && modelData.unavailable !== true
             onTriggered: {
                 menu.columns.toggle(modelData.key)
@@ -34,51 +34,51 @@ Menu {
         onObjectRemoved: (index, object) => menu.removeItem(object)
     }
     MenuSeparator {}
-    Menu {
+    FeSubMenu {
         id: values
         title: qsTr("Resource values")
         enabled: menu.resourceValues
         // In the menu only where the table has them.
         Component.onCompleted: if (!menu.resourceValues) menu.removeMenu(values)
-        Menu {
+        FeSubMenu {
             title: qsTr("Memory")
-            MenuItem {
+            FeMenuItem {
                 text: qsTr("Values")
                 checkable: true
                 checked: !processes.percents.includes("memory")
                 onTriggered: menu.setPercent("memory", false)
             }
-            MenuItem {
+            FeMenuItem {
                 text: qsTr("Percents")
                 checkable: true
                 checked: processes.percents.includes("memory")
                 onTriggered: menu.setPercent("memory", true)
             }
         }
-        Menu {
+        FeSubMenu {
             title: qsTr("Disk")
-            MenuItem {
+            FeMenuItem {
                 text: qsTr("Values")
                 checkable: true
                 checked: !processes.percents.includes("disk")
                 onTriggered: menu.setPercent("disk", false)
             }
-            MenuItem {
+            FeMenuItem {
                 text: qsTr("Percents")
                 checkable: true
                 checked: processes.percents.includes("disk")
                 onTriggered: menu.setPercent("disk", true)
             }
         }
-        Menu {
+        FeSubMenu {
             title: qsTr("Network")
-            MenuItem {
+            FeMenuItem {
                 text: qsTr("Values")
                 checkable: true
                 checked: !processes.percents.includes("network")
                 onTriggered: menu.setPercent("network", false)
             }
-            MenuItem {
+            FeMenuItem {
                 text: qsTr("Percents")
                 checkable: true
                 checked: processes.percents.includes("network")
@@ -86,9 +86,9 @@ Menu {
             }
         }
     }
-    MenuItem {
+    FeMenuItem {
         text: qsTr("Reset columns")
-        enabled: menu.columns ? menu.columns.changed : false
+        allowed: menu.columns ? menu.columns.changed : false
         onTriggered: menu.columns.reset()
     }
 }

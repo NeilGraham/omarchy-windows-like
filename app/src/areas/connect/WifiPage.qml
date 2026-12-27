@@ -450,18 +450,10 @@ SettingsPage {
         }
     }
 
-    Dialog {
+    AppDialog {
         id: hiddenDialog
         title: qsTr("Add a hidden network")
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        background: Rectangle {
-            color: theme.card
-            radius: Math.max(8, theme.radius)
-            border.color: Qt.rgba(Material.foreground.r, Material.foreground.g, Material.foreground.b, 0.12)
-        }
-        width: Math.min(440, parent ? parent.width - 32 : 440)
+        wide: 440
         onOpened: ssidField.forceActiveFocus()
         onClosed: { ssidField.text = ""; hiddenSecret.text = "" }
         ColumnLayout {
@@ -493,18 +485,11 @@ SettingsPage {
         }
     }
 
-    Dialog {
+    AppDialog {
         id: qrDialog
         property var rows: []
+        wide: 348
         title: qsTr("Share %1").arg(page.wifi.ssid || "")
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        background: Rectangle {
-            color: theme.card
-            radius: Math.max(8, theme.radius)
-            border.color: Qt.rgba(Material.foreground.r, Material.foreground.g, Material.foreground.b, 0.12)
-        }
         standardButtons: Dialog.Close
         ColumnLayout {
             spacing: 12

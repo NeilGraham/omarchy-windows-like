@@ -422,7 +422,7 @@ SettingsPage {
         spacing: 16
         Icon { path: choiceRow.iconPath; color: theme.accent; size: 18 }
         Label { Layout.fillWidth: true; text: choiceRow.title; wrapMode: Text.WordWrap }
-        ComboBox {
+        AppComboBox {
             Layout.preferredWidth: 220
             model: choiceRow.options
             textRole: "label"

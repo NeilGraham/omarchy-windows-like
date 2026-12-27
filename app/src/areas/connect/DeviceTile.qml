@@ -42,21 +42,21 @@ ItemDelegate {
             implicitWidth: 32
             implicitHeight: 32
             Accessible.name: qsTr("More options")
-            onClicked: menu.open()
+            onClicked: menu.openAt(this, 0, height)
             contentItem: Item {
                 Icon { anchors.centerIn: parent; path: Icons.more; color: Material.foreground; size: 18; lineWidth: 2.4 }
             }
-            Menu {
+            FeMenu {
                 id: menu
-                y: parent.height
-                MenuItem {
+                plain: true
+                FeMenuItem {
                     text: tile.device.connected ? qsTr("Disconnect") : qsTr("Connect")
-                    enabled: !tile.busy
+                    allowed: !tile.busy
                     onTriggered: tile.device.connected ? tile.disconnectClicked() : tile.connectClicked()
                 }
-                MenuItem {
+                FeMenuItem {
                     text: qsTr("Remove device")
-                    enabled: !tile.busy
+                    allowed: !tile.busy
                     onTriggered: tile.removeClicked()
                 }
             }

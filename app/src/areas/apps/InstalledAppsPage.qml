@@ -106,7 +106,7 @@ SettingsPage {
         }
         Item { Layout.fillWidth: true }
         Label { text: qsTr("Sort by:"); opacity: 0.7 }
-        ComboBox {
+        AppComboBox {
             Layout.preferredWidth: 170
             model: [{ value: "name", label: qsTr("Name") }, { value: "date", label: qsTr("Install date") },
                     { value: "size", label: qsTr("Size") }]
@@ -116,7 +116,7 @@ SettingsPage {
             onActivated: page.sortBy = currentValue
         }
         Label { text: qsTr("Filter by:"); opacity: 0.7 }
-        ComboBox {
+        AppComboBox {
             Layout.preferredWidth: 190
             model: [{ value: "all", label: qsTr("All apps") }, { value: "app", label: qsTr("Apps") },
                     { value: "webapp", label: qsTr("Web apps") }, { value: "tui", label: qsTr("Terminal apps") },
@@ -174,32 +174,30 @@ SettingsPage {
                 contentItem: Item {
                     Icon { anchors.centerIn: parent; path: AppIcons.more; color: Material.foreground; size: 18; lineWidth: 2.6 }
                 }
-                onClicked: menu.open()
-                Menu {
+                onClicked: menu.openAt(this, 0, height)
+                FeMenu {
                     id: menu
-                    y: moreButton.height
-                    MenuItem {
+                    plain: true
+                    FeMenuItem {
                         text: qsTr("Open")
                         onTriggered: sys.launch([row.modelData.id + ".desktop"])
                     }
-                    MenuItem {
-                        visible: row.modelData.kind === "windows"
-                        height: visible ? implicitHeight : 0
+                    FeMenuItem {
+                        shown: row.modelData.kind === "windows"
                         text: qsTr("Program settings")
                         onTriggered: page.navigate(row.modelData.program !== "" ? "compatibility/program/" + row.modelData.program : "compatibility/programs")
                     }
-                    MenuItem {
-                        visible: row.modelData.kind === "webapp" && row.modelData.url !== ""
-                        height: visible ? implicitHeight : 0
+                    FeMenuItem {
+                        shown: row.modelData.kind === "webapp" && row.modelData.url !== ""
                         text: qsTr("Open in the browser")
                         onTriggered: sys.openUrl(row.modelData.url)
                     }
-                    MenuItem {
+                    FeMenuItem {
                         text: qsTr("Open file location")
                         onTriggered: sys.openFolder(row.modelData.file)
                     }
                     MenuSeparator {}
-                    MenuItem {
+                    FeMenuItem {
                         text: row.modelData.kind === "windows" ? qsTr("Uninstall…") : qsTr("Uninstall")
                         onTriggered: row.modelData.kind === "windows" ? page.navigate("compatibility/programs") : page.uninstall(row.modelData)
                     }

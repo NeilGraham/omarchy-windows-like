@@ -162,7 +162,7 @@ SettingsPage {
 
     // Edit IP settings, as Windows asks: automatic, or an address, its
     // prefix, the gateway and DNS servers.
-    Dialog {
+    AppDialog {
         id: ipDialog
         property var adapter: ({})
         property var profile: ({})
@@ -186,19 +186,11 @@ SettingsPage {
                                       && dnsList.every(s => ipv4.test(s)))
 
         title: qsTr("Edit IP settings")
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        background: Rectangle {
-            color: theme.card
-            radius: Math.max(8, theme.radius)
-            border.color: Qt.rgba(Material.foreground.r, Material.foreground.g, Material.foreground.b, 0.12)
-        }
-        width: Math.min(460, parent ? parent.width - 32 : 460)
+        wide: 460
         ColumnLayout {
             width: parent.width
             spacing: 8
-            ComboBox {
+            AppComboBox {
                 id: methodBox
                 Layout.fillWidth: true
                 model: [qsTr("Automatic (DHCP)"), qsTr("Manual")]

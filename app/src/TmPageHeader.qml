@@ -116,20 +116,20 @@ Item {
             }
         }
         popup.entries = flat.filter((e, i) => !(e.separator && (i === 0 || flat[i - 1].separator)))
-        popup.popup(under, 0, under.height)
+        popup.openAt(under, 0, under.height)
     }
 
-    Menu {
+    FeMenu {
         id: popup
         property var entries: []
         Instantiator {
             model: popup.entries
-            delegate: MenuItem {
+            delegate: FeMenuItem {
                 required property var modelData
                 text: modelData.text || ""
-                visible: !modelData.separator
-                height: visible ? implicitHeight : 8
-                enabled: !modelData.separator && modelData.enabled !== false
+                shown: !modelData.separator
+                height: shown ? implicitHeight : 8
+                allowed: !modelData.separator && modelData.enabled !== false
                 checkable: modelData.checked !== undefined
                 checked: modelData.checked === true
                 onTriggered: if (modelData.run) modelData.run()

@@ -207,14 +207,14 @@ SettingsPage {
             visible: card.present
             enabled: page.working === ""
             Accessible.name: qsTr("More options")
-            onClicked: menu.open()
+            onClicked: menu.openAt(this, 0, height)
             contentItem: Item {
                 Icon { anchors.centerIn: parent; path: Icons.more; color: Material.foreground; size: 18 }
             }
-            Menu {
+            FeMenu {
                 id: menu
-                y: parent.height
-                MenuItem {
+                plain: true
+                FeMenuItem {
                     text: qsTr("Remove")
                     onTriggered: page.remove(card.item.id, card.item.name,
                                              card.item.removeCommand || ["omarchy", "remove", "gaming", card.item.id],

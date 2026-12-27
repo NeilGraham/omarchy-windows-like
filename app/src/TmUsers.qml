@@ -79,7 +79,7 @@ Item {
             onSortRequested: key => page.sortBy(key)
             onMenuRequested: (row, item, x, y) => {
                 page.target = row
-                (row.type === "group" ? userMenu : processMenu).popup(item, x, y)
+                (row.type === "group" ? userMenu : processMenu).openAt(item, x, y)
             }
             onActivated: row => { if (row.expandable) processes.toggle(row.key) }
             onToggleRequested: row => processes.toggle(row.key)
@@ -88,39 +88,41 @@ Item {
         }
     }
 
-    Menu {
+    FeMenu {
         id: userMenu
-        MenuItem {
+        plain: true
+        FeMenuItem {
             text: page.target.expanded ? qsTr("Collapse") : qsTr("Expand")
             onTriggered: processes.toggle(page.target.key)
         }
-        MenuItem {
+        FeMenuItem {
             text: qsTr("Sign out")
-            enabled: page.target.own === true
+            allowed: page.target.own === true
             onTriggered: win.signOut()
         }
         MenuSeparator {}
-        MenuItem {
+        FeMenuItem {
             text: qsTr("Manage user accounts")
             onTriggered: win.openSettings("accounts")
         }
     }
-    Menu {
+    FeMenu {
         id: processMenu
-        MenuItem {
+        plain: true
+        FeMenuItem {
             text: qsTr("End task")
             onTriggered: win.endTask(page.target, false)
         }
-        MenuItem {
+        FeMenuItem {
             text: qsTr("End task now")
             onTriggered: win.endTask(page.target, true)
         }
         MenuSeparator {}
-        MenuItem {
+        FeMenuItem {
             text: qsTr("Go to details")
             onTriggered: win.showDetails(page.target.pid)
         }
-        MenuItem {
+        FeMenuItem {
             text: qsTr("Open file location")
             onTriggered: processes.openLocation(page.target.pid)
         }

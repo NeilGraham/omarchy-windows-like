@@ -100,6 +100,15 @@ class FileExplorerTests : public QObject {
         return QTest::qWaitFor([&] { return spy.count() >= jobs && !explorer.busy(); }, 10000);
     }
 
+    // The window of the dialog that is open (AppDialog), which has the keys.
+    static QQuickWindow *dialogWindow()
+    {
+        for (QWindow *w : QGuiApplication::topLevelWindows())
+            if (w->isVisible() && (w->flags() & Qt::WindowType_Mask) == Qt::Dialog && w->inherits("QQuickPopupWindow"))
+                return qobject_cast<QQuickWindow *>(w);
+        return nullptr;
+    }
+
     static void type(QWindow *window, const char *text)
     {
         for (const char *c = text; *c; ++c)
@@ -1402,25 +1411,33 @@ private slots:
         eval("shortcuts.create(folderPath)");
         QTRY_VERIFY(eval("shortcuts.wizard.opened").toBool());
         QVERIFY(eval("popupOpen").toBool());
-        QVERIFY(eval("shortcuts.wizard.y >= 0 && shortcuts.wizard.height <= height").toBool());
+        // In a window of its own, whole, however small this one is.
+        QQuickWindow *dialog = dialogWindow();
+        QVERIFY(dialog);
+        dialog->requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(dialog));
+        QCOMPARE(dialog->height(), eval("shortcuts.wizard.wantedHeight").toInt());
         // Nothing yet to go on with: Enter does nothing.
-        QTest::keyClick(window, Qt::Key_Return);
-        type(window, "https://exampl");
+        QTest::keyClick(dialog, Qt::Key_Return);
+        type(dialog, "https://exampl");
         QCOMPARE(eval("shortcuts.wizard.ready").toBool(), true);
-        type(window, "e.com");
-        QTest::keyClick(window, Qt::Key_Return);
+        type(dialog, "e.com");
+        QTest::keyClick(dialog, Qt::Key_Return);
         QCOMPARE(eval("shortcuts.wizard.step").toInt(), 1);
         // Back, and on again.
-        QTest::keyClick(window, Qt::Key_Left, Qt::AltModifier);
+        QTest::keyClick(dialog, Qt::Key_Left, Qt::AltModifier);
         QCOMPARE(eval("shortcuts.wizard.step").toInt(), 0);
-        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(dialog, Qt::Key_Return);
         // The name offered is selected: typed over.
-        type(window, "My site");
-        QTest::keyClick(window, Qt::Key_Return);
+        type(dialog, "My site");
+        QTest::keyClick(dialog, Qt::Key_Return);
         const QString made = at.dir.filePath("Docs/My site.desktop");
         QTRY_VERIFY(QFileInfo::exists(made));
         QTRY_COMPARE(eval("selection.map(i => i.displayName).join()").toString(), QString("My site"));
         QTRY_VERIFY(!eval("shortcuts.busy").toBool());
+        // The compositor gives the window the keys back; offscreen, the test does.
+        window->requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(window));
         // Enter opens it, F2 renames it by its Name.
         QTest::keyClick(window, Qt::Key_Return);
         QCOMPARE(at.actions->ran().last(), QStringList({"xdg-open", "https://example.com"}));
@@ -1432,7 +1449,7 @@ private slots:
         // Esc gives up.
         eval("shortcuts.create(folderPath)");
         QTRY_VERIFY(eval("shortcuts.wizard.opened").toBool());
-        QTest::keyClick(window, Qt::Key_Escape);
+        QTest::keyClick(dialogWindow(), Qt::Key_Escape);
         QTRY_VERIFY(!eval("shortcuts.busy").toBool());
         QCOMPARE(at.folder.count(), 1);
 
@@ -1445,7 +1462,7 @@ private slots:
         QTRY_VERIFY(eval("shortcuts.question.opened").toBool());
         QVERIFY(eval("shortcuts.question.path").toString().endsWith("one.desktop"));
         // Cancel has the focus: Enter starts nothing.
-        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(dialogWindow(), Qt::Key_Return);
         QTRY_VERIFY(eval("shortcuts.question.opened && shortcuts.question.path.endsWith('two.desktop')").toBool());
         QCOMPARE(at.actions->ran().size(), before);
         eval("shortcuts.question.accept()");
@@ -1481,14 +1498,14 @@ private slots:
 
         eval("menuPoint = Qt.point(pad + 4 * metrics.w, pad); shortcuts.create(desktop.folder)");
         QTRY_VERIFY(eval("shortcuts.wizard.opened").toBool());
-        QVERIFY(eval("busy && !keysFree").toBool());
-        type(window, "sh -c true");
-        QTest::keyClick(window, Qt::Key_Return);
-        type(window, "Yes");
-        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY(eval("dialogOpen && !keysFree").toBool());
+        type(dialogWindow(), "sh -c true");
+        QTest::keyClick(dialogWindow(), Qt::Key_Return);
+        type(dialogWindow(), "Yes");
+        QTest::keyClick(dialogWindow(), Qt::Key_Return);
         QTRY_COMPARE(eval("items.map(i => i.displayName + ' ' + (i.x - pad) / metrics.w).join()").toString(), QString("Yes 4"));
         QCOMPARE(eval("renaming").toString(), QString());
-        QTRY_VERIFY(!eval("busy").toBool());
+        QTRY_VERIFY(!eval("dialogOpen").toBool());
         eval("openSelection()");
         QCOMPARE(at.actions->ran().last(), QStringList({"gio", "launch", desk + "/Yes.desktop"}));
         eval("finishRename(selectedPaths[0], 'No')");
@@ -2310,7 +2327,7 @@ private slots:
             // Alt + Enter: what it was.
             QTest::keyClick(window, Qt::Key_Return, Qt::AltModifier);
             QTRY_VERIFY(eval("binView.popupOpen").toBool());
-            QTest::keyClick(window, Qt::Key_Escape);
+            QTest::keyClick(dialogWindow(), Qt::Key_Escape);
             QTRY_VERIFY(!eval("binView.popupOpen").toBool());
 
             // Restore: gone from here, there again.
@@ -2322,7 +2339,7 @@ private slots:
             eval("binView.focusView(); binView.selectOnly(0)");
             QTest::keyClick(window, Qt::Key_Delete);
             QTRY_VERIFY(eval("binView.popupOpen").toBool());
-            QTest::keyClick(window, Qt::Key_Escape);
+            QTest::keyClick(dialogWindow(), Qt::Key_Escape);
             QTRY_VERIFY(!eval("binView.popupOpen").toBool());
             QCOMPARE(recycle.total(), 2);
             // In place of what is there now: asked.
@@ -2330,7 +2347,7 @@ private slots:
             eval("binView.restoreAll()");
             QTRY_VERIFY(eval("binView.popupOpen").toBool());
             QTest::qWait(300);
-            QTest::keyClick(window, Qt::Key_Space); // Keep both has the focus
+            QTest::keyClick(dialogWindow(), Qt::Key_Space); // Keep both has the focus
             QTRY_COMPARE(recycle.total(), 0);
             QCOMPARE(readBytes(dir.filePath("Docs/two.txt")), QByteArray("newer"));
             QCOMPARE(readBytes(dir.filePath("Docs/two (2).txt")), QByteArray("two.txt"));

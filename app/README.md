@@ -813,6 +813,7 @@ bin/test     # Qt tests, offscreen (fake hyprctl, lsblk, udisksctl, omarchy-wind
 python -I tests/test_nautilus_extension.py   # the Nautilus extension alone (bin/test runs it too)
 python -I tests/test_folio_plugin.py         # the Folio plugin alone (bin/test runs it too)
 python -I tests/onscreen.py [pages|files|taskmanager|explorer|all] [folder]   # screenshots from a real compositor, see below
+python -I tests/dialogs_onscreen.py ../native/drag-events/drag-events.so [folder]   # every kind of dialog (AppDialog.qml): a window of its own, in the middle of its app, in front; and drop-downs
 python -I tests/explorer_tabs.py [folder] [theme]   # File Explorer's tabs with a real pointer and keyboard, in the same kind of compositor
 ```
 

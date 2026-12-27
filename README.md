@@ -728,7 +728,8 @@ Two parts, each kept as small as possible:
   the tab and not to the title bar under it (tab drags are run from there).
   It also draws every window's popups (tooltips, menus) after all the windows,
   as Windows does: a browser's hover text no longer goes behind the focused
-  window beside it.
+  window beside it. And a click on a window with a dialog open brings the
+  dialog forward; Hyprland gives it to whatever is behind the two.
 - **`WindowsLike.qml`** — an Omarchy shell plugin (Quickshell) that listens for
   those events, draws the preview and the layout picker, and places windows
   with `hyprctl eval`. Gaps, border size and title bar height are read from

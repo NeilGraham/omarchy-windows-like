@@ -134,7 +134,7 @@ SettingsPage {
             placeholderText: "8080"
             validator: RegularExpressionValidator { regularExpression: /^[0-9]{1,5}(:[0-9]{1,5})?$/ }
         }
-        ComboBox {
+        AppComboBox {
             id: protocolBox
             Layout.preferredWidth: 110
             model: ["tcp", "udp", qsTr("both")]

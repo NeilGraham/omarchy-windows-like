@@ -90,28 +90,29 @@ Item {
             onActivated: row => startup.properties(row.key)
             onMenuRequested: (row, item, x, y) => {
                 page.target = row
-                menu.popup(item, x, y)
+                menu.openAt(item, x, y)
             }
         }
     }
 
-    Menu {
+    FeMenu {
         id: menu
-        MenuItem {
+        plain: true
+        FeMenuItem {
             text: page.target.enabled ? qsTr("Disable") : qsTr("Enable")
-            enabled: page.target.canToggle === true
+            allowed: page.target.canToggle === true
             onTriggered: page.set(page.target, !page.target.enabled)
         }
         MenuSeparator {}
-        MenuItem {
+        FeMenuItem {
             text: qsTr("Open file location")
             onTriggered: startup.openLocation(page.target.key)
         }
-        MenuItem {
+        FeMenuItem {
             text: qsTr("Search online")
             onTriggered: win.searchOnline(page.target.name)
         }
-        MenuItem {
+        FeMenuItem {
             text: qsTr("Properties")
             onTriggered: startup.properties(page.target.key)
         }

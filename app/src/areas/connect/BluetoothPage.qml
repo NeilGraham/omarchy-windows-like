@@ -87,21 +87,20 @@ SettingsPage {
             implicitHeight: 36
             enabled: !deviceCard.working
             Accessible.name: qsTr("More options")
-            onClicked: more.open()
+            onClicked: more.openAt(this, 0, height)
             contentItem: Item {
                 Icon { anchors.centerIn: parent; path: Icons.more; color: Material.foreground; size: 18; lineWidth: 2.4 }
             }
-            Menu {
+            FeMenu {
                 id: more
-                y: parent.height
-                MenuItem {
+                FeMenuItem {
                     text: qsTr("Trust this device")
                     checkable: true
                     checked: deviceCard.modelData.trusted === true
                     onTriggered: bt.act(deviceCard.modelData.trusted ? "untrust" : "trust", deviceCard.modelData.address)
                 }
                 MenuSeparator {}
-                MenuItem {
+                FeMenuItem {
                     text: qsTr("Remove device")
                     onTriggered: page.remove(deviceCard.modelData)
                 }

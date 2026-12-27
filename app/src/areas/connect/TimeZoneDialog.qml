@@ -6,7 +6,7 @@ import "ConnectUtil.js" as Util
 
 // Picks a time zone from timedatectl's list, with a search box, as Omarchy's
 // own time zone menu does. `chosen(zone)` when one is picked.
-Dialog {
+AppDialog {
     id: dialog
     property var zones: []
     property string current: ""
@@ -31,16 +31,8 @@ Dialog {
     }
 
     title: qsTr("Time zone")
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    modal: true
-    background: Rectangle {
-        color: theme.card
-        radius: Math.max(8, theme.radius)
-        border.color: Qt.rgba(Material.foreground.r, Material.foreground.g, Material.foreground.b, 0.12)
-    }
-    width: Math.min(520, parent ? parent.width - 32 : 520)
-    height: Math.min(560, parent ? parent.height - 32 : 560)
+    wide: 520
+    tall: 560
     // Opens on the zone it's in now.
     function showCurrent() {
         zoneList.positionViewAtIndex(Math.max(0, shown.indexOf(current)), ListView.Center)

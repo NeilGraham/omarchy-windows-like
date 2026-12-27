@@ -6,7 +6,7 @@ import QtQuick.Layouts
 // Before a shortcut that isn't executable (a downloaded one) starts anything:
 // its file's name, not the one it gives itself, and the whole command. Cancel
 // has the focus, as in ConfirmDialog.
-Dialog {
+AppDialog {
     id: dialog
     property string path: ""
     property string command: ""
@@ -18,33 +18,13 @@ Dialog {
         open()
     }
 
-    // In the middle, or by a point of the window, as the wizard is.
-    property var near: null
-    parent: Overlay.overlay
-    x: parent ? Math.round(Math.max(8, Math.min(parent.width - width - 8, near ? near.x + 40 : (parent.width - width) / 2))) : 0
-    y: parent ? Math.round(Math.max(8, Math.min(parent.height - height - 8, near ? near.y - 40 : (parent.height - height) / 2))) : 0
-    modal: true
-    Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.3) }
     focus: true
-    width: Math.min(480, parent ? parent.width - 32 : 480)
+    wide: 480
     title: qsTr("Allow this shortcut to start a program?")
     onOpened: cancelButton.forceActiveFocus()
     onAccepted: allowed(path, command)
 
     readonly property color ink: theme.foreground
-    background: Rectangle {
-        radius: Math.max(8, theme.radius)
-        color: theme.card
-        border.color: Qt.rgba(dialog.ink.r, dialog.ink.g, dialog.ink.b, 0.14)
-    }
-    header: Label {
-        text: dialog.title
-        padding: 24
-        bottomPadding: 0
-        font.pixelSize: 18
-        font.weight: Font.DemiBold
-        wrapMode: Text.WordWrap
-    }
 
     ColumnLayout {
         width: parent.width

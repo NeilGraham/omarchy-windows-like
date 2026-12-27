@@ -186,7 +186,7 @@ SettingsPage {
         property var current
         signal chosen(var value)
 
-        ComboBox {
+        AppComboBox {
             Layout.preferredWidth: 300
             model: choiceCard.options
             textRole: "label"
@@ -240,14 +240,11 @@ SettingsPage {
 
     // ---------- Keep these display settings? ----------
 
-    Dialog {
+    AppDialog {
         id: keepDialog
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
         closePolicy: Popup.NoAutoClose
         title: qsTr("Keep these display settings?")
-        width: 440
+        wide: 440
         Label {
             width: parent.width
             wrapMode: Text.WordWrap
@@ -631,7 +628,7 @@ SettingsPage {
             spacing: 16
             visible: page.night.schedule
             Label { Layout.fillWidth: true; text: qsTr("Turn on") }
-            ComboBox {
+            AppComboBox {
                 Layout.preferredWidth: 160
                 enabled: page.night.adoptable
                 model: page.timeOptions(page.night.from)
@@ -648,7 +645,7 @@ SettingsPage {
             spacing: 16
             visible: page.night.schedule
             Label { Layout.fillWidth: true; text: qsTr("Turn off") }
-            ComboBox {
+            AppComboBox {
                 Layout.preferredWidth: 160
                 enabled: page.night.adoptable
                 model: page.timeOptions(page.night.to)

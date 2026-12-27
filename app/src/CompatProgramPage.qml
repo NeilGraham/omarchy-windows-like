@@ -178,7 +178,7 @@ SettingsPage {
         searchable: false
         title: qsTr("Offer under Open with")
         description: qsTr("For the files this program opens on Windows, and its links if you choose (a mod manager's, a launcher's sign-in). What opens them now stays the default.")
-        ComboBox {
+        AppComboBox {
             Layout.preferredWidth: 180
             readonly property var options: [{ value: "off", label: qsTr("Off") }, { value: "on", label: qsTr("Files") },
                                             { value: "links", label: qsTr("Files and links") }]

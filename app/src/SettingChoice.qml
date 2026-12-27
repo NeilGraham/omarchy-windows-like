@@ -14,7 +14,7 @@ SettingsCard {
         return backend.value(choice.path)
     }
 
-    ComboBox {
+    AppComboBox {
         Layout.preferredWidth: 180
         model: choice.options
         textRole: "label"

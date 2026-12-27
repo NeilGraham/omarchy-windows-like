@@ -29,6 +29,9 @@
 // Neither cancels any input: presses still go where they went before, only
 // the side being resized and the cursor shape change.
 //
+// A click on a window with a dialog open brings the dialog forward
+// (clickToDialog).
+//
 // And it gives the keyboard back to the active window after the lock screen,
 // or at the latest when that window is clicked (giveKeyboardBack).
 
@@ -77,6 +80,7 @@ extern "C" {
 
 #include <chrono>
 #include <format>
+#include <set>
 
 inline HANDLE PHANDLE = nullptr;
 
@@ -546,6 +550,66 @@ void giveKeyboardBack() {
   Desktop::focusState()->rawWindowFocus(w, Desktop::FOCUS_REASON_CLICK);
 }
 
+// The dialog open over a window that waits for its answer, if any.
+PHLWINDOW dialogOf(PHLWINDOW w) {
+  const auto &windows = Desktop::windowState()->windows();
+  for (auto it = windows.rbegin(); it != windows.rend(); ++it)
+    if (validMapped(*it) && !(*it)->isHidden() && (*it)->backend().traits().modal && (*it)->backend().parent() == w)
+      return *it;
+  return nullptr;
+}
+
+// Hyprland passes over a window with a dialog open as it looks for the one
+// under the pointer, so a click on it went to whatever was behind, which came
+// forward over both. As on Windows, it brings the dialog forward instead. The
+// title bar still moves the window. True: the click is dealt with.
+std::set<uint32_t> g_dialogClicks;
+bool clickToDialog(const IPointer::SButtonEvent &e) {
+  if (e.state != WL_POINTER_BUTTON_STATE_PRESSED)
+    return g_dialogClicks.erase(e.button) > 0;
+  if (g_pSessionLockManager->isSessionLocked() || g_pInputManager->getModsFromAllKBs())
+    return false;
+  // On the taskbar, a panel or a menu: theirs.
+  constexpr uint32_t TOP = 2;
+  if (const auto view = viewOf(g_pSeatManager->m_state.pointerFocus.lock())) {
+    if (view->type() == Desktop::View::VIEW_TYPE_LAYER_SURFACE) {
+      for (const auto &ls : Desktop::viewState()->layers())
+        if (ls == view && ls->m_layer >= TOP)
+          return false;
+    } else if (view->type() != Desktop::View::VIEW_TYPE_WINDOW) {
+      return false;
+    }
+  }
+  const auto pos = g_pInputManager->getMouseCoordsInternal();
+  const auto &windows = Desktop::windowState()->windows();
+  // Floating windows are over the tiled ones.
+  for (const bool floating : {true, false})
+    for (auto it = windows.rbegin(); it != windows.rend(); ++it) {
+      const auto &w = *it;
+      if (!validMapped(w) || w->isHidden() || w->isFloating() != floating || !w->m_workspace || !w->m_workspace->visible() ||
+          !outerBox(w).containsPoint(pos))
+        continue;
+      if (!w->backend().traits().hasModalChild || !realBox(w).containsPoint(pos))
+        return false;
+      auto dialog = dialogOf(w);
+      // One dialog may have opened another.
+      for (int i = 0; i < 8 && dialog; ++i) {
+        const auto next = dialogOf(dialog);
+        if (!next)
+          break;
+        dialog = next;
+      }
+      if (!dialog || !dialog->m_workspace || !dialog->m_workspace->visible())
+        return false;
+      Desktop::windowState()->raise(w);
+      Desktop::windowState()->raise(dialog);
+      Desktop::focusState()->rawWindowFocus(dialog, Desktop::FOCUS_REASON_CLICK);
+      g_dialogClicks.insert(e.button);
+      return true;
+    }
+  return false;
+}
+
 void onButton(const IPointer::SButtonEvent &e) {
   // A press inside the active window while nobody has the keyboard.
   if (e.state == WL_POINTER_BUTTON_STATE_PRESSED && !g_pSeatManager->m_state.keyboardFocus)
@@ -687,7 +751,11 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     Tabs::onMouseMove(pos);
     updateCursorSoon();
   });
-  static auto buttonListener = Event::bus()->m_events.input.mouse.button.listen([](IPointer::SButtonEvent e, Event::SCallbackInfo &) {
+  static auto buttonListener = Event::bus()->m_events.input.mouse.button.listen([](IPointer::SButtonEvent e, Event::SCallbackInfo &info) {
+    if (clickToDialog(e)) {
+      info.cancelled = true;
+      return;
+    }
     onButton(e);
     checkSoon();
     if (e.state != WL_POINTER_BUTTON_STATE_PRESSED && g_pEventLoopManager)

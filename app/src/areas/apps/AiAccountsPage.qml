@@ -104,15 +104,12 @@ SettingsPage {
     ConfirmDialog { id: confirm }
 
     // A name for an account: a new one's label, or a new name.
-    Dialog {
+    AppDialog {
         id: nameDialog
         property string provider: ""
         property string account: ""
         property bool adding: true
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        width: 420
+        wide: 420
         title: adding ? qsTr("Add a %1 account").arg(provider === "claude" ? "Claude" : provider === "codex" ? "Codex" : "Grok")
                       : qsTr("Rename account")
         onOpened: { nameInput.text = adding ? "" : account; nameInput.forceActiveFocus() }
@@ -215,7 +212,7 @@ SettingsPage {
                     font.bold: true
                 }
                 Label { text: qsTr("Offer to switch at"); opacity: 0.7 }
-                ComboBox {
+                AppComboBox {
                     Layout.preferredWidth: 110
                     model: [75, 80, 85, 90, 95, 100]
                     displayText: currentText + "%"
@@ -307,11 +304,11 @@ SettingsPage {
                                 contentItem: Item {
                                     Icon { anchors.centerIn: parent; path: AppIcons.more; color: Material.foreground; size: 18; lineWidth: 2.6 }
                                 }
-                                onClicked: accountMenu.open()
-                                Menu {
+                                onClicked: accountMenu.openAt(this, 0, height)
+                                FeMenu {
                                     id: accountMenu
-                                    y: more.height
-                                    MenuItem {
+                                    plain: true
+                                    FeMenuItem {
                                         text: qsTr("Rename")
                                         onTriggered: {
                                             nameDialog.provider = provider.modelData.provider
@@ -320,12 +317,12 @@ SettingsPage {
                                             nameDialog.open()
                                         }
                                     }
-                                    MenuItem {
+                                    FeMenuItem {
                                         text: qsTr("Sign in again")
                                         onTriggered: page.inTerminal(["omarchy", "agent", "account", "add", "--reauth", account.modelData.id, provider.modelData.provider])
                                     }
                                     MenuSeparator {}
-                                    MenuItem {
+                                    FeMenuItem {
                                         text: qsTr("Remove")
                                         onTriggered: confirm.ask({
                                             title: qsTr("Remove %1?").arg(account.modelData.label || account.modelData.id),
@@ -458,7 +455,7 @@ SettingsPage {
         title: qsTr("Sign in to another provider")
         description: qsTr("Gemini, Copilot, Cursor, or an API key for OpenRouter, DeepSeek and others. Their usage shows in the bar's agents panel.")
         keywords: "gemini copilot cursor openrouter deepseek api key provider sign in"
-        ComboBox {
+        AppComboBox {
             id: otherProvider
             Layout.preferredWidth: 220
             model: page.others

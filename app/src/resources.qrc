@@ -7,6 +7,8 @@
         <file alias="CompatProgramsPage.qml">CompatProgramsPage.qml</file>
         <file alias="CompatVersionsPage.qml">CompatVersionsPage.qml</file>
         <file alias="CompatibilityPage.qml">CompatibilityPage.qml</file>
+        <file alias="AppComboBox.qml">AppComboBox.qml</file>
+        <file alias="AppDialog.qml">AppDialog.qml</file>
         <file alias="ConfirmDialog.qml">ConfirmDialog.qml</file>
         <file alias="Desktop.qml">Desktop.qml</file>
         <file alias="DesktopWindow.qml">DesktopWindow.qml</file>
@@ -44,6 +46,7 @@
         <file alias="FileExplorer.qml">FileExplorer.qml</file>
         <file alias="Icon.qml">Icon.qml</file>
         <file alias="Icons.js">Icons.js</file>
+        <file alias="KeysDialog.qml">KeysDialog.qml</file>
         <file alias="LeftoversDialog.qml">LeftoversDialog.qml</file>
         <file alias="LinkCard.qml">LinkCard.qml</file>
         <file alias="NavItem.qml">NavItem.qml</file>

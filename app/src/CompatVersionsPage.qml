@@ -39,7 +39,7 @@ SettingsPage {
         title: qsTr("Version to use")
         description: qsTr("Latest follows new releases by itself. A version you pick stays until you change it.")
         keywords: "version latest pin pinned stay update"
-        ComboBox {
+        AppComboBox {
             Layout.preferredWidth: 260
             model: page.choices
             textRole: "label"

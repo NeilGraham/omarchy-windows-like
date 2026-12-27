@@ -43,7 +43,10 @@ Window {
     // The keyboard stays with the desktop while these are up (DesktopShell).
     readonly property bool menuOpen: itemMenus.opened || desktopMenu.visible || classicDesktopMenu.visible || binMenu.visible
     onMenuOpenChanged: if (!menuOpen) desktop.menuClosed()
-    readonly property bool typing: renaming !== "" || confirm.visible || shortcuts.busy || conflictDialog.visible
+    readonly property bool typing: renaming !== ""
+    // Dialogs are windows of their own (AppDialog), with the keyboard themselves.
+    readonly property bool dialogOpen: confirm.visible || shortcuts.busy || conflictDialog.visible
+    onDialogOpenChanged: if (dialogOpen) desktop.letGo()
     // Dragging too: the keys held say whether it copies or moves, and Esc stops it.
     readonly property bool busy: typing || menuOpen || explorer.drag.active
     onBusyChanged: {
@@ -503,12 +506,8 @@ Window {
     readonly property alias shortcuts: shortcuts
     FeShortcuts {
         id: shortcuts
-        // By what was clicked: a window may be over the middle.
-        wizardNear: win.menuPoint
-        questionNear: win.dragFrom
         onMade: path => win.placeNew(path, true)
         onFailed: message => win.message = message
-        onReturned: desktop.takeKeyboard(win)
     }
     FeConflictDialog { id: conflictDialog }
     FeDragSource { id: dragSource }

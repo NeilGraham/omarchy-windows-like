@@ -244,12 +244,9 @@ SettingsPage {
 
     // ---------- Rename ----------
 
-    Dialog {
+    AppDialog {
         id: renameDialog
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        width: Math.min(460, parent ? parent.width - 32 : 460)
+        wide: 460
         title: qsTr("Rename your PC")
         // The rule Omarchy's installer and omarchy-setup-hostname hold names to.
         readonly property bool valid: /^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(nameField.text)

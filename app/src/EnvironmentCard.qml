@@ -76,7 +76,7 @@ SettingsCard {
         Layout.fillWidth: true
         spacing: 12
         Label { text: qsTr("Layer"); opacity: 0.8 }
-        ComboBox {
+        AppComboBox {
             Layout.fillWidth: true
             Layout.maximumWidth: 260
             enabled: !card.running && !compat.busy
@@ -88,7 +88,7 @@ SettingsCard {
             onActivated: if (currentValue !== card.environment.layer) compat.setEnvironment(card.name, "layer", currentValue)
         }
         Label { text: qsTr("Version"); opacity: 0.8 }
-        ComboBox {
+        AppComboBox {
             Layout.fillWidth: true
             Layout.maximumWidth: 260
             enabled: !card.running && !compat.busy

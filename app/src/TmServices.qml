@@ -74,29 +74,30 @@ Item {
             }
             onMenuRequested: (row, item, x, y) => {
                 page.target = row
-                menu.popup(item, x, y)
+                menu.openAt(item, x, y)
             }
         }
     }
 
-    Menu {
+    FeMenu {
         id: menu
-        MenuItem {
-            enabled: page.target.running !== true
+        plain: true
+        FeMenuItem {
+            allowed: page.target.running !== true
             text: qsTr("Start")
             onTriggered: page.act(page.target, "start")
         }
-        MenuItem {
-            enabled: page.target.running === true
+        FeMenuItem {
+            allowed: page.target.running === true
             text: qsTr("Stop")
             onTriggered: page.act(page.target, "stop")
         }
-        MenuItem {
+        FeMenuItem {
             text: qsTr("Restart")
             onTriggered: page.act(page.target, "restart")
         }
         MenuSeparator {}
-        MenuItem {
+        FeMenuItem {
             text: qsTr("Search online")
             onTriggered: win.searchOnline(page.target.name)
         }

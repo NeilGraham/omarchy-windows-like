@@ -3,8 +3,10 @@
 #include <QObject>
 #include <QPointer>
 #include <QRect>
+#include <QSet>
 
 class QQuickItem;
+class QQuickWindow;
 class QWindow;
 
 // Where a menu in a window of its own (Popup.Window) opens, on Wayland.
@@ -21,6 +23,8 @@ class QWindow;
 // the desktop's later, use it. Elsewhere than Wayland it does nothing.
 class PopupPlacer : public QObject {
     Q_OBJECT
+    // A dialog (AppDialog) is open: Esc and the like are its own.
+    Q_PROPERTY(bool dialogOpen READ dialogOpen NOTIFY dialogOpenChanged)
 
 public:
     explicit PopupPlacer(QObject *parent = nullptr);
@@ -33,9 +37,20 @@ public:
     // `over` the line's end and `up` above its top by that much.
     Q_INVOKABLE void expectBeside(QQuickItem *line, qreal over = 0, qreal up = 0);
 
+    // A dialog's window (AppDialog), by an item in it: this size and no other.
+    Q_INVOKABLE void holdSize(QQuickItem *inside, qreal width, qreal height);
+
+    bool dialogOpen() const { return !m_dialogs.isEmpty(); }
+
     bool eventFilter(QObject *watched, QEvent *event) override;
 
+signals:
+    void dialogOpenChanged();
+
 private:
+    void expectUnderBox(QQuickWindow *window);
+    void setDialog(QObject *window, bool open);
+    QSet<QObject *> m_dialogs;
     QRect m_rect;
-    bool m_pending = false, m_beside = false;
+    bool m_pending = false, m_beside = false, m_under = false;
 };

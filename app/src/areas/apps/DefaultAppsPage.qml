@@ -160,7 +160,7 @@ SettingsPage {
             iconPath: modelData.icon
             title: modelData.title
             description: modelData.types.join(", ")
-            ComboBox {
+            AppComboBox {
                 Layout.preferredWidth: 240
                 enabled: kindCard.choices.length > 0
                 model: kindCard.choices

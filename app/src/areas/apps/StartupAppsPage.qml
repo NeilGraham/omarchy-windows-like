@@ -65,7 +65,7 @@ SettingsPage {
     RowLayout {
         Layout.topMargin: 8
         Label { text: qsTr("Sort by:"); opacity: 0.7 }
-        ComboBox {
+        AppComboBox {
             Layout.preferredWidth: 150
             model: [{ value: "name", label: qsTr("Name") }, { value: "status", label: qsTr("Status") }]
             textRole: "label"
