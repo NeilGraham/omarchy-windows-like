@@ -1574,6 +1574,7 @@ ApplicationWindow {
 
                     FeFolderView {
                         id: folderView
+                        menuOpen: win.popupOpen
                         anchors.fill: parent
                         anchors.topMargin: 4
                         visible: win.atFolder

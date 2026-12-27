@@ -24,6 +24,19 @@ FocusScope {
     property string currentPath: ""
     property string anchorPath: ""
     property string renaming: ""
+    // A menu is open or still fading out (FileExplorer's popupOpen).
+    property bool menuOpen: false
+    // Renaming was chosen from a menu that isn't gone yet. As it goes it gives
+    // the keys back to the files, which is not the user leaving the name.
+    property bool renamingFromMenu: false
+    onMenuOpenChanged: if (!menuOpen) Qt.callLater(menuGone)
+    function menuGone() {
+        if (!renamingFromMenu || menuOpen)
+            return
+        renamingFromMenu = false
+        if (renaming !== "")
+            renameField.forceActiveFocus()
+    }
     property int hoverIndex: -1
     readonly property string hoverPath: hoverIndex >= 0 && folder.count > 0 ? folder.pathAt(hoverIndex) : ""
     readonly property bool searchMode: folder.search !== ""
@@ -371,6 +384,7 @@ FocusScope {
         selectPaths([path])
         activeView.positionViewAtIndex(i, ItemView.Contain)
         renaming = path
+        renamingFromMenu = menuOpen
         Qt.callLater(placeRename)
     }
 
@@ -1355,6 +1369,8 @@ FocusScope {
                 z: 20
                 font.pixelSize: 13
                 selectByMouse: true
+                // (Still selected when the keys come back from a menu.)
+                persistentSelection: true
                 topPadding: 4
                 bottomPadding: 4
                 Material.containerStyle: Material.Outlined
@@ -1362,7 +1378,7 @@ FocusScope {
                 Keys.onReturnPressed: fv.finishRename(true)
                 Keys.onEnterPressed: fv.finishRename(true)
                 Keys.onEscapePressed: fv.finishRename(false)
-                onActiveFocusChanged: if (!activeFocus && fv.renaming !== "") fv.finishRename(true)
+                onActiveFocusChanged: if (!activeFocus && fv.renaming !== "" && !fv.renamingFromMenu) fv.finishRename(true)
             }
         }
     }
