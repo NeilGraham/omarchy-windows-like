@@ -1,4 +1,5 @@
 #include "explorer.h"
+#include "remote.h"
 
 #include "desktopentry.h"
 #include "drives.h"
@@ -116,6 +117,8 @@ struct Walker {
 
     // items: files and links in it (itself, when it is one).
     static qint64 sizeOf(const QString &path, qint64 *items = nullptr) {
+        if (Remote::is(path))
+            return Remote::measure(path, items);
         struct stat st{};
         if (::lstat(QFile::encodeName(path).constData(), &st) != 0)
             return 0;
@@ -195,6 +198,8 @@ struct Walker {
     bool copyTree(const QString &from, const QString &to, bool replace) {
         if (cancelled())
             return false;
+        if (Remote::is(from) || Remote::is(to))
+            return Remote::copy(job, from, to, replace);
         const QFileInfo info(from);
         at(info.fileName());
         if (info.isSymLink()) {
@@ -251,6 +256,8 @@ struct Walker {
     bool removeTree(const QString &path) {
         if (cancelled())
             return false;
+        if (Remote::is(path))
+            return Remote::remove(job, path);
         const QFileInfo info(path);
         at(info.fileName());
         if (info.isDir() && !info.isSymLink()) {
@@ -273,6 +280,11 @@ struct Walker {
     }
 
     static qint64 countTree(const QString &path) {
+        if (Remote::is(path)) {
+            qint64 all = 0;
+            Remote::measure(path, nullptr, &all);
+            return all;
+        }
         qint64 n = 1;
         if (QFileInfo(path).isDir() && !QFileInfo(path).isSymLink()) {
             QDirIterator it(path, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
@@ -309,14 +321,16 @@ struct Walker {
             else
                 QFile::remove(to);
         }
+        // To or from a network drive (or between two) nothing can be renamed.
+        const bool apart = Remote::mountOf(from) != Remote::mountOf(to);
         qint64 items = 0;
-        const qint64 size = sizeOf(from, &items);
-        if (::rename(QFile::encodeName(from).constData(), QFile::encodeName(to).constData()) == 0) {
+        const qint64 size = apart ? 0 : sizeOf(from, &items);
+        if (!apart && ::rename(QFile::encodeName(from).constData(), QFile::encodeName(to).constData()) == 0) {
             job.done += size;
             job.itemsDone += items;
             return true;
         }
-        if (errno != EXDEV) {
+        if (!apart && errno != EXDEV) {
             fail(QObject::tr("Couldn't move %1: %2").arg(QFileInfo(from).fileName(), QString::fromLocal8Bit(std::strerror(errno))));
             return false;
         }
@@ -560,11 +574,19 @@ QString Explorer::parentOf(const QString &path) const {
 }
 
 QString Explorer::nameOf(const QString &path) const {
+    // A network drive's own folder is called after its server.
+    if (const QString mount = Remote::mountOf(path); !mount.isEmpty() && clean(path) == mount) {
+        for (const QString &pair : QFileInfo(mount).fileName().section(':', 1).split(','))
+            if (pair.startsWith("host=") || pair.startsWith("server="))
+                return QUrl::fromPercentEncoding(pair.section('=', 1).toUtf8());
+    }
     const QString c = clean(path);
     return c == "/" ? QStringLiteral("/") : QFileInfo(c).fileName();
 }
 
 bool Explorer::isDir(const QString &path) const { return QFileInfo(path).isDir(); }
+bool Explorer::isRemote(const QString &path) const { return Remote::is(path); }
+
 bool Explorer::exists(const QString &path) const { return QFileInfo(path).exists() || QFileInfo(path).isSymLink(); }
 QString Explorer::formatSize(qint64 bytes) const { return Drives::formatSize(bytes); }
 
@@ -682,11 +704,20 @@ bool Explorer::clipboardCut() const {
 QStringList Explorer::pasteConflicts(const QString &folder) const {
     QStringList out;
     const QString dir = clean(folder);
+    // A server is asked once, not for each.
+    QSet<QString> there;
+    if (Remote::is(dir)) {
+        QList<Remote::Item> items;
+        QString error;
+        Remote::list(dir, &items, &error);
+        for (const Remote::Item &item : std::as_const(items))
+            there.insert(item.name);
+    }
     for (const QString &path : clipboardPaths()) {
         const QFileInfo info(path);
         if (info.absolutePath() == dir)
             continue;
-        if (QFileInfo::exists(dir + "/" + info.fileName()))
+        if (Remote::is(dir) ? there.contains(info.fileName()) : QFileInfo::exists(dir + "/" + info.fileName()))
             out << info.fileName();
     }
     return out;

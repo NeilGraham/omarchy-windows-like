@@ -434,6 +434,24 @@ Omarchy's.
   Explorer closed, and the desktop has it too. A folder can't go into itself. **Delete** moves to
   the Recycle Bin, and **Shift + Delete** asks,
   then deletes outright, as does anything on a drive without a trash.
+- **Network drives.** Right-click This PC (at the left, or between its drives)
+  and *Add a network drive…*: **SFTP** with an SSH host from `~/.ssh/config` (its
+  key, user and port come with it) or a server, user name and password, and
+  **FTP**, plain or with TLS. A saved password is in the login keyring; without
+  one it is asked for on connecting. They are kept in
+  `~/.config/omarchy-windows-like/network-drives.json`, never with a password,
+  and are under *Network locations* whether connected or not; their right-click
+  menu connects, disconnects, changes and removes them. gvfs connects them, so
+  other programs open files there too. Copying goes with many requests under
+  way, small files several at once, and a big one gets its name on the server
+  only once it is whole. (Pausing an SFTP upload starts the file it is at over;
+  the rest go on from where they were.)
+- **The tree at the left.** Each drive, and each folder in it, opens to its
+  folders with the arrow before it or a double click; a right-click has Open in
+  new tab, Pin to Quick access and the rest, and files can be dropped on any.
+  What is open is kept for next time.
+- **Archives** being made or extracted are in the same window as copies, with
+  Pause and Cancel.
 - **Undo and redo** (Ctrl + Z, Ctrl + Y, and *Undo Move* and the like in the
   right-click menu of a folder's or the desktop's empty space): moves, copies,
   renames, new things and deletes, the last 50 of the window they were done in
@@ -816,6 +834,8 @@ python -I tests/test_nautilus_extension.py   # the Nautilus extension alone (bin
 python -I tests/test_folio_plugin.py         # the Folio plugin alone (bin/test runs it too)
 python -I tests/onscreen.py [pages|files|taskmanager|explorer|all] [folder]   # screenshots from a real compositor, see below
 python -I tests/dialogs_onscreen.py ../native/drag-events/drag-events.so [folder]   # every kind of dialog (AppDialog.qml): a window of its own, in the middle of its app, in front; and drop-downs
+python -I tests/network_drives.py [test...]   # network drives against an SFTP and an FTP server of the test's own, every file compared
+python -I tests/network_onscreen.py [folder]   # the same in File Explorer: added, signed in to, copied from and to
 python -I tests/transfer_onscreen.py [folder] [theme folder]   # the window for files being copied, File Explorer's and the desktop's
 python -I tests/explorer_tabs.py [folder] [theme]   # File Explorer's tabs with a real pointer and keyboard, in the same kind of compositor
 ```

@@ -9,8 +9,8 @@
 #include <QQuickWindow>
 #include <cmath>
 
-FileTransfer::FileTransfer(Explorer *explorer, QQmlEngine *engine, QObject *parent)
-    : QObject(parent), m_explorer(explorer), m_engine(engine) {
+FileTransfer::FileTransfer(Explorer *explorer, FileActions *actions, QQmlEngine *engine, QObject *parent)
+    : QObject(parent), m_explorer(explorer), m_actions(actions), m_engine(engine) {
     m_details = explorer->setting("transfer/details", false).toBool();
     // Nothing for what is over at once.
     m_soon.setSingleShot(true);
@@ -18,12 +18,60 @@ FileTransfer::FileTransfer(Explorer *explorer, QQmlEngine *engine, QObject *pare
     connect(&m_soon, &QTimer::timeout, this, &FileTransfer::show);
     connect(explorer, &Explorer::jobChanged, this, &FileTransfer::sample);
     // The next in line starts right after: the window stays for it.
-    connect(explorer, &Explorer::jobFinished, this, [this] {
+    auto over = [this] {
         QTimer::singleShot(0, this, [this] {
-            if (!m_explorer->busy())
+            if (!job())
                 hide();
         });
-    });
+    };
+    connect(explorer, &Explorer::jobFinished, this, over);
+    // An archive being made or opened, too.
+    if (actions) {
+        connect(actions, &FileActions::jobChanged, this, &FileTransfer::sample);
+        connect(actions, &FileActions::finished, this, over);
+    }
+}
+
+std::shared_ptr<Explorer::Job> FileTransfer::job() const {
+    if (auto job = m_explorer->job())
+        return job;
+    return m_actions ? m_actions->job() : nullptr;
+}
+
+double FileTransfer::part() const {
+    if (m_explorer->job())
+        return m_explorer->jobProgress();
+    const auto job = this->job();
+    if (!job || job->total <= 0)
+        return -1;
+    return std::clamp(double(job->done) / double(job->total), 0.0, 1.0);
+}
+
+bool FileTransfer::paused() const {
+    const auto job = this->job();
+    return job && job->paused;
+}
+
+void FileTransfer::togglePause() {
+    if (m_explorer->job()) {
+        m_explorer->setPaused(!m_explorer->paused());
+    } else if (const auto job = this->job()) {
+        job->paused = !job->paused;
+        emit changed();
+    }
+}
+
+void FileTransfer::cancel() {
+    if (m_explorer->job())
+        m_explorer->cancelCurrent();
+    else if (const auto job = this->job())
+        job->cancel = true;
+}
+
+void FileTransfer::cancelAll() {
+    m_explorer->cancel();
+    if (const auto job = m_actions ? m_actions->job() : nullptr)
+        job->cancel = true;
 }
 
 FileTransfer::~FileTransfer() { delete m_window; }
@@ -36,15 +84,15 @@ void FileTransfer::setOver(QWindow *window) {
 
 // ---------- What it says ----------
 
-double FileTransfer::progress() const { return std::max(0.0, m_explorer->jobProgress()); }
+double FileTransfer::progress() const { return std::max(0.0, part()); }
 
 // 100% is for when it is.
 int FileTransfer::percent() const { return int(std::floor(progress() * 100)); }
 
-bool FileTransfer::counting() const { return m_explorer->jobProgress() < 0; }
+bool FileTransfer::counting() const { return part() < 0; }
 
 QString FileTransfer::name() const {
-    const auto job = m_explorer->job();
+    const auto job = this->job();
     if (!job)
         return {};
     QMutexLocker lock(&job->mutex);
@@ -52,7 +100,7 @@ QString FileTransfer::name() const {
 }
 
 QString FileTransfer::speedText() const {
-    const auto job = m_explorer->job();
+    const auto job = this->job();
     const double speed = paused() ? 0 : std::max(0.0, m_speed);
     if (job && job->kind == Explorer::Job::Delete)
         return tr("Speed: %1 items/s").arg(qRound64(speed));
@@ -79,7 +127,7 @@ QString FileTransfer::about(double seconds) {
 }
 
 QString FileTransfer::timeText() const {
-    const auto job = m_explorer->job();
+    const auto job = this->job();
     // A guess after a moment only: the first seconds say little.
     if (!job || counting() || m_running < 2000 || m_speed <= 0)
         return tr("Calculating...");
@@ -87,9 +135,14 @@ QString FileTransfer::timeText() const {
 }
 
 QString FileTransfer::itemsText() const {
-    const auto job = m_explorer->job();
+    const auto job = this->job();
     if (!job || counting())
         return tr("Calculating...");
+    // What is in an archive isn't known before it is out.
+    if (job->kind == Explorer::Job::Extract)
+        return m_explorer->formatSize(std::max<qint64>(0, job->total - job->done));
+    if (job->kind == Explorer::Job::Compress)
+        return tr("%1 (%2)").arg(QLocale().toString(qRound64(double(job->items) * (1 - progress()))), m_explorer->formatSize(std::max<qint64>(0, job->total - job->done)));
     const QString items = QLocale().toString(std::max<qint64>(0, job->items - job->itemsDone));
     if (job->kind == Explorer::Job::Delete)
         return items;
@@ -97,11 +150,11 @@ QString FileTransfer::itemsText() const {
 }
 
 QString FileTransfer::heading(const QString &linkColor) const {
-    const auto job = m_explorer->job();
+    const auto job = this->job();
     if (!job)
         return {};
     auto link = [&](const QString &path) {
-        QString name = QFileInfo(path).fileName();
+        QString name = m_explorer->nameOf(path);
         if (name.isEmpty())
             name = path;
         // Both have to fit on the line.
@@ -118,6 +171,10 @@ QString FileTransfer::heading(const QString &linkColor) const {
     const qint64 n = job->items > 0 ? job->items.load() : job->sources.size();
     const QString what = n == 1 ? tr("1 item") : tr("%1 items").arg(QLocale().toString(n));
     const QString to = link(job->folder), origin = link(from);
+    if (job->kind == Explorer::Job::Extract)
+        return tr("Extracting to %1").arg(to);
+    if (job->kind == Explorer::Job::Compress)
+        return tr("Compressing %1 in %2").arg(what, to);
     if (job->kind == Explorer::Job::Delete)
         return from.isEmpty() ? tr("Deleting %1").arg(what) : tr("Deleting %1 from %2").arg(what, origin);
     if (job->kind == Explorer::Job::Move)
@@ -139,7 +196,7 @@ QVariantList FileTransfer::graph() const {
 
 // With every jobChanged: a few times a second while a job runs.
 void FileTransfer::sample() {
-    const auto job = m_explorer->job();
+    const auto job = this->job();
     if (!job) {
         m_soon.stop();
         return;
@@ -190,7 +247,7 @@ void FileTransfer::setDetails(bool details) {
 }
 
 void FileTransfer::show() {
-    if (!m_explorer->busy() || !m_engine)
+    if (!job() || !m_engine)
         return;
     if (!m_window) {
         auto *context = new QQmlContext(m_engine->rootContext(), this);
@@ -231,7 +288,7 @@ void FileTransfer::hide() {
 bool FileTransfer::eventFilter(QObject *watched, QEvent *event) {
     // The File Explorer window is closed with files under way: they go on, and
     // this is what keeps the program running until they are there.
-    if (watched == m_over && event->type() == QEvent::Close && m_explorer->busy()) {
+    if (watched == m_over && event->type() == QEvent::Close && job()) {
         if (!m_window || !m_window->isVisible())
             show();
         if (m_window)

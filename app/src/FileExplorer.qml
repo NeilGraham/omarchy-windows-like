@@ -63,7 +63,7 @@ ApplicationWindow {
     readonly property string locationName: location === "home" ? qsTr("Home")
                                          : location === "thispc" ? qsTr("This PC")
                                          : atBin ? qsTr("Recycle Bin")
-                                         : location === explorer.home ? explorer.nameOf(location)
+                                         : driveAt(location, true) !== null && driveAt(location, true).place !== undefined ? driveAt(location, true).title
                                          : explorer.nameOf(location)
 
     // The window's settings, kept for next time.
@@ -90,7 +90,7 @@ ApplicationWindow {
     readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
     // A menu or a dialog has the keys while it is open.
     readonly property bool popupOpen: [newMenu, sortMenu, viewMenu, filterMenu, moreMenu, itemMenu, classicMenu, backgroundMenu, driveMenu,
-                                       navMenu, confirm, conflictDialog].some(p => p.visible) || address.menuOpen || tabStrip.menuOpen || binView.popupOpen || shortcuts.busy
+                                       navMenu, confirm, conflictDialog].some(p => p.visible) || pcMenu.visible || address.menuOpen || tabStrip.menuOpen || binView.popupOpen || shortcuts.busy || network.busy
     readonly property bool keysFree: !typing && !popupOpen
 
     readonly property var viewModes: [
@@ -228,7 +228,7 @@ ApplicationWindow {
     function go(target, record) {
         if (target === "")
             return
-        if (target !== "home" && target !== "thispc" && target !== "recycle-bin" && !explorer.isDir(target)) {
+        if (target !== "home" && target !== "thispc" && target !== "recycle-bin" && !explorer.isRemote(target) && !explorer.isDir(target)) {
             message = qsTr("%1 isn't there any more.").arg(target)
             return
         }
@@ -304,11 +304,13 @@ ApplicationWindow {
         for (const d of drives.drives.concat(drives.network)) {
             if (!d.mounted || !d.path)
                 continue
-            const inside = d.path === "/" ? path.startsWith("/") : path === d.path || path.startsWith(d.path + "/")
-            if (inside && (best === null || d.path.length > best.path.length))
+            // (A network drive opens at your own folder: its top is further up.)
+            const top = d.root || d.path
+            const inside = top === "/" ? path.startsWith("/") : path === top || path.startsWith(top + "/")
+            if (inside && (best === null || top.length > (best.root || best.path).length))
                 best = d
         }
-        return best !== null && (!exact || best.path === path) ? best : null
+        return best !== null && (!exact || (best.root || best.path) === path) ? best : null
     }
 
     readonly property var crumbs: {
@@ -325,7 +327,7 @@ ApplicationWindow {
             base = home
         } else {
             const d = driveAt(location, false)
-            base = d ? d.path : "/"
+            base = d ? d.root || d.path : "/"
             out = [{ label: qsTr("This PC"), target: "thispc", icon: FeIcons.pc },
                    { label: d ? d.title : "/", target: base }]
         }
@@ -399,6 +401,8 @@ ApplicationWindow {
     function openDrive(drive) {
         if (drive.mounted && drive.path)
             go(drive.path)
+        else if (drive.place !== undefined)
+            network.open(drive.place)
         else
             drives.mount(drive)
     }
@@ -802,7 +806,14 @@ ApplicationWindow {
             folder.reload()
             if (win.atFolder && made.length > 0 && made.every(p => explorer.parentOf(p) === win.folderPath))
                 folderView.selectPaths(made)
+            navPane.lookAgain(win.folderPath)
+            for (const parent of made.map(p => explorer.parentOf(p)).filter((p, i, all) => all.indexOf(p) === i))
+                navPane.lookAgain(parent)
         }
+    }
+    Connections {
+        target: explorer
+        function onChangeMade(change, from, to) { if (win.atFolder) navPane.lookAgain(win.folderPath) }
     }
 
     // Compressing and extracting: the archive or folder made, selected.
@@ -1019,6 +1030,7 @@ ApplicationWindow {
         Item_ { text: qsTr("Select none"); allowed: win.atFolder || win.atBin; onTriggered: (win.atBin ? binView : folderView).selectNone() }
         Item_ { text: qsTr("Invert selection"); allowed: win.atFolder || win.atBin; onTriggered: (win.atBin ? binView : folderView).invert() }
         MenuSeparator {}
+        Item_ { shown: network.available && !win.choosing; text: qsTr("Add a network drive…"); onTriggered: network.add() }
         Item_ { text: qsTr("Open in Terminal"); onTriggered: explorer.openTerminal(win.targetFolder()) }
         Item_ { shown: win.canOpenTabs; text: qsTr("New tab"); onTriggered: win.openTab("home") }
         Item_ { text: qsTr("New window"); onTriggered: explorer.openWindow(win.atFolder ? win.folderPath : win.location) }
@@ -1148,7 +1160,7 @@ ApplicationWindow {
         id: driveMenu
         property var drive: null
         Item_ {
-            text: driveMenu.drive && !driveMenu.drive.mounted ? qsTr("Mount and open") : qsTr("Open")
+            text: !driveMenu.drive || driveMenu.drive.mounted ? qsTr("Open") : driveMenu.drive.place !== undefined ? qsTr("Connect") : qsTr("Mount and open")
             font.bold: true
             onTriggered: win.openDrive(driveMenu.drive)
         }
@@ -1179,8 +1191,37 @@ ApplicationWindow {
             text: qsTr("Copy as path")
             onTriggered: explorer.copyText("\"" + driveMenu.drive.path + "\"")
         }
+        Item_ {
+            shown: driveMenu.drive !== null && driveMenu.drive.place !== undefined && driveMenu.drive.mounted === true
+            text: qsTr("Disconnect")
+            onTriggered: network.disconnect(driveMenu.drive.place)
+        }
+        Separator_ { shown: driveMenu.drive !== null && driveMenu.drive.place !== undefined }
+        Item_ { shown: driveMenu.drive !== null && driveMenu.drive.place !== undefined; text: qsTr("Change…"); onTriggered: network.edit(driveMenu.drive.place) }
+        Item_ { shown: driveMenu.drive !== null && driveMenu.drive.place !== undefined; text: qsTr("Remove from This PC…"); onTriggered: network.remove(driveMenu.drive.place) }
         MenuSeparator {}
-        Item_ { text: qsTr("Properties"); onTriggered: win.openInfo({ drive: driveMenu.drive }) }
+        Item_ { text: qsTr("Properties"); allowed: driveMenu.drive !== null && (driveMenu.drive.place === undefined || driveMenu.drive.mounted === true); onTriggered: win.openInfo({ drive: driveMenu.drive }) }
+    }
+
+    // This PC itself: a right-click between the drives, or on it at the left.
+    FeMenu {
+        id: pcMenu
+        FeMenuItem { shown: network.available && !win.choosing; text: qsTr("Add a network drive…"); iconPath: FeIcons.plus; onTriggered: network.add() }
+        FeMenuItem { shown: win.location !== "thispc"; text: qsTr("Open This PC"); iconPath: FeIcons.pc; onTriggered: win.go("thispc") }
+        FeMenuItem { text: qsTr("Refresh"); iconPath: FeIcons.refresh; hint: "F5"; onTriggered: win.refresh() }
+    }
+
+    FeNetwork {
+        id: network
+        onOpened: (id, path) => { if (location_() !== path) win.go(path) }
+        // What was on it isn't there now.
+        onClosed: root => {
+            if (win.location === root || win.location.startsWith(root + "/"))
+                win.go("thispc", false)
+            navPane.setOpen(root, false)
+        }
+        onFailed: message => win.message = message
+        function location_() { return win.location }
     }
 
     // Right-click in the navigation pane.
@@ -1193,6 +1234,11 @@ ApplicationWindow {
         Item_ { shown: navMenu.path !== ""; text: qsTr("Open in new window"); onTriggered: explorer.openWindow(navMenu.path) }
         Item_ { shown: navMenu.path !== ""; text: qsTr("Open in Terminal"); onTriggered: explorer.openTerminal(navMenu.path) }
         Item_ { shown: navMenu.entry !== null && navMenu.entry.type === "pin"; text: qsTr("Unpin from Quick access"); onTriggered: explorer.unpin(navMenu.path) }
+        Item_ {
+            shown: navMenu.entry !== null && navMenu.entry.type === "folder"
+            text: explorer.pinned.indexOf(navMenu.path) >= 0 ? qsTr("Unpin from Quick access") : qsTr("Pin to Quick access")
+            onTriggered: explorer.isPinned(navMenu.path) ? explorer.unpin(navMenu.path) : explorer.pin(navMenu.path)
+        }
         Item_ {
             shown: navMenu.entry !== null && navMenu.entry.type === "drive" && navMenu.entry.drive.removable === true && navMenu.entry.drive.mounted === true
             text: qsTr("Eject")
@@ -1486,12 +1532,30 @@ ApplicationWindow {
                     location: win.location
                     pcOpen: explorer.setting("view/thisPcOpen", true)
                     onPcOpenChanged: explorer.setSetting("view/thisPcOpen", pcOpen)
+                    showHidden: folder.showHidden
+                    onOpenChanged: paths => explorer.setSetting("view/openFolders", JSON.stringify(paths))
+                    Component.onCompleted: {
+                        let open = []
+                        try { open = JSON.parse(explorer.setting("view/openFolders", "[]")) } catch (e) { open = [] }
+                        for (const path of Array.isArray(open) ? open : [])
+                            setOpen(String(path), true)
+                    }
                     onGo: target => win.go(target)
                     onOpenDrive: drive => win.openDrive(drive)
                     onOpenedInTab: target => win.openTab(target, true)
                     onMenuRequested: (entry, x, y) => {
-                        if (entry.type === "separator" || entry.type === "network")
+                        if (entry.type === "separator")
                             return
+                        if (entry.type === "pc" || entry.type === "network") {
+                            pcMenu.openAt(navPane, x, y)
+                            return
+                        }
+                        // A network drive kept here has its own (Connect, Change…).
+                        if (entry.type === "drive" && entry.drive.place !== undefined) {
+                            driveMenu.drive = entry.drive
+                            driveMenu.openAt(navPane, x, y)
+                            return
+                        }
                         if (entry.type === "bin") {
                             binView.openBinMenu(navPane, x, y, true)
                             return
@@ -1555,6 +1619,9 @@ ApplicationWindow {
                             driveMenu.drive = drive
                             driveMenu.openAt(pcView, x, y)
                         }
+                        canAdd: network.available && !win.choosing
+                        onAddNetwork: network.add()
+                        onBackgroundMenuRequested: (x, y) => pcMenu.openAt(pcView, x, y)
                     }
 
                     FeRecycleBin {
@@ -1767,6 +1834,12 @@ ApplicationWindow {
                         const selected = qsTr("%n item(s) selected", "", win.selection.length)
                         return files.length > 0 ? selected + "  " + explorer.formatSize(bytes) : selected
                     }
+                }
+                Label {
+                    visible: folder.loading
+                    font.pixelSize: 12
+                    opacity: 0.75
+                    text: qsTr("Waiting for the server…")
                 }
                 Label {
                     visible: folder.searching || folder.searchLimited

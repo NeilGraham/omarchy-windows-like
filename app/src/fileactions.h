@@ -1,9 +1,12 @@
 #pragma once
 
+#include "explorer.h"
+
 #include <QHash>
 #include <QObject>
 #include <QProcess>
 #include <QStringList>
+#include <QTimer>
 #include <QVariantList>
 
 class Shortcuts;
@@ -51,6 +54,8 @@ public:
     QStringList startPins() const;
     bool busy() const { return m_archive.state() != QProcess::NotRunning; }
     QString busyText() const { return m_busyText; }
+    // The archive being made or opened, for FileTransfer's window; or null.
+    std::shared_ptr<Explorer::Job> job() const { return m_job; }
     Shortcuts *shortcuts() const { return m_shortcuts; }
     QObject *shortcutsObject() const;
 
@@ -125,6 +130,8 @@ signals:
     void favoritesChanged();
     void startPinsChanged();
     void busyChanged();
+    // How far it is, a few times a second.
+    void jobChanged();
     // Compressing or extracting is done: what it made, or what went wrong.
     void finished(const QString &error, const QStringList &made);
 
@@ -144,7 +151,12 @@ private:
 
     Tools m_tools;
     Shortcuts *m_shortcuts;
+    void startArchive(const QStringList &arguments, Explorer::Job::Kind kind, const QStringList &sources);
+    void followArchive();
     QProcess m_archive;
+    QTimer m_follow;
+    std::shared_ptr<Explorer::Job> m_job;
+    bool m_stopped = false; // held with SIGSTOP
     QString m_busyText, m_made;
     QList<QStringList> m_ran;
     mutable QList<Entry> m_entries;

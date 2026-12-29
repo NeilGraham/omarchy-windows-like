@@ -83,6 +83,8 @@ public:
     Q_INVOKABLE QString nameOf(const QString &path) const;
     Q_INVOKABLE bool isDir(const QString &path) const;
     Q_INVOKABLE bool exists(const QString &path) const;
+    // On a network drive: asking after it takes a trip to the server.
+    Q_INVOKABLE bool isRemote(const QString &path) const;
     Q_INVOKABLE QString formatSize(qint64 bytes) const;
 
     // Opening
@@ -174,7 +176,7 @@ signals:
 
 public:
     struct Job {
-        enum Kind { Copy, Move, Delete } kind = Copy;
+        enum Kind { Copy, Move, Delete, Extract, Compress } kind = Copy;
         QStringList sources;
         QString folder, policy;
         // Bytes (things, for a delete), and files and links.

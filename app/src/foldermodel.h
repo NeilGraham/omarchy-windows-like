@@ -50,6 +50,8 @@ class FolderModel : public QAbstractListModel {
     // Entries before the filter: "3 of 40 items" when a filter hides some.
     Q_PROPERTY(int unfilteredCount READ unfilteredCount NOTIFY countChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    // A network drive hasn't answered yet.
+    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
 
 public:
     enum Role {
@@ -125,6 +127,7 @@ public:
     int count() const { return int(m_rows.size()); }
     int unfilteredCount() const { return int(m_all.size()); }
     QString error() const { return m_error; }
+    bool loading() const { return m_loading; }
 
     // The row's fields as a map (for menus and Properties), or {} past the end.
     Q_INVOKABLE QVariantMap get(int row) const;
@@ -172,9 +175,16 @@ signals:
     void errorChanged();
     // After a different folder is listed (not after a reload of the same).
     void listed();
+    void loadingChanged();
+    // What a network drive took its time to say (loading) is here.
+    void arrived();
 
 private:
     void list(bool samePath);
+    void listRemote(bool samePath);
+    void setLoading(bool loading);
+    int m_asked = 0;
+    bool m_loading = false;
     void applyRows(QList<Entry> rows, bool keepPlace);
     QList<Entry> filtered(const QList<Entry> &entries) const;
     void sortEntries(QList<Entry> &entries) const;

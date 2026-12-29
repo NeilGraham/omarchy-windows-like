@@ -3,6 +3,7 @@
 #include "desktopentry.h"
 #include "drives.h"
 #include "foldergroups.h"
+#include "remote.h"
 
 #include <QCollator>
 #include <QDir>
@@ -12,6 +13,11 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QMutex>
+#include <QPointer>
+#include <QCoreApplication>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 #include <pwd.h>
 #include <sys/stat.h>
 
@@ -224,6 +230,37 @@ FolderModel::Entry FolderModel::entryFor(const QFileInfo &info, const QMimeDatab
     e.kind = kindOf(e.mime, e.dir);
     return e;
 }
+
+namespace {
+// The same from what a server says: by its name alone, as looking into it
+// would fetch it, and with no picture of it either.
+FolderModel::Entry entryForRemote(const Remote::Item &item, const QString &folder, const QMimeDatabase &mimes) {
+    FolderModel::Entry e;
+    e.name = item.name;
+    e.path = folder + "/" + item.name;
+    e.link = item.link;
+    e.dir = item.dir;
+    e.hidden = item.name.startsWith('.');
+    e.modified = item.modified;
+    e.created = item.created;
+    e.uid = item.uid;
+    e.mode = item.mode;
+    if (e.dir) {
+        e.mime = "inode/directory";
+        e.typeText = FolderModel::tr("File folder");
+    } else {
+        e.suffix = QFileInfo(item.name).suffix();
+        const QMimeType type = mimes.mimeTypeForFile(item.name, QMimeDatabase::MatchExtension);
+        e.mime = type.name();
+        e.typeText = type.comment();
+        if (e.typeText.isEmpty() || type.isDefault())
+            e.typeText = e.suffix.isEmpty() ? FolderModel::tr("File") : FolderModel::tr("%1 File").arg(e.suffix.toUpper());
+        e.size = item.size;
+    }
+    e.kind = FolderModel::kindOf(e.mime, e.dir);
+    return e;
+}
+} // namespace
 
 QString FolderModel::kindOf(const QString &mime, bool dir) {
     if (dir)
@@ -512,6 +549,77 @@ void FolderModel::setError(const QString &error) {
     emit errorChanged();
 }
 
+// A network drive's folder, on a thread of its own. Most answer in a moment,
+// which is waited for (what asked for the list goes on with it: a new folder
+// is there to be named); one that doesn't comes when it comes, and the window
+// says so meanwhile.
+void FolderModel::listRemote(bool samePath) {
+    struct Answer {
+        std::mutex mutex;
+        std::condition_variable ready;
+        bool done = false, late = false;
+        QList<Remote::Item> items;
+        QString error;
+    };
+    auto answer = std::make_shared<Answer>();
+    const int asked = ++m_asked;
+    const QString path = m_path;
+    auto take = [this, path, samePath](Answer &from, bool late) {
+        setError(from.error.isEmpty() ? QString() : tr("This folder can't be shown: %1").arg(from.error));
+        QList<Entry> entries;
+        entries.reserve(from.items.size());
+        for (const Remote::Item &item : std::as_const(from.items))
+            entries << entryForRemote(item, path, m_mimes);
+        m_all = entries;
+        applyRows(filtered(m_all), samePath);
+        if (late)
+            emit arrived();
+    };
+    // (Left to itself: a server that is gone can keep it for minutes.)
+    std::thread([answer, path, guard = QPointer<FolderModel>(this), asked, take] {
+        QList<Remote::Item> items;
+        QString error;
+        Remote::list(path, &items, &error);
+        bool late;
+        {
+            std::lock_guard lock(answer->mutex);
+            answer->items = std::move(items);
+            answer->error = error;
+            answer->done = true;
+            late = answer->late;
+        }
+        answer->ready.notify_one();
+        if (late && qApp)
+            QMetaObject::invokeMethod(qApp, [answer, guard, asked, take] {
+                if (!guard || guard->m_asked != asked)
+                    return;
+                guard->setLoading(false);
+                take(*answer, true);
+            }, Qt::QueuedConnection);
+    }).detach();
+    std::unique_lock lock(answer->mutex);
+    if (answer->ready.wait_for(lock, std::chrono::milliseconds(samePath ? 600 : 300), [&] { return answer->done; })) {
+        setLoading(false);
+        take(*answer, false);
+        return;
+    }
+    answer->late = true;
+    lock.unlock();
+    setError({});
+    setLoading(true);
+    if (!samePath) {
+        m_all.clear();
+        applyRows({}, false);
+    }
+}
+
+void FolderModel::setLoading(bool loading) {
+    if (loading == m_loading)
+        return;
+    m_loading = loading;
+    emit loadingChanged();
+}
+
 void FolderModel::list(bool samePath) {
     QStringList stale;
     for (const QString &watched : m_watcher.directories())
@@ -519,6 +627,12 @@ void FolderModel::list(bool samePath) {
             stale << watched;
     if (!stale.isEmpty())
         m_watcher.removePaths(stale);
+    if (Remote::is(m_path)) {
+        listRemote(samePath);
+        return;
+    }
+    ++m_asked; // what a server still owes is not wanted any more
+    setLoading(false);
     QList<Entry> entries;
     const QFileInfo folder(m_path);
     if (m_path.isEmpty()) {

@@ -30,6 +30,8 @@
 #include "recyclebin.h"
 #include "undohistory.h"
 #include "filetransfer.h"
+#include "foldertree.h"
+#include "networkdrives.h"
 #include "launcherprogress.h"
 #include "desktopentry.h"
 #include "runbox.h"
@@ -359,7 +361,7 @@ private slots:
         Theme theme(SRCDIR "/data");
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("theme", &theme);
-        FileTransfer transfer(&explorer, &engine);
+        FileTransfer transfer(&explorer, nullptr, &engine);
         QSignalSpy done(&explorer, &Explorer::jobFinished);
         QStringList files;
         for (int i = 0; i < 6; ++i) {
@@ -413,6 +415,109 @@ private slots:
         QCOMPARE(FileTransfer::about(1500), QString("About 25 minutes"));
         QCOMPARE(FileTransfer::about(3600 * 2 + 60 * 5), QString("About 2 hours and 5 minutes"));
         QCOMPARE(LauncherProgress::message(true, 0.5, false, true).arguments()[1].toMap().value("progress-state").toString(), QString("paused"));
+    }
+
+    // Making and opening an archive: how far it is, held and given up.
+    void archivesInTheTransferWindow()
+    {
+        if (QStandardPaths::findExecutable("bsdtar").isEmpty())
+            QSKIP("bsdtar isn't installed");
+        QTemporaryDir dir;
+        FileActions::Tools tools;
+        tools.settingsFile = dir.filePath("s.ini");
+        tools.bsdtar = QStandardPaths::findExecutable("bsdtar");
+        FileActions actions(tools);
+        QByteArray noise(4 << 20, Qt::Uninitialized);
+        QRandomGenerator(3).fillRange(reinterpret_cast<quint32 *>(noise.data()), noise.size() / 4);
+        QByteArray big;
+        for (int i = 0; i < 40; ++i)
+            big += noise;
+        write(dir.filePath("Work/big.bin"), big);
+        write(dir.filePath("Work/note.txt"), "note");
+        QSignalSpy done(&actions, &FileActions::finished);
+        actions.compress({dir.filePath("Work")}, "zip");
+        QVERIFY(actions.job());
+        QTRY_VERIFY(!actions.job() || actions.job()->done > 0);
+        QVERIFY(actions.job());
+        actions.job()->paused = true;
+        QTest::qWait(400);
+        QVERIFY(actions.job());
+        const qint64 at = actions.job()->done;
+        QTest::qWait(500);
+        QVERIFY(done.isEmpty());
+        QCOMPARE(actions.job()->done.load(), at);
+        QVERIFY(at < actions.job()->total);
+        QCOMPARE(actions.job()->items.load(), 2);
+        actions.job()->paused = false;
+        QVERIFY(done.wait(60000));
+        QCOMPARE(done.first().at(0).toString(), QString());
+        const QString zip = done.first().at(1).toStringList().value(0);
+        QVERIFY(QFile::exists(zip));
+        // Given up: no half of it is left.
+        actions.compress({dir.filePath("Work")}, "zip");
+        QTRY_VERIFY(!actions.job() || actions.job()->done > 0);
+        QVERIFY(actions.job());
+        actions.job()->cancel = true;
+        QVERIFY(done.wait(5000));
+        QCOMPARE(done.last().at(0).toString(), QString());
+        QCOMPARE(QDir(dir.path()).entryList({"*.zip"}, QDir::Files).size(), 1);
+        // And out of it again.
+        actions.extract(zip);
+        QVERIFY(done.wait(60000));
+        const QString out = done.last().at(1).toStringList().value(0);
+        QCOMPARE(readBytes(out + "/Work/note.txt"), QByteArray("note"));
+        QCOMPARE(QFileInfo(out + "/Work/big.bin").size(), big.size());
+    }
+
+    // The tree at the left, and SSH hosts, as they are read.
+    void theTreeAndTheSshHosts()
+    {
+        QTemporaryDir dir;
+        QDir().mkpath(dir.filePath("b/inner"));
+        QDir().mkpath(dir.filePath("a10"));
+        QDir().mkpath(dir.filePath("a2/.only hidden"));
+        QDir().mkpath(dir.filePath(".hidden"));
+        write(dir.filePath("file.txt"));
+        FolderTree tree;
+        QSignalSpy listed(&tree, &FolderTree::listed);
+        tree.open(dir.path(), false);
+        QTRY_COMPARE(listed.count(), 1);
+        QStringList seen;
+        for (const QVariant &f : listed.first().at(1).toList())
+            seen << f.toMap().value("name").toString() + (f.toMap().value("folders").toBool() ? "+" : "");
+        QCOMPARE(seen, (QStringList{"a2", "a10", "b+"}));
+        // One made there shows by itself; and gone is said.
+        QDir(dir.path()).mkdir("new");
+        QTRY_COMPARE(listed.count(), 2);
+        QCOMPARE(listed.last().at(1).toList().size(), 4);
+        tree.open(dir.filePath("nowhere"), false);
+        QTRY_COMPARE(listed.count(), 3);
+        QCOMPARE(listed.last().at(2).toBool(), false);
+
+        write(dir.filePath("more"), "Host extra\n  Port 2200\n");
+        write(dir.filePath("config"), "Host home\n  HostName 10.0.0.2\n  User me\nHost *.lan !x two \"three\"\n  User=you\nHost *\n  User all\nInclude " + dir.filePath("mo*").toUtf8() + "\n");
+        QStringList hosts;
+        for (const QVariant &h : NetworkDrives::parseSshConfig(dir.filePath("config")))
+            hosts << h.toMap().value("name").toString() + "=" + h.toMap().value("detail").toString();
+        QCOMPARE(hosts, (QStringList{"home=me@10.0.0.2", "two=you@two", "three=you@three", "extra=extra:2200"}));
+
+        // Kept and changed; an address given whole is taken apart.
+        NetworkDrives drives(dir.filePath("drives.json"));
+        const QString id = drives.save({{"protocol", "sftp"}, {"host", "sftp://bob@example.com:2222/srv/files"}});
+        QCOMPARE(NetworkDrives::uriOf(drives.place(id)), QString("sftp://bob@example.com:2222/"));
+        QCOMPARE(drives.place(id).value("folder").toString(), QString("/srv/files"));
+        QCOMPARE(drives.save({{"protocol", "ftp"}, {"host", " "}}), QString());
+        QVERIFY(!drives.problem().isEmpty());
+        QCOMPARE(drives.save({{"protocol", "ftp"}, {"host", "-oProxyCommand=x"}}), QString());
+        QCOMPARE(drives.places().size(), 1);
+        // Not connected: among the drives all the same; connected, in its place.
+        QVariantList merged = drives.merge({});
+        QCOMPARE(merged.size(), 1);
+        QCOMPARE(merged.first().toMap().value("mounted").toBool(), false);
+        merged = drives.merge({QVariantMap{{"id", "sftp:host=example.com,port=2222,user=bob"}}, QVariantMap{{"id", "sftp:host=other"}}});
+        QCOMPARE(merged.size(), 2);
+        QCOMPARE(merged.first().toMap().value("mounted").toBool(), true);
+        QVERIFY(merged.first().toMap().value("path").toString().endsWith("/sftp:host=example.com,port=2222,user=bob/srv/files"));
     }
 
     void theClipboardAndWhatIsThereAlready()

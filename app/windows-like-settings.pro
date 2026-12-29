@@ -14,6 +14,7 @@ HEADERS += \
     src/fileactions.h \
     src/filedrag.h \
     src/filetransfer.h \
+    src/remote.h src/networkdrives.h src/foldertree.h \
     src/popupplacer.h \
     src/filechooser.h \
     src/filemanager.h \
@@ -49,6 +50,7 @@ SOURCES += \
     src/fileactions.cpp \
     src/filedrag.cpp \
     src/filetransfer.cpp \
+    src/remote.cpp src/networkdrives.cpp src/foldertree.cpp \
     src/popupplacer.cpp \
     src/filechooser.cpp \
     src/filemanager.cpp \
@@ -74,6 +76,9 @@ SOURCES += \
 
 # The desktop's windows on the layer-shell's bottom layer (layer-shell-qt).
 LIBS += -lLayerShellQtInterface
+# Network drives (gvfs), through GIO.
+CONFIG += link_pkgconfig
+PKGCONFIG += gio-2.0
 
 RESOURCES += src/resources.qrc
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "explorer.h"
+#include "fileactions.h"
 
 #include <QElapsedTimer>
 #include <QPointer>
@@ -34,7 +35,8 @@ class FileTransfer : public QObject {
     Q_PROPERTY(bool details READ details WRITE setDetails NOTIFY detailsChanged)
 
 public:
-    FileTransfer(Explorer *explorer, QQmlEngine *engine, QObject *parent = nullptr);
+    // actions: the archives' side, if there is one.
+    FileTransfer(Explorer *explorer, FileActions *actions, QQmlEngine *engine, QObject *parent = nullptr);
     ~FileTransfer() override;
 
     // The window jobs are asked from; none for the desktop, a layer.
@@ -43,7 +45,7 @@ public:
     double progress() const;
     int percent() const;
     bool counting() const;
-    bool paused() const { return m_explorer->paused(); }
+    bool paused() const;
     QString name() const;
     QString speedText() const;
     QString timeText() const;
@@ -56,10 +58,10 @@ public:
     // "Copying 9 items from Documents to Desktop", the folders as links.
     Q_INVOKABLE QString heading(const QString &linkColor) const;
     Q_INVOKABLE void openFolder(const QString &path) { m_explorer->openWindow(path); }
-    Q_INVOKABLE void togglePause() { m_explorer->setPaused(!m_explorer->paused()); }
-    Q_INVOKABLE void cancel() { m_explorer->cancelCurrent(); }
+    Q_INVOKABLE void togglePause();
+    Q_INVOKABLE void cancel();
     // The window's own X: what waits for this one too.
-    Q_INVOKABLE void cancelAll() { m_explorer->cancel(); }
+    Q_INVOKABLE void cancelAll();
 
     // "About 2 minutes and 10 seconds", for the seconds left.
     static QString about(double seconds);
@@ -71,12 +73,16 @@ signals:
     void detailsChanged();
 
 private:
+    std::shared_ptr<Explorer::Job> job() const;
+    // 0 to 1, or -1 while it is being counted.
+    double part() const;
     void sample();
     void show();
     void hide();
 
     struct Point { double at, speed; };
     Explorer *m_explorer;
+    FileActions *m_actions;
     QQmlEngine *m_engine;
     QPointer<QQuickWindow> m_window;
     QPointer<QWindow> m_over;

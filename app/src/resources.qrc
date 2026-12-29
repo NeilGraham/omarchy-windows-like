@@ -43,6 +43,7 @@
         <file alias="FeBinIcon.qml">FeBinIcon.qml</file>
         <file alias="FeRecycleBin.qml">FeRecycleBin.qml</file>
         <file alias="FeTransfer.qml">FeTransfer.qml</file>
+        <file alias="FeNetwork.qml">FeNetwork.qml</file>
         <file alias="FeThisPc.qml">FeThisPc.qml</file>
         <file alias="FileExplorer.qml">FileExplorer.qml</file>
         <file alias="Icon.qml">Icon.qml</file>

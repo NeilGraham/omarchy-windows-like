@@ -6,7 +6,8 @@ import "FeIcons.js" as FeIcons
 
 // The navigation pane down the left: Home, the folders pinned to Quick
 // access, This PC with its drives under it, Network when there is any, and
-// the Recycle Bin.
+// the Recycle Bin. Drives open to their folders, and those to theirs, with
+// the arrow before them (or a double click), as deep as they go.
 ListView {
     id: nav
     property string location: ""
@@ -14,6 +15,91 @@ ListView {
     property bool networkOpen: true
     readonly property color tint: Material.foreground
     readonly property color accent: theme.accent
+
+    // ---------- The tree ----------
+
+    // folderTree (C++), which a file dialog of another program has not.
+    readonly property var tree: typeof folderTree !== "undefined" ? folderTree : null
+    property bool showHidden: false
+    // Which folders are open, and what each has: { path: true }, { path: [{name, path, folders}] }.
+    property var openFolders: ({})
+    property var inside: ({})
+    // A drive that isn't connected or mounted yet, to be opened when it is.
+    property string openWhenThere: ""
+    // Kept for next time (not a network drive's, which would have to be connected).
+    signal openChanged(var paths)
+
+    function isOpen(path) { return path !== "" && openFolders[path] === true }
+    function setOpen(path, open) {
+        if (!tree || path === "" || isOpen(path) === open)
+            return
+        const next = Object.assign({}, openFolders)
+        if (open) {
+            next[path] = true
+            tree.open(path, showHidden)
+        } else {
+            delete next[path]
+            tree.close(path)
+        }
+        openFolders = next
+        openChanged(Object.keys(next).filter(p => !explorer.isRemote(p)))
+    }
+    function toggle(m) {
+        if (m.type === "pc")
+            pcOpen = !pcOpen
+        else if (m.type === "network")
+            networkOpen = !networkOpen
+        else if (m.type === "drive" && (!m.drive.mounted || m.root === "")) {
+            openWhenThere = m.drive.id
+            openDrive(m.drive)
+        } else {
+            setOpen(m.root, !isOpen(m.root))
+        }
+    }
+    Connections {
+        target: drives
+        function onChanged() {
+            if (nav.openWhenThere === "")
+                return
+            const d = drives.drives.concat(drives.network).find(d => d.id === nav.openWhenThere && d.mounted)
+            if (d) {
+                nav.openWhenThere = ""
+                nav.setOpen(d.root || d.path, true)
+            }
+        }
+    }
+    onShowHiddenChanged: Object.keys(openFolders).forEach(path => tree.open(path, showHidden))
+    Connections {
+        target: nav.tree
+        function onListed(path, folders, there) {
+            const next = Object.assign({}, nav.inside)
+            if (there) {
+                next[path] = folders
+            } else {
+                delete next[path]
+                nav.setOpen(path, false)
+            }
+            nav.inside = next
+        }
+    }
+    // What was made or deleted on a server shows when it is asked again.
+    function lookAgain(path) { if (tree && path !== "" && explorer.isRemote(path)) tree.again(path) }
+    // A drive's rows, then its folders' where they are open.
+    function addFolders(rows, path, depth) {
+        if (!isOpen(path))
+            return
+        for (const f of inside[path] || []) {
+            rows.push({ type: "folder", label: f.name, target: f.path, path: f.path, root: f.path, depth: depth, expandable: f.folders, open: isOpen(f.path) })
+            if (depth < 40)
+                addFolders(rows, f.path, depth + 1)
+        }
+    }
+    function addDrive(rows, drive) {
+        const root = drive.mounted ? drive.root || drive.path : ""
+        rows.push({ type: "drive", label: drive.title, target: drive.mounted ? drive.path : "", drive: drive, depth: 1, root: root,
+                    expandable: tree !== null && !(inside[root] !== undefined && inside[root].length === 0), open: isOpen(root) })
+        addFolders(rows, root, 2)
+    }
 
     signal go(string target)
     signal openDrive(var drive)
@@ -32,7 +118,7 @@ ListView {
             return null
         if (m.type === "bin")
             return { path: "", bin: true, light: m.target, open: "" }
-        return { path: m.type === "pin" || m.type === "drive" ? m.target : "", light: m.target, open: m.target }
+        return { path: m.type === "pin" || m.type === "drive" || m.type === "folder" ? m.target : "", light: m.target, open: m.target }
     }
 
     clip: true
@@ -41,7 +127,14 @@ ListView {
     keyNavigationEnabled: false
     focus: false
 
-    model: {
+    // (A new list puts a view back at its top: where it was is kept.)
+    onRowsChanged: {
+        const at = contentY - originY
+        model = rows
+        forceLayout()
+        contentY = originY + Math.max(0, Math.min(at, contentHeight - height))
+    }
+    property var rows: {
         const rows = [{ type: "home", label: qsTr("Home"), target: "home" }, { type: "separator" }]
         for (const path of explorer.pinned)
             rows.push({ type: "pin", label: explorer.nameOf(path), target: path, path: path })
@@ -50,12 +143,12 @@ ListView {
         rows.push({ type: "pc", label: qsTr("This PC"), target: "thispc", expandable: true, open: nav.pcOpen })
         if (nav.pcOpen)
             for (const drive of drives.drives)
-                rows.push({ type: "drive", label: drive.title, target: drive.mounted ? drive.path : "", drive: drive, depth: 1 })
+                addDrive(rows, drive)
         if (drives.network.length > 0) {
             rows.push({ type: "network", label: qsTr("Network"), target: "", expandable: true, open: nav.networkOpen })
             if (nav.networkOpen)
                 for (const share of drives.network)
-                    rows.push({ type: "drive", label: share.title, target: share.path, drive: share, depth: 1 })
+                    addDrive(rows, share)
         }
         // Not in a file dialog: nothing there can be opened.
         if (typeof recycleBin !== "undefined" && recycleBin)
@@ -89,6 +182,7 @@ ListView {
             padding: 0
             focusPolicy: Qt.NoFocus
             Accessible.name: row.modelData.label || ""
+            onDoubleClicked: if (row.modelData.expandable === true) nav.toggle(row.modelData)
             onClicked: {
                 const m = row.modelData
                 if (m.type === "drive" && (!m.drive.mounted || m.target === ""))
@@ -140,12 +234,8 @@ ListView {
                         height: 22
                         padding: 0
                         focusPolicy: Qt.NoFocus
-                        onClicked: {
-                            if (row.modelData.type === "pc")
-                                nav.pcOpen = !nav.pcOpen
-                            else
-                                nav.networkOpen = !nav.networkOpen
-                        }
+                        Accessible.name: row.modelData.open ? qsTr("Close %1").arg(row.modelData.label) : qsTr("Open %1").arg(row.modelData.label)
+                        onClicked: nav.toggle(row.modelData)
                         contentItem: Item {
                             Icon {
                                 anchors.centerIn: parent
@@ -175,18 +265,21 @@ ListView {
                         full: visible && recycleBin.full
                     }
                     FeFileIcon {
-                        visible: row.modelData.type === "pin" || row.modelData.type === "drive"
+                        visible: row.modelData.type === "pin" || row.modelData.type === "drive" || row.modelData.type === "folder"
                         anchors.centerIn: parent
                         size: 18
-                        kind: row.modelData.type === "pin" ? "folder" : "other"
+                        kind: row.modelData.type === "drive" ? "other" : "folder"
                         drive: row.modelData.type === "drive" ? row.modelData.drive : null
-                        isDir: row.modelData.type === "pin"
+                        isDir: row.modelData.type === "pin" || row.modelData.type === "folder"
                         path: row.modelData.path || ""
                     }
                 }
                 Label {
                     Layout.fillWidth: true
                     text: row.modelData.label || ""
+                    textFormat: Text.PlainText
+                    // Not connected yet.
+                    opacity: row.modelData.type === "drive" && row.modelData.drive.place !== undefined && !row.modelData.drive.mounted ? 0.6 : 1
                     elide: Text.ElideRight
                     font.pixelSize: 13
                 }

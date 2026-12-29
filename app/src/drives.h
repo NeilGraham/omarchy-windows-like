@@ -48,6 +48,8 @@ public:
     QVariantList network() const { return m_network; }
     QString error() const { return m_error; }
     bool busy() const { return !m_pending.isEmpty(); }
+    // The network drives kept (NetworkDrives), put among those there are.
+    void setPlaces(std::function<QVariantList(const QVariantList &)> merge) { m_places = std::move(merge); }
 
     Q_INVOKABLE void refresh();
     // Opens an item in Files, mounting a drive first if it isn't mounted.
@@ -100,6 +102,7 @@ private:
     QVariantList m_kernelNetwork;
     QString m_error;
     QList<QProcess *> m_pending;
+    std::function<QVariantList(const QVariantList &)> m_places;
     QProcess m_lsblk, m_findmnt, m_compat;
     QByteArray m_compatStatus;
     QElapsedTimer m_compatAsked;

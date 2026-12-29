@@ -288,7 +288,25 @@ FocusScope {
     }
 
     // After a paste, a new folder or a rename: what was made, selected and shown.
+    // (A server that is still answering: once it has.)
+    property var selectLater: []
+    property string renameLater: ""
+    Connections {
+        target: folder
+        function onArrived() {
+            const paths = fv.selectLater, name = fv.renameLater
+            fv.selectLater = []
+            fv.renameLater = ""
+            if (name !== "")
+                fv.startRename(name)
+            else if (paths.length > 0)
+                fv.selectPaths(paths)
+        }
+        function onPathChanged() { fv.selectLater = []; fv.renameLater = "" }
+    }
     function selectPaths(paths) {
+        if (folder.loading)
+            selectLater = paths
         const next = {}
         let first = -1
         for (const path of paths) {
@@ -379,6 +397,8 @@ FocusScope {
 
     function startRename(path) {
         const i = folder.indexOf(path)
+        if (i < 0 && folder.loading)
+            renameLater = path
         if (i < 0)
             return
         selectPaths([path])
@@ -1345,7 +1365,7 @@ FocusScope {
                 width: Math.min(parent.width - 48, 520)
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                visible: folder.count === 0 && !folder.searching
+                visible: folder.count === 0 && !folder.searching && !folder.loading
                 text: folder.error !== "" ? folder.error
                     : fv.searchMode ? qsTr("No items match your search.")
                     : folder.unfilteredCount > 0 ? qsTr("No items match the filter.")
@@ -1359,7 +1379,7 @@ FocusScope {
                 anchors.margins: 8
                 width: 32
                 height: 32
-                running: folder.searching
+                running: folder.searching || (folder.loading && folder.count === 0)
                 visible: running
             }
 

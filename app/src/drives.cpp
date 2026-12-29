@@ -485,6 +485,8 @@ void Drives::finishRefresh() {
         for (const auto &item : parseGvfs(entries, m_tools.gvfs))
             (item.toMap().value("kind") == "phone" ? drives : network) << item;
     }
+    if (m_places)
+        network = m_places(network);
     // Windows (C:) after the system drive, as the next thing a Windows user looks for.
     const qsizetype afterSystem = !drives.isEmpty() && drives.first().toMap().value("kind") == "system" ? 1 : 0;
     for (const auto &item : compatDrives(m_compatStatus))

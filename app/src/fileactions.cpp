@@ -14,7 +14,10 @@
 #include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QDirIterator>
 #include <algorithm>
+#include <csignal>
+#include <thread>
 
 namespace {
 
@@ -66,7 +69,22 @@ FileActions::Tools FileActions::defaultTools() {
 QObject *FileActions::shortcutsObject() const { return m_shortcuts; }
 
 FileActions::FileActions(const Tools &tools, QObject *parent) : QObject(parent), m_tools(tools), m_shortcuts(new Shortcuts(this)) {
+    m_follow.setInterval(150);
+    connect(&m_follow, &QTimer::timeout, this, &FileActions::followArchive);
     connect(&m_archive, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+        m_follow.stop();
+        m_stopped = false;
+        const bool cancelled = m_job && m_job->cancel;
+        m_job.reset();
+        emit jobChanged();
+        if (cancelled) {
+            // Half an archive, or half of what was in one: made here just now.
+            QFileInfo(m_made).isDir() ? QDir(m_made).removeRecursively() : QFile::remove(m_made);
+            m_busyText.clear();
+            emit busyChanged();
+            emit finished({}, {});
+            return;
+        }
         const QString error = code == 0 && status == QProcess::NormalExit
             ? QString()
             : QString::fromUtf8(m_archive.readAllStandardError()).trimmed().section('\n', 0, 0);
@@ -78,10 +96,71 @@ FileActions::FileActions(const Tools &tools, QObject *parent) : QObject(parent),
     connect(&m_archive, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart)
             return;
+        m_follow.stop();
+        m_job.reset();
+        emit jobChanged();
         m_busyText.clear();
         emit busyChanged();
         emit finished(tr("bsdtar couldn't be started."), {});
     });
+}
+
+void FileActions::startArchive(const QStringList &arguments, Explorer::Job::Kind kind, const QStringList &sources) {
+    m_job = std::make_shared<Explorer::Job>();
+    m_job->kind = kind;
+    m_job->sources = sources;
+    m_job->folder = kind == Explorer::Job::Extract ? m_made : QFileInfo(m_made).absolutePath();
+    m_job->current = QFileInfo(kind == Explorer::Job::Extract ? sources.value(0) : m_made).fileName();
+    m_stopped = false;
+    m_archive.start(m_tools.bsdtar, arguments);
+    // What there is to read, counted beside it.
+    std::thread([job = m_job] {
+        qint64 bytes = 0, items = 0;
+        if (job->kind == Explorer::Job::Extract)
+            bytes = QFileInfo(job->sources.value(0)).size();
+        else
+            for (const QString &source : std::as_const(job->sources)) {
+                const QFileInfo info(source);
+                if (!info.isDir() || info.isSymLink()) {
+                    bytes += info.isSymLink() ? 0 : info.size();
+                    ++items;
+                    continue;
+                }
+                QDirIterator it(source, QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
+                while (it.hasNext() && !job->cancel) {
+                    const QFileInfo one = it.nextFileInfo();
+                    bytes += one.isSymLink() ? 0 : one.size();
+                    ++items;
+                }
+            }
+        job->items = items;
+        job->total = bytes;
+    }).detach();
+    m_follow.start();
+    emit busyChanged();
+    emit jobChanged();
+}
+
+// How far bsdtar is: it doesn't say, but the kernel counts what it has read.
+// Paused, it is held; cancelled, ended (and what it made goes: finished).
+void FileActions::followArchive() {
+    const qint64 pid = m_archive.processId();
+    if (!m_job || pid <= 0)
+        return;
+    if (m_job->cancel) {
+        m_archive.kill();
+        return;
+    }
+    if (m_job->paused != m_stopped) {
+        m_stopped = m_job->paused;
+        ::kill(pid_t(pid), m_stopped ? SIGSTOP : SIGCONT);
+    }
+    QFile io(QString("/proc/%1/io").arg(pid));
+    if (m_job->total >= 0 && io.open(QIODevice::ReadOnly))
+        for (const QByteArray &line : io.readAll().split('\n'))
+            if (line.startsWith("rchar:"))
+                m_job->done = std::clamp<qint64>(line.mid(6).trimmed().toLongLong(), 0, m_job->total);
+    emit jobChanged();
 }
 
 FileActions::~FileActions() {
@@ -376,8 +455,7 @@ void FileActions::compress(const QStringList &paths, const QString &format) {
         return;
     }
     m_busyText = tr("Compressing to %1").arg(QFileInfo(m_made).fileName());
-    m_archive.start(m_tools.bsdtar, arguments);
-    emit busyChanged();
+    startArchive(arguments, Explorer::Job::Compress, paths);
 }
 
 void FileActions::extract(const QString &path) {
@@ -401,8 +479,7 @@ void FileActions::extract(const QString &path) {
         return;
     }
     m_busyText = tr("Extracting %1").arg(archive.fileName());
-    m_archive.start(m_tools.bsdtar, arguments);
-    emit busyChanged();
+    startArchive(arguments, Explorer::Job::Extract, {archive.absoluteFilePath()});
 }
 
 QString FileActions::createShortcut(const QString &path, const QString &folder) {

@@ -98,7 +98,8 @@ ItemDelegate {
             Label {
                 Layout.fillWidth: true
                 visible: text !== ""
-                text: tile.entry.locked ? qsTr("Locked · %1").arg(tile.entry.sizeText)
+                text: tile.entry.about ? tile.entry.about
+                    : tile.entry.locked ? qsTr("Locked · %1").arg(tile.entry.sizeText)
                     : tile.entry.hasUsage ? qsTr("%1 free of %2").arg(tile.entry.freeText).arg(tile.entry.sizeText)
                     : !tile.entry.mounted ? qsTr("Not mounted · %1").arg(tile.entry.sizeText)
                     // The Windows system: what it takes up on the disk it's on.

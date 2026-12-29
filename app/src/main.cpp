@@ -79,6 +79,8 @@
 #include "recyclebin.h"
 #include "undohistory.h"
 #include "filetransfer.h"
+#include "foldertree.h"
+#include "networkdrives.h"
 #include "launcherprogress.h"
 #include "filechooser.h"
 #include "fileactions.h"
@@ -367,6 +369,8 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<StartupApps> startupApps;
     std::unique_ptr<TmStartup> startup;
     std::unique_ptr<Drives> drives;
+    std::unique_ptr<NetworkDrives> networkDrives;
+    std::unique_ptr<FolderTree> folderTree;
     std::unique_ptr<Explorer> explorer;
     std::unique_ptr<FolderModel> folder;
     std::unique_ptr<RecycleBin> recycleBin;
@@ -434,7 +438,7 @@ int main(int argc, char *argv[]) {
         engine.rootContext()->setContextProperty("undoHistory", undoHistory.get());
         QObject::connect(explorer.get(), &Explorer::launched, desktopShell.get(), &DesktopShell::letGo);
         QObject::connect(&fileActions, &FileActions::launched, desktopShell.get(), &DesktopShell::letGo);
-        fileTransfer = std::make_unique<FileTransfer>(explorer.get(), &engine);
+        fileTransfer = std::make_unique<FileTransfer>(explorer.get(), &fileActions, &engine);
         engine.load(QUrl("qrc:/Desktop.qml"));
         // The windows go first, while what their menus read is still there.
         QObject::connect(&app, &QCoreApplication::aboutToQuit, &engine, [&engine] {
@@ -553,7 +557,15 @@ int main(int argc, char *argv[]) {
             QObject::connect(drives.get(), &Drives::changed, recycleBin.get(), &RecycleBin::refresh);
             engine.rootContext()->setContextProperty("recycleBin", recycleBin.get());
             engine.rootContext()->setContextProperty("undoHistory", undoHistory.get());
-            fileTransfer = std::make_unique<FileTransfer>(explorer.get(), &engine);
+            fileTransfer = std::make_unique<FileTransfer>(explorer.get(), &fileActions, &engine);
+            // Network drives kept in This PC, and the tree at the left.
+            networkDrives = std::make_unique<NetworkDrives>();
+            drives->setPlaces([&networkDrives](const QVariantList &network) { return networkDrives->merge(network); });
+            QObject::connect(networkDrives.get(), &NetworkDrives::changed, drives.get(), &Drives::refresh);
+            drives->refresh();
+            folderTree = std::make_unique<FolderTree>();
+            engine.rootContext()->setContextProperty("networkDrives", networkDrives.get());
+            engine.rootContext()->setContextProperty("folderTree", folderTree.get());
             engine.load(QUrl("qrc:/FileExplorer.qml"));
             if (!engine.rootObjects().isEmpty())
                 fileTransfer->setOver(qobject_cast<QWindow *>(engine.rootObjects().first()));
