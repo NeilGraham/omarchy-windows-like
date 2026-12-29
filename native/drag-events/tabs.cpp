@@ -303,9 +303,10 @@ std::string terminalCwd(PHLWINDOW w) {
 
 bool isTerminal(PHLWINDOW w) { return classMatches(cfg.terminals, w->metadata().appID()) || classMatches(cfg.terminalPrograms, programOf(w)); }
 
-// File Explorer (the Settings app's), but not its Get Info windows.
+// File Explorer (the Settings app's), but not its Get Info windows, nor the one
+// for a copy under way ("21% complete").
 bool isExplorer(PHLWINDOW w) {
-  return w->metadata().appID() == "windows-like-file-explorer" && !w->metadata().title().ends_with(" Info");
+  return w->metadata().appID() == "windows-like-file-explorer" && !w->metadata().title().ends_with(" Info") && !w->metadata().title().ends_with("% complete");
 }
 
 bool hasTabShortcuts(PHLWINDOW w) {

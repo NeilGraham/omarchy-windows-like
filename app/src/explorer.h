@@ -28,7 +28,6 @@ class Explorer : public QObject {
     Q_PROPERTY(bool clipboardCut READ clipboardCut NOTIFY clipboardChanged)
     Q_PROPERTY(QStringList clipboardPaths READ clipboardPaths NOTIFY clipboardChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY jobChanged)
-    Q_PROPERTY(QString jobText READ jobText NOTIFY jobChanged)
     // 0 to 1, or -1 while what there is to do is still being counted.
     Q_PROPERTY(double jobProgress READ jobProgress NOTIFY jobChanged)
     // Files dragged between windows (filedrag.h).
@@ -58,8 +57,8 @@ public:
     bool clipboardCut() const;
     QStringList clipboardPaths() const;
     bool busy() const { return m_running != nullptr; }
-    QString jobText() const;
     double jobProgress() const;
+    bool paused() const { return m_running && m_running->paused; }
     QObject *drag() const;
 
     // Settings: view, sort, hidden items, extensions, panes.
@@ -124,7 +123,11 @@ public:
     Q_INVOKABLE QStringList trash(const QStringList &paths);
     // Outright, with progress.
     Q_INVOKABLE void remove(const QStringList &paths);
+    // The one under way, and all that wait for it.
     Q_INVOKABLE void cancel();
+    // Only the one under way; the next then starts.
+    void cancelCurrent();
+    void setPaused(bool paused);
     Q_INVOKABLE QString lastError() const { return m_lastError; }
 
     // Properties: what is known at once (stat), as a map.
@@ -174,8 +177,10 @@ public:
         enum Kind { Copy, Move, Delete } kind = Copy;
         QStringList sources;
         QString folder, policy;
+        // Bytes (things, for a delete), and files and links.
         std::atomic<qint64> total{-1}, done{0};
-        std::atomic_bool cancel{false};
+        std::atomic<qint64> items{0}, itemsDone{0};
+        std::atomic_bool cancel{false}, paused{false};
         QMutex mutex;
         QString current, error;
         QStringList made;
@@ -183,6 +188,8 @@ public:
         QStringList targets;          // moveExactly's
         std::function<void(const QString &)> then;
     };
+    // The one under way, or null (FileTransfer).
+    std::shared_ptr<Job> job() const { return m_running; }
 
 private:
     void setClipboard(const QStringList &paths, bool cut);

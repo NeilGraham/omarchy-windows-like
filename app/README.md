@@ -428,8 +428,10 @@ Omarchy's.
   and Paste use the clipboard Files and GNOME's Files use, so files go
   between them. Pasting where things of the same names are asks: replace,
   skip, or keep both ("name (2)"); into the same folder, a copy is "name -
-  Copy". Copies and moves run in the background with their progress in the
-  status bar (and Cancel); a folder can't go into itself. **Delete** moves to
+  Copy". Copies, moves and deletes that take more than a moment have
+  Windows' window ("21% complete"): a bar, or with More details a graph of the
+  speed, the time and the items left; Pause and Cancel. It goes on with File
+  Explorer closed, and the desktop has it too. A folder can't go into itself. **Delete** moves to
   the Recycle Bin, and **Shift + Delete** asks,
   then deletes outright, as does anything on a drive without a trash.
 - **Undo and redo** (Ctrl + Z, Ctrl + Y, and *Undo Move* and the like in the
@@ -498,7 +500,7 @@ Omarchy's.
   file, never for pictures and documents over 100 MB. Drag its edge to resize
   it; it hides by itself while the window is too narrow for it.
 - **The status bar**: how many items (and of how many, when filtered), how
-  many are selected and their size, a search's progress, a copy's progress,
+  many are selected and their size, a search's progress,
   and Details / Large icons at its right end, as in Windows.
 
 **Open folders with** (Settings > Plugin > Configuration > Windows & tabs,
@@ -814,6 +816,7 @@ python -I tests/test_nautilus_extension.py   # the Nautilus extension alone (bin
 python -I tests/test_folio_plugin.py         # the Folio plugin alone (bin/test runs it too)
 python -I tests/onscreen.py [pages|files|taskmanager|explorer|all] [folder]   # screenshots from a real compositor, see below
 python -I tests/dialogs_onscreen.py ../native/drag-events/drag-events.so [folder]   # every kind of dialog (AppDialog.qml): a window of its own, in the middle of its app, in front; and drop-downs
+python -I tests/transfer_onscreen.py [folder] [theme folder]   # the window for files being copied, File Explorer's and the desktop's
 python -I tests/explorer_tabs.py [folder] [theme]   # File Explorer's tabs with a real pointer and keyboard, in the same kind of compositor
 ```
 

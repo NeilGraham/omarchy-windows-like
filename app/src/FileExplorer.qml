@@ -1781,33 +1781,6 @@ ApplicationWindow {
                     text: visible ? binView.bin.busyText : ""
                     font.pixelSize: 12
                 }
-                // A copy, a move or a delete under way.
-                RowLayout {
-                    visible: explorer.busy
-                    spacing: 8
-                    Label {
-                        Layout.maximumWidth: 360
-                        text: explorer.jobText
-                        elide: Text.ElideMiddle
-                        font.pixelSize: 12
-                    }
-                    ProgressBar {
-                        Layout.preferredWidth: 140
-                        indeterminate: explorer.jobProgress < 0
-                        value: Math.max(0, explorer.jobProgress)
-                    }
-                    ToolButton {
-                        implicitWidth: 26
-                        implicitHeight: 26
-                        padding: 0
-                        Accessible.name: qsTr("Cancel")
-                        ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Cancel")
-                        onClicked: explorer.cancel()
-                        contentItem: Item { Icon { anchors.centerIn: parent; path: FeIcons.close; size: 11; color: win.tint } }
-                    }
-                }
-
                 FeButton {
                     implicitWidth: 30
                     implicitHeight: 26

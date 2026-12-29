@@ -96,7 +96,12 @@ QString duration(double seconds) {
 struct Walker {
     Explorer::Job &job;
 
-    bool cancelled() const { return job.cancel.load(); }
+    // Asked before every file and every megabyte: paused, it waits here.
+    bool cancelled() const {
+        while (job.paused && !job.cancel)
+            QThread::msleep(40);
+        return job.cancel.load();
+    }
 
     void fail(const QString &message) {
         QMutexLocker lock(&job.mutex);
@@ -109,12 +114,16 @@ struct Walker {
         job.current = name;
     }
 
-    static qint64 sizeOf(const QString &path) {
+    // items: files and links in it (itself, when it is one).
+    static qint64 sizeOf(const QString &path, qint64 *items = nullptr) {
         struct stat st{};
         if (::lstat(QFile::encodeName(path).constData(), &st) != 0)
             return 0;
-        if (!S_ISDIR(st.st_mode))
+        if (!S_ISDIR(st.st_mode)) {
+            if (items)
+                ++*items;
             return S_ISREG(st.st_mode) ? qint64(st.st_size) : 0;
+        }
         qint64 total = 0;
         QDirIterator it(path, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
                         QDirIterator::Subdirectories);
@@ -123,8 +132,18 @@ struct Walker {
             const QFileInfo info = it.fileInfo();
             if (info.isFile() && !info.isSymLink())
                 total += info.size();
+            if (items && (info.isSymLink() || !info.isDir()))
+                ++*items;
         }
         return total;
+    }
+
+    // All of it at once: skipped, or moved by its name.
+    void passed(const QString &path) {
+        qint64 items = 0;
+        const qint64 size = sizeOf(path, &items);
+        job.done += size;
+        job.itemsDone += items;
     }
 
     bool copyFile(const QString &from, const QString &to) {
@@ -158,7 +177,12 @@ struct Walker {
                 return false;
             }
             job.done += n;
+            // Tests only: a copy that lasts long enough to be looked at.
+            static const int slow = qEnvironmentVariableIntValue("OWL_TRANSFER_SLOW");
+            if (slow > 0)
+                QThread::msleep(slow);
         }
+        ++job.itemsDone;
         // Written out first: a write after would change the time again.
         out.flush();
         out.setPermissions(in.permissions());
@@ -179,14 +203,17 @@ struct Walker {
             const ssize_t length = ::readlink(QFile::encodeName(from).constData(), raw, sizeof raw - 1);
             const QString link = length > 0 ? QFile::decodeName(QByteArray(raw, length)) : target;
             if (QFileInfo(to).exists() || QFileInfo(to).isSymLink()) {
-                if (!replace)
+                if (!replace) {
+                    ++job.itemsDone;
                     return true;
+                }
                 QFileInfo(to).isDir() && !QFileInfo(to).isSymLink() ? QDir(to).removeRecursively() : QFile::remove(to);
             }
             if (::symlink(QFile::encodeName(link).constData(), QFile::encodeName(to).constData()) != 0) {
                 fail(QObject::tr("Couldn't copy %1: %2").arg(info.fileName(), QString::fromLocal8Bit(std::strerror(errno))));
                 return false;
             }
+            ++job.itemsDone;
             return true;
         }
         if (info.isDir()) {
@@ -210,6 +237,7 @@ struct Walker {
         if (QFileInfo(to).exists() || QFileInfo(to).isSymLink()) {
             if (!replace) {
                 job.done += info.size();
+                ++job.itemsDone;
                 return true;
             }
             if (QFileInfo(to).isDir() && !QFileInfo(to).isSymLink())
@@ -240,6 +268,7 @@ struct Walker {
             return false;
         }
         job.done += 1;
+        job.itemsDone += 1;
         return true;
     }
 
@@ -280,9 +309,11 @@ struct Walker {
             else
                 QFile::remove(to);
         }
-        const qint64 size = sizeOf(from);
+        qint64 items = 0;
+        const qint64 size = sizeOf(from, &items);
         if (::rename(QFile::encodeName(from).constData(), QFile::encodeName(to).constData()) == 0) {
             job.done += size;
+            job.itemsDone += items;
             return true;
         }
         if (errno != EXDEV) {
@@ -689,35 +720,13 @@ void Explorer::moveTo(const QStringList &paths, const QString &folder, const QSt
 
 // ---------- Jobs ----------
 
-QString Explorer::jobText() const {
-    if (!m_running)
-        return {};
-    const QString where = QFileInfo(m_running->folder).fileName();
-    const int n = int(m_running->sources.size());
-    QString current;
-    {
-        QMutexLocker lock(&m_running->mutex);
-        current = m_running->current;
-    }
-    QString what;
-    if (m_running->kind == Job::Delete)
-        what = n == 1 ? tr("Deleting %1").arg(QFileInfo(m_running->sources.first()).fileName())
-                      : tr("Deleting %n item(s)", "", n);
-    else if (m_running->kind == Job::Move)
-        what = n == 1 ? tr("Moving %1 to %2").arg(QFileInfo(m_running->sources.first()).fileName(), where)
-                      : tr("Moving %n item(s) to %1", "", n).arg(where);
-    else
-        what = n == 1 ? tr("Copying %1 to %2").arg(QFileInfo(m_running->sources.first()).fileName(), where)
-                      : tr("Copying %n item(s) to %1", "", n).arg(where);
-    if (n > 1 && !current.isEmpty())
-        what += " · " + current;
-    return what;
-}
-
 double Explorer::jobProgress() const {
     if (!m_running || m_running->total.load() < 0)
         return -1;
-    const qint64 total = m_running->total.load();
+    const qint64 total = m_running->total.load(), items = m_running->items.load();
+    // Nothing but empty files: as many as are done.
+    if (total == 0 && items > 0)
+        return std::clamp(double(m_running->itemsDone.load()) / double(items), 0.0, 1.0);
     return total == 0 ? 1.0 : std::clamp(double(m_running->done.load()) / double(total), 0.0, 1.0);
 }
 
@@ -725,6 +734,18 @@ void Explorer::cancel() {
     m_queue.clear();
     if (m_running)
         m_running->cancel = true;
+}
+
+void Explorer::cancelCurrent() {
+    if (m_running)
+        m_running->cancel = true;
+}
+
+void Explorer::setPaused(bool paused) {
+    if (!m_running || m_running->paused == paused)
+        return;
+    m_running->paused = paused;
+    emit jobChanged();
 }
 
 void Explorer::enqueue(Job::Kind kind, const QStringList &sources, const QString &folder, const QString &policy) {
@@ -767,15 +788,17 @@ void Explorer::startNext() {
             qint64 total = 0;
             for (const QString &source : std::as_const(job->sources))
                 total += Walker::countTree(source);
+            job->items = total;
             job->total = total;
             for (const QString &source : std::as_const(job->sources))
                 if (!walk.removeTree(source))
                     break;
             return;
         }
-        qint64 total = 0;
+        qint64 total = 0, items = 0;
         for (const QString &source : std::as_const(job->sources))
-            total += Walker::sizeOf(source);
+            total += Walker::sizeOf(source, &items);
+        job->items = items;
         job->total = total;
         for (const QString &source : std::as_const(job->sources)) {
             if (walk.cancelled())
@@ -803,7 +826,7 @@ void Explorer::startNext() {
                 name = Explorer::uniqueName(job->folder, name, "copy");
             } else if (QFileInfo::exists(job->folder + "/" + name) || QFileInfo(job->folder + "/" + name).isSymLink()) {
                 if (job->policy == "skip") {
-                    job->done += Walker::sizeOf(source);
+                    walk.passed(source);
                     continue;
                 }
                 if (job->policy == "replace")

@@ -29,6 +29,7 @@
 #include "foldermodel.h"
 #include "recyclebin.h"
 #include "undohistory.h"
+#include "filetransfer.h"
 #include "launcherprogress.h"
 #include "desktopentry.h"
 #include "runbox.h"
@@ -348,6 +349,70 @@ private slots:
         QVERIFY(!QFile::exists(dir.filePath("dest/Album")));
         QVERIFY(!QFile::exists(dir.filePath("dest/report.txt")));
         QCOMPARE(done.last().at(0).toString(), QString());
+    }
+
+    // The window for a copy under way: what it says, Pause, Cancel.
+    void theTransferWindow()
+    {
+        QTemporaryDir dir;
+        Explorer explorer(tools(dir));
+        Theme theme(SRCDIR "/data");
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("theme", &theme);
+        FileTransfer transfer(&explorer, &engine);
+        QSignalSpy done(&explorer, &Explorer::jobFinished);
+        QStringList files;
+        for (int i = 0; i < 6; ++i) {
+            files << dir.filePath(QString("From <here>/%1.bin").arg(i));
+            write(files.last(), QByteArray(3 << 20, 'a'));
+        }
+        QDir().mkpath(dir.filePath("To"));
+        explorer.copyTo(files, dir.filePath("To"));
+        explorer.setPaused(true);
+        QVERIFY(explorer.paused());
+        QTRY_VERIFY(!transfer.counting());
+        QTRY_VERIFY(QGuiApplication::topLevelWindows().size() > 0);
+        QWindow *window = nullptr;
+        for (QWindow *w : QGuiApplication::topLevelWindows())
+            if (w->title().endsWith("% complete"))
+                window = w;
+        QVERIFY(window);
+        QTRY_VERIFY(window->isVisible());
+        QVERIFY(window->title().startsWith("Paused - "));
+        const QString heading = transfer.heading("#0066cc");
+        QVERIFY2(heading.startsWith("Copying 6 items from <a "), qPrintable(heading));
+        QVERIFY(heading.contains("From &lt;here&gt;</a> to <a "));
+        QVERIFY(transfer.itemsText().contains(" MB)"));
+        // Paused: nothing moves.
+        QTest::qWait(150);
+        const double at = transfer.progress();
+        QTest::qWait(300);
+        QCOMPARE(transfer.progress(), at);
+        QVERIFY(at < 1);
+        // Folded and unfolded, and kept so.
+        QCOMPARE(window->height(), 164);
+        transfer.setDetails(true);
+        QCOMPARE(window->height(), 289);
+        QVERIFY(explorer.setting("transfer/details", false).toBool());
+        transfer.togglePause();
+        QVERIFY(finish(explorer, done));
+        QCOMPARE(QDir(dir.filePath("To")).entryList(QDir::Files).size(), 6);
+        // Cancelled while paused: what was done stays, nothing half done does.
+        QDir().mkpath(dir.filePath("Again"));
+        explorer.copyTo(files, dir.filePath("Again"));
+        explorer.setPaused(true);
+        transfer.cancel();
+        QVERIFY(finish(explorer, done, 2));
+        QCOMPARE(done.last().at(0).toString(), QString());
+        for (const QFileInfo &file : QDir(dir.filePath("Again")).entryInfoList(QDir::Files))
+            QCOMPARE(file.size(), 3 << 20);
+
+        QCOMPARE(FileTransfer::about(3), QString("About 5 seconds"));
+        QCOMPARE(FileTransfer::about(61), QString("About 1 minute and 5 seconds"));
+        QCOMPARE(FileTransfer::about(120), QString("About 2 minutes"));
+        QCOMPARE(FileTransfer::about(1500), QString("About 25 minutes"));
+        QCOMPARE(FileTransfer::about(3600 * 2 + 60 * 5), QString("About 2 hours and 5 minutes"));
+        QCOMPARE(LauncherProgress::message(true, 0.5, false, true).arguments()[1].toMap().value("progress-state").toString(), QString("paused"));
     }
 
     void theClipboardAndWhatIsThereAlready()

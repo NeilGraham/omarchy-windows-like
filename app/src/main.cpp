@@ -78,6 +78,7 @@
 #include "explorer.h"
 #include "recyclebin.h"
 #include "undohistory.h"
+#include "filetransfer.h"
 #include "launcherprogress.h"
 #include "filechooser.h"
 #include "fileactions.h"
@@ -371,6 +372,7 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<RecycleBin> recycleBin;
     std::unique_ptr<UndoHistory> undoHistory;
     std::unique_ptr<LauncherProgress> launcherProgress;
+    std::unique_ptr<FileTransfer> fileTransfer;
     std::unique_ptr<SystemTools> tools;
     std::unique_ptr<QLocalServer> server;
     std::unique_ptr<DesktopShell> desktopShell;
@@ -432,6 +434,7 @@ int main(int argc, char *argv[]) {
         engine.rootContext()->setContextProperty("undoHistory", undoHistory.get());
         QObject::connect(explorer.get(), &Explorer::launched, desktopShell.get(), &DesktopShell::letGo);
         QObject::connect(&fileActions, &FileActions::launched, desktopShell.get(), &DesktopShell::letGo);
+        fileTransfer = std::make_unique<FileTransfer>(explorer.get(), &engine);
         engine.load(QUrl("qrc:/Desktop.qml"));
         // The windows go first, while what their menus read is still there.
         QObject::connect(&app, &QCoreApplication::aboutToQuit, &engine, [&engine] {
@@ -550,7 +553,10 @@ int main(int argc, char *argv[]) {
             QObject::connect(drives.get(), &Drives::changed, recycleBin.get(), &RecycleBin::refresh);
             engine.rootContext()->setContextProperty("recycleBin", recycleBin.get());
             engine.rootContext()->setContextProperty("undoHistory", undoHistory.get());
+            fileTransfer = std::make_unique<FileTransfer>(explorer.get(), &engine);
             engine.load(QUrl("qrc:/FileExplorer.qml"));
+            if (!engine.rootObjects().isEmpty())
+                fileTransfer->setOver(qobject_cast<QWindow *>(engine.rootObjects().first()));
         }
     } else if (taskManager) {
         processes = std::make_unique<Processes>();
@@ -668,6 +674,9 @@ int main(int argc, char *argv[]) {
     }
     if (engine.rootObjects().isEmpty())
         return 1;
+
+    // Its window goes before the engine it was made with.
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&fileTransfer] { fileTransfer.reset(); });
 
     return app.exec();
 }

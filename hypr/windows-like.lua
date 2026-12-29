@@ -837,6 +837,12 @@ end)
 -- so floating workspaces leave their floating to it.
 o.window({ class = "^windows-like-file-explorer$", title = "^.* Info$" },
   { float = true, center = true, size = { 400, "(monitor_h*7/10)" } })
+-- A copy, a move or a delete under way ("21% complete", FeTransfer.qml): the
+-- size it asks for, and its own title bar, as Windows draws it.
+o.window({ class = "^windows-like-file-explorer$", title = "^(Paused - )?[0-9]+% complete$" }, { float = true })
+if hl.plugin and hl.plugin.hyprbars then
+  hl.window_rule({ name = "windows-like-transfer-bar", match = { class = "^windows-like-file-explorer$", title = "^(Paused - )?[0-9]+% complete$" }, ["hyprbars:no_bar"] = true })
+end
 -- Every app's Open and Save As dialog (File Explorer as the portal's file
 -- chooser) floats in the middle, dialog-sized, as Windows' do.
 o.window({ class = "^windows-like-file-chooser$" }, { float = true, center = true, size = { 900, 600 } })

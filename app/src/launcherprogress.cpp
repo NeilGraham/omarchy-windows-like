@@ -20,7 +20,7 @@ LauncherProgress::LauncherProgress(Explorer *explorer, QObject *parent) : QObjec
         m_soon.stop();
         if (!m_shown)
             return;
-        m_shown = false;
+        m_shown = m_paused = false;
         if (error.isEmpty()) {
             send(false, 0, false);
         } else {
@@ -41,21 +41,24 @@ void LauncherProgress::changed() {
     m_clear.stop();
     // A step at a time: a hundred for a whole copy.
     const double progress = m_explorer->jobProgress();
-    if (qAbs(progress - m_sent) >= 0.01)
+    const bool paused = m_explorer->paused();
+    if (paused != m_paused || qAbs(progress - m_sent) >= 0.01) {
+        m_paused = paused;
         send(true, progress, false);
+    }
 }
 
 void LauncherProgress::send(bool visible, double progress, bool error) {
     m_sent = visible && !error ? progress : -2;
-    QDBusConnection::sessionBus().send(message(visible, progress, error));
+    QDBusConnection::sessionBus().send(message(visible, progress, error, visible && !error && m_paused));
 }
 
-QDBusMessage LauncherProgress::message(bool visible, double progress, bool error) {
+QDBusMessage LauncherProgress::message(bool visible, double progress, bool error, bool paused) {
     QDBusMessage update = QDBusMessage::createSignal("/com/canonical/unity/launcherentry/windowslike",
                                                      "com.canonical.Unity.LauncherEntry", "Update");
     // progress-state is ours alone: others show 0 for what isn't known yet.
     update << QString("application://windows-like-file-explorer.desktop")
            << QVariantMap{{"progress", qBound(0.0, progress, 1.0)}, {"progress-visible", visible}, {"urgent", error},
-                          {"progress-state", error ? "error" : visible && progress < 0 ? "indeterminate" : "normal"}};
+                          {"progress-state", error ? "error" : paused ? "paused" : visible && progress < 0 ? "indeterminate" : "normal"}};
     return update;
 }

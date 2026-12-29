@@ -18,7 +18,7 @@ public:
     explicit LauncherProgress(Explorer *explorer, QObject *parent = nullptr);
 
     // progress: 0 to 1, or less while there is no telling.
-    static QDBusMessage message(bool visible, double progress, bool error);
+    static QDBusMessage message(bool visible, double progress, bool error, bool paused = false);
 
 private:
     void changed();
@@ -26,6 +26,6 @@ private:
 
     Explorer *m_explorer;
     QTimer m_soon, m_clear;
-    bool m_shown = false;
+    bool m_shown = false, m_paused = false;
     double m_sent = -2;
 };
