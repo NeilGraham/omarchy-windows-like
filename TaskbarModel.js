@@ -789,42 +789,117 @@ function recentFiles(xbel, entry, limit) {
   return out
 }
 
-// The settings Start's search finds: rows of Settings' settings-index.json
-// ({ page, setting, title, description, keywords, path }) that have every
-// word typed in their title, description or keywords. Titles that start with
-// what was typed come first, then titles that have every word, then pages
-// before the settings on them, then the index's own order; at most `max`.
-function settingsMatches(index, query, max) {
-  var words = String(query || "").toLowerCase().split(/\s+/).filter(function(w) {
+// ---------- Start's search ----------
+
+// Text as people type it: "Wi-Fi" is found as "wifi" too.
+function searchWords(text) {
+  return String(text || "").toLowerCase().replace(/([a-z0-9])-(?=[a-z0-9])/g, "$1").split(/[^\p{L}\p{N}+#.]+/u).filter(function(w) {
     return w !== ""
   })
-  if (words.length === 0 || !index || !index.length)
+}
+
+function oneOf(words) {
+  return words.length > 3 ? words.replace(/s$/, "") : words
+}
+
+// How well a name answers what was typed: 0 it is that, 1 it starts with those
+// words, 2 with the start of them, 3 has them further on, 4 has them within
+// its words; 9 not at all.
+function nameTier(name, query) {
+  var typed = searchWords(query), words = searchWords(name)
+  if (typed.length === 0 || words.length === 0)
+    return 9
+  var q = typed.join(" "), n = words.join(" ")
+  // ("update" is Updates.)
+  if (n === q || oneOf(n) === oneOf(q))
+    return 0
+  if (n.indexOf(q + " ") === 0)
+    return 1
+  if (n.indexOf(q) === 0)
+    return 2
+  if (typed.every(function(t) { return words.some(function(w) { return w.indexOf(t) === 0 }) }))
+    return 3
+  return typed.every(function(t) { return n.indexOf(t) >= 0 }) ? 4 : 9
+}
+
+function anyWordStarts(text, query) {
+  var words = searchWords(text)
+  return searchWords(query).every(function(t) {
+    return words.some(function(w) { return w.indexOf(t) === 0 })
+  })
+}
+
+// A setting's: its title as above, then 5 for its keywords, 6 for the rest.
+function settingTier(row, query) {
+  var tier = nameTier(row.title, query)
+  if (tier < 9)
+    return tier
+  if (anyWordStarts(String(row.title) + " " + String(row.keywords || ""), query))
+    return 5
+  var text = [row.title, row.description, row.keywords].join(" ").toLowerCase()
+  return String(query || "").toLowerCase().split(/\s+/).every(function(w) { return text.indexOf(w) >= 0 }) ? 6 : 9
+}
+
+// The settings Start's search finds: rows of Settings' settings-index.json
+// ({ page, setting, title, description, keywords, path }) that have every
+// word typed in their title, description or keywords. The better the title
+// answers it the higher (settingTier), then pages before the settings on
+// them, then the index's own order; at most `max`.
+function settingsMatches(index, query, max) {
+  if (String(query || "").trim() === "" || !index || !index.length)
     return []
-  var phrase = words.join(" ")
   var found = []
   for (var i = 0; i < index.length; i++) {
     var r = index[i]
     if (!r || !r.title)
       continue
-    var title = String(r.title).toLowerCase()
-    var text = title + " " + String(r.description || "").toLowerCase() + " " + String(r.keywords || "").toLowerCase()
-    var all = true
-    for (var w = 0; w < words.length && all; w++)
-      all = text.indexOf(words[w]) >= 0
-    if (!all)
-      continue
-    var inTitle = true
-    for (var t = 0; t < words.length && inTitle; t++)
-      inTitle = title.indexOf(words[t]) >= 0
-    var rank = (title.indexOf(phrase) === 0 ? 0 : inTitle ? 1 : 2) * 2 + (r.setting ? 1 : 0)
-    found.push({ row: r, rank: rank, at: i })
+    var tier = settingTier(r, String(query).trim())
+    if (tier < 9)
+      found.push({ row: r, tier: tier, at: i })
   }
   found.sort(function(a, b) {
-    return a.rank - b.rank || a.at - b.at
+    return a.tier - b.tier || (a.row.setting ? 1 : 0) - (b.row.setting ? 1 : 0) || a.at - b.at
   })
   return found.slice(0, max > 0 ? max : found.length).map(function(f) {
     return f.row
   })
+}
+
+// An app's, to weigh it against a setting: 0 its name is that, 1 its name
+// starts with it, 2 has it, 3 it says that is what it is or does (its generic
+// name, its keywords), 4 only its description has it, 5 it is Settings itself,
+// whose keywords are what its pages are called.
+function appTier(entry, query) {
+  var name = nameTier(entry.name, query)
+  if (name === 0)
+    return 0
+  if (name <= 2)
+    return 1
+  if (name <= 4)
+    return 2
+  if (String(entry.id || "").replace(/\.desktop$/, "") === "windows-like-settings")
+    return 5
+  var keywords = entry.keywords && typeof entry.keywords.join === "function" ? entry.keywords.join(" ") : ""
+  return anyWordStarts(entry.genericName, query) || anyWordStarts(keywords, query) ? 3 : 4
+}
+
+// Settings that are only called after something else, a folder or a kind of
+// app: "music" is for the player, not for which app plays it.
+var NAMES_OF_OTHERS = ["apps/defaults", "personalization/start/folders"]
+
+// Whether the first setting found is what was meant, rather than the first
+// app: a page of Settings or a setting on one by its name, unless an app goes
+// by that name too; by the start of it, only where no app is as good.
+function settingComesFirst(apps, row, query) {
+  if (!row || !apps || apps.length === 0 || String(query || "").trim().length < 2)
+    return false
+  var app = Math.min.apply(null, apps.map(function(a) { return appTier(a, query) }))
+  var setting = settingTier(row, String(query).trim())
+  if (app === 5)
+    return setting <= 6
+  if (setting > 2 || NAMES_OF_OTHERS.indexOf(String(row.page)) >= 0 && row.setting)
+    return false
+  return app >= (row.setting ? (setting === 0 ? 3 : 4) : setting === 0 ? 2 : 3)
 }
 
 // ---------- Start, the 2025 layout and the original's ----------
@@ -1012,6 +1087,8 @@ if (typeof module !== "undefined")
     letterFor: letterFor,
     withLetterHeaders: withLetterHeaders,
     settingsMatches: settingsMatches,
+    settingComesFirst: settingComesFirst,
+    appTier: appTier,
     startCategory: startCategory,
     groupByCategory: groupByCategory,
     recentDocuments: recentDocuments,

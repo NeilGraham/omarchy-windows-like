@@ -349,6 +349,42 @@ test("Start's search finds Settings' pages and settings: titles first, pages bef
   assert.deepEqual(M.settingsMatches(index, "", 5), [])
   assert.deepEqual(M.settingsMatches(index, "nothing like it", 5), [])
   assert.deepEqual(M.settingsMatches(index, "s", 2).length, 2)
+  // As people type them, and what was typed before what only starts with it.
+  assert.equal(M.settingsMatches(index, "wifi", 5)[0].title, "Wi-Fi")
+  const starts = [{ page: "apps/startup", title: "Startup" }, { page: "personalization/start", title: "Start" }, { page: "updates/history", title: "Update history" }, { page: "updates", title: "Updates" }]
+  assert.equal(M.settingsMatches(starts, "start", 5)[0].title, "Start")
+  assert.equal(M.settingsMatches(starts, "update", 5)[0].title, "Updates")
+})
+
+test("Start's best match is a setting by its name over apps that only mention it", () => {
+  const settings = { id: "windows-like-settings", name: "Settings", comment: "Display, the taskbar", keywords: ["settings", "display", "taskbar"] }
+  const thisPc = { id: "windows-like-this-pc", name: "This PC", comment: "", keywords: ["storage"] }
+  const disks = { id: "disks", name: "Disks", genericName: "", comment: "Manage volumes", keywords: ["volume"] }
+  const impress = { id: "impress", name: "LibreOffice Impress", comment: "Power of slides", keywords: ["slideshow"] }
+  const firefox = { id: "firefox", name: "Firefox", genericName: "Web Browser", keywords: ["internet"] }
+  const player = { id: "player", name: "cliamp", genericName: "Music player", keywords: ["music"] }
+  const terminal = { id: "foot", name: "Terminal", keywords: [] }
+  const onePassword = { id: "1password", name: "1Password", keywords: [] }
+  const page = (title, at) => ({ page: at || title.toLowerCase(), setting: "", title: title })
+  const row = (title, at) => ({ page: at, setting: title, title: title })
+  const first = (apps, setting, typed) => M.settingComesFirst(apps, setting, typed)
+  assert.equal(first([settings], page("Display"), "display"), true)
+  assert.equal(first([settings], page("Display"), "disp"), true)
+  assert.equal(first([thisPc], page("Storage"), "storage"), true)
+  assert.equal(first([impress], page("Power"), "power"), true)
+  assert.equal(first([disks], row("Volume", "system/sound"), "volume"), true)
+  assert.equal(first([thisPc], page("Network & internet"), "Network"), true)
+  // An app by its name, whole or begun, stays first.
+  assert.equal(first([terminal], row("Terminal", "apps/defaults"), "terminal"), false)
+  assert.equal(first([disks], page("Disk encryption"), "disk"), false)
+  assert.equal(first([settings], page("Settings backup"), "settings"), false)
+  assert.equal(first([onePassword], row("Password", "accounts/signin"), "password"), false)
+  // What is called after an app or a folder is theirs.
+  assert.equal(first([firefox], row("Web browser", "apps/defaults"), "web browser"), false)
+  assert.equal(first([player], row("Music", "personalization/start/folders"), "music"), false)
+  // One letter says too little, and with no app there is nothing to come before.
+  assert.equal(first([impress], page("Power"), "p"), false)
+  assert.equal(first([], page("Power"), "power"), false)
 })
 
 test("Start groups apps by category, as Windows 11 does: biggest first, Other last", () => {

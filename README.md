@@ -760,6 +760,7 @@ python -I tests/test_display_loss.py
 python -I tests/test_display_return_look.py
 python -I tests/test_titlebar_buttons.py
 python -I tests/test_app_buttons.py
+python -I tests/test_start_search.py
 python -I tests/test_look_keeps_places.py
 python -I tests/test_open_linux.py
 python -I tests/test_alt_enter.py

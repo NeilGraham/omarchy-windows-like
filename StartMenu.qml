@@ -179,9 +179,18 @@ KeyboardPanel {
     return root.host ? root.host.iconFor(entry, entry.id) : Quickshell.iconPath(entry.icon, "application-x-executable")
   }
 
-  readonly property var results: query === "" ? [] : (root.appLibrary ? entriesOf(root.appLibrary.sortedEntries(query)) : allApps().filter(function(e) {
-    return String(e.name).toLowerCase().indexOf(query.toLowerCase()) >= 0
-  })).slice(0, settingResults.length > 0 ? 6 : 9)
+  readonly property var results: {
+    if (query === "")
+      return []
+    var apps = root.appLibrary ? entriesOf(root.appLibrary.sortedEntries(query)) : allApps().filter(function(e) {
+      return String(e.name).toLowerCase().indexOf(query.toLowerCase()) >= 0
+    })
+    // Settings itself, found by what its pages are called, only says again
+    // what they do.
+    if (foundSettings.length > 0)
+      apps = apps.filter(function(e) { return Model.appTier(e, query) !== 5 })
+    return apps.slice(0, foundSettings.length > 0 ? 6 : 9)
+  }
 
   // Settings' pages and settings, as Windows' Start finds them: from the
   // index the Settings app is built with (config/settings-index.json, beside
@@ -205,8 +214,13 @@ KeyboardPanel {
     }
     onFileChanged: reload()
   }
-  readonly property var settingResults: query === "" || !settingsAppThere ? [] : Model.settingsMatches(settingsIndex, query, 5)
-  // Apps first, then settings: what the arrows step through.
+  readonly property var foundSettings: query === "" || !settingsAppThere ? [] : Model.settingsMatches(settingsIndex, query, 5)
+  // A setting that is what was typed ("display") is the best match, over apps
+  // that only mention it; else the first app is.
+  readonly property var bestSetting: Model.settingComesFirst(results, foundSettings[0], query) || (results.length === 0 && foundSettings.length > 0) ? foundSettings[0] : null
+  readonly property var settingResults: bestSetting ? foundSettings.slice(1) : foundSettings
+  readonly property int bestCount: bestSetting ? 1 : 0
+  // That, the apps, the other settings, documents: what the arrows step through.
   // The files opened lately whose names have what was typed.
   readonly property var docResults: {
     var q = query.trim().toLowerCase()
@@ -214,7 +228,7 @@ KeyboardPanel {
       return []
     return root.recentDocs.filter(function(d) { return d.name.toLowerCase().indexOf(q) >= 0 }).slice(0, 4)
   }
-  readonly property int resultCount: results.length + settingResults.length + docResults.length
+  readonly property int resultCount: bestCount + results.length + settingResults.length + docResults.length
 
   function openSetting(row) {
     if (!row)
@@ -224,6 +238,9 @@ KeyboardPanel {
   }
 
   function activateResult(i) {
+    if (i < bestCount)
+      return root.openSetting(bestSetting)
+    i -= bestCount
     if (i < results.length)
       root.launch(results[i])
     else if (i < results.length + settingResults.length)
@@ -1250,94 +1267,138 @@ KeyboardPanel {
       }
     }
 
-    // Search results (either style)
-    Column {
+    // Search results (either style): as many as there is room for above the
+    // footer, the rest by scrolling or with the arrows.
+    Flickable {
+      id: resultsView
       visible: root.query !== ""
       anchors.top: searchBox.bottom
       anchors.topMargin: Style.space(14)
+      anchors.bottom: root.classic ? parent.bottom : footer.top
+      anchors.bottomMargin: Style.space(6)
       x: searchBox.x
       width: searchBox.width
-      spacing: Style.space(2)
-      SectionTitle {
-        width: parent.width
-        visible: root.results.length > 0 || (root.settingResults.length === 0 && root.docResults.length === 0)
-        text: root.results.length ? "Best matches" : root.settingsAppThere ? "Nothing matches" : "No apps match"
-      }
-      Repeater {
-        model: root.results
-        AppTile {
-          required property var modelData
-          required property int index
-          width: parent.width
-          height: Style.space(42)
-          wide: true
-          entry: modelData
-          current: index === root.selected
-          onActivated: root.launch(modelData)
+      clip: true
+      contentHeight: resultsColumn.implicitHeight
+      boundsBehavior: Flickable.StopAtBounds
+      // The one the arrows are on in view; the first with the title over it.
+      function showSelected() {
+        if (root.selected === 0) {
+          contentY = 0
+          return
+        }
+        for (var i = 0; i < resultsColumn.children.length; i++) {
+          var row = resultsColumn.children[i]
+          if (row.current !== true)
+            continue
+          if (row.y < contentY)
+            contentY = row.y
+          else if (row.y + row.height > contentY + height)
+            contentY = row.y + row.height - height
+          return
         }
       }
-      SectionTitle {
-        width: parent.width
-        visible: root.settingResults.length > 0
-        text: "Settings"
+      Connections {
+        target: root
+        function onSelectedChanged() { Qt.callLater(resultsView.showSelected) }
+        function onQueryChanged() { resultsView.contentY = 0 }
       }
-      Repeater {
-        model: root.settingResults
-        SettingTile {
-          required property var modelData
-          required property int index
+      Column {
+        id: resultsColumn
+        width: parent.width
+        spacing: Style.space(2)
+        SectionTitle {
           width: parent.width
-          height: Style.space(42)
-          row: modelData
-          current: root.results.length + index === root.selected
-          onActivated: root.openSetting(modelData)
+          visible: root.bestCount + root.results.length > 0 || root.docResults.length === 0
+          text: root.bestCount + root.results.length === 1 ? "Best match" : root.bestCount + root.results.length ? "Best matches" : root.settingsAppThere ? "Nothing matches" : "No apps match"
         }
-      }
-      SectionTitle {
-        width: parent.width
-        visible: root.docResults.length > 0
-        text: "Documents"
-      }
-      Repeater {
-        model: root.docResults
-        Rectangle {
-          required property var modelData
-          required property int index
-          readonly property bool current: root.results.length + root.settingResults.length + index === root.selected
-          width: parent.width
-          height: Style.space(42)
-          radius: Math.max(Style.cornerRadius, 6)
-          color: docMouse.containsMouse || current ? Style.hoverFill : "transparent"
-          Image {
-            id: docIcon
-            x: Style.space(10)
-            anchors.verticalCenter: parent.verticalCenter
-            width: Style.space(28)
-            height: width
-            sourceSize.width: width * 2
-            sourceSize.height: height * 2
-            source: root.fileIcon(parent.modelData.mime)
+        Repeater {
+          model: root.bestSetting ? [root.bestSetting] : []
+          SettingTile {
+            required property var modelData
+            width: parent.width
+            height: Style.space(42)
+            row: modelData
+            current: root.selected === 0
+            onActivated: root.openSetting(modelData)
           }
-          Column {
-            anchors.left: docIcon.right
-            anchors.leftMargin: Style.space(10)
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            Label { width: parent.width; text: parent.parent.modelData.name }
-            Label {
-              width: parent.width
-              text: parent.parent.modelData.path.replace(Quickshell.env("HOME"), "~")
-              opacity: 0.6
-              font.pixelSize: Style.font.caption
-              elide: Text.ElideMiddle
+        }
+        Repeater {
+          model: root.results
+          AppTile {
+            required property var modelData
+            required property int index
+            width: parent.width
+            height: Style.space(42)
+            wide: true
+            entry: modelData
+            current: root.bestCount + index === root.selected
+            onActivated: root.launch(modelData)
+          }
+        }
+        SectionTitle {
+          width: parent.width
+          visible: root.settingResults.length > 0
+          text: "Settings"
+        }
+        Repeater {
+          model: root.settingResults
+          SettingTile {
+            required property var modelData
+            required property int index
+            width: parent.width
+            height: Style.space(42)
+            row: modelData
+            current: root.bestCount + root.results.length + index === root.selected
+            onActivated: root.openSetting(modelData)
+          }
+        }
+        SectionTitle {
+          width: parent.width
+          visible: root.docResults.length > 0
+          text: "Documents"
+        }
+        Repeater {
+          model: root.docResults
+          Rectangle {
+            required property var modelData
+            required property int index
+            readonly property bool current: root.bestCount + root.results.length + root.settingResults.length + index === root.selected
+            width: parent.width
+            height: Style.space(42)
+            radius: Math.max(Style.cornerRadius, 6)
+            color: docMouse.containsMouse || current ? Style.hoverFill : "transparent"
+            Image {
+              id: docIcon
+              x: Style.space(10)
+              anchors.verticalCenter: parent.verticalCenter
+              width: Style.space(28)
+              height: width
+              sourceSize.width: width * 2
+              sourceSize.height: height * 2
+              source: root.fileIcon(parent.modelData.mime)
             }
-          }
-          MouseArea {
-            id: docMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: root.openFile(parent.modelData.path)
+            Column {
+              anchors.left: docIcon.right
+              anchors.leftMargin: Style.space(10)
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              Label { width: parent.width; text: parent.parent.modelData.name }
+              Label {
+                width: parent.width
+                text: parent.parent.modelData.path.replace(Quickshell.env("HOME"), "~")
+                opacity: 0.6
+                font.pixelSize: Style.font.caption
+                elide: Text.ElideMiddle
+              }
+            }
+            MouseArea {
+              id: docMouse
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.openFile(parent.modelData.path)
+            }
           }
         }
       }
