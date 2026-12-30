@@ -30,6 +30,7 @@
 #include <hyprland/src/ipc/s2/S2.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
 #include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
+#include <hyprland/src/protocols/ServerDecorationKDE.hpp>
 #include <hyprland/src/protocols/XDGShell.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/xwayland/XWM.hpp>
@@ -214,6 +215,35 @@ int luaX11Undecorated(lua_State *L) {
   return 1;
 }
 
+// The windows Hyprland was told about by org_kde_kwin_server_decoration, which
+// it keeps private too.
+template <auto Member> struct SDecosOf {
+  friend const std::vector<UP<CServerDecorationKDE>> &decosOf(CServerDecorationKDEProtocol &p) { return p.*Member; }
+};
+template struct SDecosOf<&CServerDecorationKDEProtocol::m_decos>;
+const std::vector<UP<CServerDecorationKDE>> &decosOf(CServerDecorationKDEProtocol &p);
+
+// hl.plugin.windows_like.asks_for_title_bar(address): whether a Wayland window
+// asks for one of the system's. GTK 3 does for each of its windows without a
+// header bar (FileZilla), and says it draws its own for one with.
+int luaAsksForTitleBar(lua_State *L) {
+  constexpr uint32_t SERVER = 2;
+  const char *arg = lua_tostring(L, 1);
+  const auto address = arg ? std::strtoull(arg, nullptr, 16) : 0;
+  bool asks = false;
+  for (const auto &w : Desktop::windowState()->windows()) {
+    if (reinterpret_cast<uintptr_t>(w.get()) != address || w->backend().isX11() || !PROTO::serverDecorationKDE)
+      continue;
+    const auto surface = w->resource();
+    for (const auto &deco : decosOf(*PROTO::serverDecorationKDE))
+      if (deco && surface && deco->m_surf == surface)
+        asks = deco->m_mostRecentlyRequested == SERVER;
+    break;
+  }
+  lua_pushboolean(L, asks);
+  return 1;
+}
+
 // hl.plugin.windows_like.app_buttons(on): whether X11 windows can be dragged
 // by their own title bars.
 int luaAppButtons(lua_State *L) {
@@ -240,6 +270,7 @@ void init(HANDLE handle) {
   g_close = Event::bus()->m_events.window.close.listen([](PHLWINDOW w) { g_watched.erase(w.get()); });
   HyprlandAPI::addLuaFunction(handle, "windows_like", "app_buttons", luaAppButtons);
   HyprlandAPI::addLuaFunction(handle, "windows_like", "x11_undecorated", luaX11Undecorated);
+  HyprlandAPI::addLuaFunction(handle, "windows_like", "asks_for_title_bar", luaAsksForTitleBar);
 }
 
 void exit() {

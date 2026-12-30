@@ -665,8 +665,9 @@ end
 -- it (Chrome beside its tabs, GTK apps), has no second one from Omarchy over
 -- it, as on Windows (general.appButtons; apply has those apps show the
 -- buttons, which Omarchy turns off). Which apps do is told by what they run
--- on: GTK 4 always draws its own, GTK 3 does on Wayland, and on X11 when it
--- asks for no decorations. Chromium browsers are Omarchy's own rule.
+-- on: GTK 4 always draws its own, GTK 3 does when it says so: on Wayland by
+-- not asking for one (FileZilla, whose windows are plain, does), on X11 by
+-- asking for no decorations. Chromium browsers are Omarchy's own rule.
 --
 -- Electron apps load GTK too, and one that draws its own frame may have no
 -- buttons in it, so only those known to have all three count, and only while
@@ -720,13 +721,29 @@ local function draws_own_frame(window)
   if text:find("icudtl.dat", 1, true) then -- Chromium and Electron
     return false
   end
-  return text:find("/libgtk-4.so", 1, true) ~= nil or ((bare or not window.xwayland) and text:find("/libgtk-3.so", 1, true) ~= nil)
+  if text:find("/libgtk-4.so", 1, true) then
+    return true
+  end
+  if not text:find("/libgtk-3.so", 1, true) then
+    return false
+  end
+  if window.xwayland then
+    return bare
+  end
+  local plugin = hl.plugin.windows_like
+  return not (plugin and plugin.asks_for_title_bar and plugin.asks_for_title_bar(full_address(window)) == true)
 end
 
 local function tag_own_frame(window)
   local address = full_address(window)
-  if address ~= "" and draws_own_frame(window) then
+  if address == "" then
+    return
+  end
+  -- (Taken off again too: one marked before this could tell.)
+  if draws_own_frame(window) then
     hl.dispatch(hl.dsp.window.tag({ tag = "+" .. OWN_FRAME_TAG, window = "address:" .. address }))
+  elseif o.has_tag(window, OWN_FRAME_TAG) then
+    hl.dispatch(hl.dsp.window.tag({ tag = "-" .. OWN_FRAME_TAG, window = "address:" .. address }))
   end
 end
 

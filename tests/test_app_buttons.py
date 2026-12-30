@@ -167,6 +167,32 @@ with Nested(artifacts, extra_config=CONFIG, extra_env=env) as n:
     time.sleep(1)
   print('PASS: gtk3 on X11 keeps Omarchy\'s title bar unless it draws its own', flush=True)
 
+  # And on Wayland: a window with a header bar draws its own, a plain one asks
+  # for the system's.
+  for name, code, wanted in (('header bar', own, True), ('none', gtk3.replace('  w.set_titlebar(Gtk.HeaderBar())\n', ''), False)):
+    gtk = start([sys.executable, '-I', '-c', code], {'GDK_BACKEND': 'wayland'})
+    n.capture('gtk3-wayland-' + name.replace(' ', '-'))
+    assert (bar(gtk) == 0) == wanted, f'GTK 3 on Wayland, {name}: {bar(gtk)}'
+    n.ctl('dispatch', f'hl.dsp.window.close({{ window = "address:{gtk}" }})')
+    time.sleep(1)
+  print('PASS: gtk3 on Wayland keeps Omarchy\'s title bar unless it draws its own', flush=True)
+  if shutil.which('filezilla'):
+    filezilla = start(['filezilla'], {'GDK_BACKEND': 'wayland', 'XDG_DATA_HOME': str(home / '.local/share'), 'XDG_CACHE_HOME': str(home / '.cache')})
+    n.capture('filezilla')
+    assert bar(filezilla) > 0, 'FileZilla has no title bar of its own'
+    # One marked wrongly before (an older version) is put right by a reload.
+    n.ctl('dispatch', f'hl.dsp.window.tag({{ tag = "+windows-like-own-frame", window = "address:{filezilla}" }})')
+    time.sleep(1)
+    assert bar(filezilla) == 0, 'marked as drawing its own'
+    n.ctl('reload')
+    time.sleep(2)
+    assert bar(filezilla) > 0, 'and put right'
+    for c in n.clients():
+      if c['class'].lower() == 'filezilla':
+        n.ctl('dispatch', f'hl.dsp.window.close({{ window = "address:{c["address"]}" }})')
+    time.sleep(1.5)
+    print('PASS: filezilla has Omarchy\'s title bar', flush=True)
+
   # Electron apps known to have the three buttons, in profiles of their own.
   if shutil.which('obsidian'):
     buttons_work('obsidian', start(['obsidian', f'--user-data-dir={artifacts}/obsidian']), 110, 66, 22, 15)
