@@ -7,14 +7,22 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QRandomGenerator>
 #include <QSet>
 #include <QThread>
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <cstring>
+#include <fcntl.h>
 #include <memory>
 #include <mutex>
+#include <poll.h>
+#include <spawn.h>
+#include <sys/pidfd.h>
+#include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
 #include <vector>
@@ -546,6 +554,79 @@ QString mountOf(const QString &path) {
     const QString in = root();
     return in + "/" + path.mid(in.size() + 1).section('/', 0, 0);
 }
+
+namespace {
+
+// A look at a drive by a process of its own.
+struct Look {
+    pid_t pid = -1;
+    int fd = -1; // while it is out
+    std::chrono::steady_clock::time_point answered;
+};
+std::mutex looksMutex;
+QHash<QString, Look> looks; // by the drive
+
+constexpr int Patience = 1500; // ms
+constexpr std::chrono::seconds Trusted{2};
+
+// Asks for something that isn't there: what was seen before would be told
+// again without asking the server.
+bool lookAt(const QString &mount, Look *look) {
+    static int count = 0;
+    const QByteArray file = QFile::encodeName(mount) + "/.windows-like-look-" + QByteArray::number(::getpid()) + "-"
+                            + QByteArray::number(++count);
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_adddup2(&actions, 1, 2);
+    const char *arguments[] = {"stat", "--", file.constData(), nullptr};
+    const int wrong = ::posix_spawnp(&look->pid, "stat", &actions, nullptr, const_cast<char **>(arguments), environ);
+    posix_spawn_file_actions_destroy(&actions);
+    if (wrong != 0)
+        return false;
+    look->fd = ::pidfd_open(look->pid, 0);
+    return look->fd >= 0;
+}
+
+} // namespace
+
+bool answers(const QString &path) {
+    const QString mount = path == root() ? path : mountOf(path);
+    if (mount.isEmpty())
+        return true;
+    std::lock_guard lock(looksMutex);
+    Look &look = looks[mount];
+    int patience = 0; // silent the last time: only whether it has answered since
+    if (look.fd < 0) {
+        if (look.answered.time_since_epoch().count() && std::chrono::steady_clock::now() - look.answered < Trusted)
+            return true;
+        if (!lookAt(mount, &look))
+            return true; // it can't be told
+        patience = Patience;
+    }
+    pollfd ended{look.fd, POLLIN, 0};
+    int got;
+    while ((got = ::poll(&ended, 1, patience)) < 0 && errno == EINTR) {}
+    if (got <= 0)
+        return false;
+    ::waitpid(look.pid, nullptr, 0);
+    ::close(look.fd);
+    look.fd = -1;
+    look.answered = std::chrono::steady_clock::now();
+    return true;
+}
+
+bool anySilent() {
+    QStringList mounts;
+    {
+        std::lock_guard lock(looksMutex);
+        mounts = looks.keys();
+    }
+    return !std::all_of(mounts.begin(), mounts.end(), answers);
+}
+
+QString silence() { return tr("The network drive isn't answering."); }
 
 bool list(const QString &path, QList<Item> *items, QString *error) {
     GError *wrong = nullptr;

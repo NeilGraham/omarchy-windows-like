@@ -17,7 +17,9 @@
 // LUKS, LVM), filesystems, labels, partition types, every mount point and the
 // space used, it needs no D-Bus, and its JSON makes the rules easy to test.
 // Network shares come from `findmnt` (kernel mounts such as cifs and nfs) and
-// from gvfs's FUSE folder (shares, phones and cameras opened in Files).
+// from gvfs (shares, phones and cameras opened in Files), which is asked over
+// D-Bus: its FUSE folder isn't touched, as a drive in it whose server is silent
+// would stop the whole program for as long as that lasts.
 // Mounting, ejecting and powering off go through `udisksctl`, as Files does.
 // Where Windows programs live (Programs, and the Windows system as a drive)
 // comes from `omarchy-windows-like compat status`, asked now and then and
@@ -96,10 +98,14 @@ private:
     // Runs udisksctl; `done` gets its output when it succeeds.
     void udisks(const QStringList &arguments, std::function<void(const QString &)> done);
     void finishRefresh();
+    // What gvfs has connected, asked of gvfs itself.
+    void askGvfs();
 
     Tools m_tools;
     QVariantList m_folders, m_drives, m_network;
     QVariantList m_kernelNetwork;
+    QStringList m_connected;     // gvfs's entries
+    bool m_askingGvfs = false;
     QString m_error;
     QList<QProcess *> m_pending;
     std::function<QVariantList(const QVariantList &)> m_places;

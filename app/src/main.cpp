@@ -64,7 +64,9 @@
 #include <QStandardPaths>
 #include <QThread>
 #include <QUrl>
+#include <chrono>
 #include <memory>
+#include <thread>
 
 #include <csignal>
 #include <sys/socket.h>
@@ -81,6 +83,7 @@
 #include "filetransfer.h"
 #include "foldertree.h"
 #include "networkdrives.h"
+#include "remote.h"
 #include "launcherprogress.h"
 #include "filechooser.h"
 #include "fileactions.h"
@@ -690,5 +693,14 @@ int main(int argc, char *argv[]) {
     // Its window goes before the engine it was made with.
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&fileTransfer] { fileTransfer.reset(); });
 
-    return app.exec();
+    const int code = app.exec();
+    // What still reads a network drive is waited for as everything here ends,
+    // but not for a server that has gone silent: that has no end.
+    std::thread([code] {
+        do
+            std::this_thread::sleep_for(std::chrono::seconds(3));
+        while (!Remote::anySilent());
+        ::_exit(code);
+    }).detach();
+    return code;
 }

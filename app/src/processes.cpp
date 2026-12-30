@@ -1224,10 +1224,19 @@ void Processes::sampleDrm(double seconds) {
             if (p.kernel || p.uid != m_uid)
                 continue;
             const QString fdDir = QString("%1/%2/fd").arg(m_tools.proc).arg(p.pid);
-            const QStringList fds = QDir(fdDir).entryList(QDir::Files | QDir::System | QDir::NoDotAndDotDot);
-            for (const QString &fd : fds)
-                if (QFile::symLinkTarget(fdDir + "/" + fd).startsWith("/dev/dri/"))
-                    m_drmFds[p.pid].append(QString("%1/%2/fdinfo/%3").arg(m_tools.proc).arg(p.pid).arg(fd));
+            // By their names alone: QDir would look at each file that is
+            // open, and one on a network drive that is silent never answers.
+            const QByteArray at = QFile::encodeName(fdDir);
+            DIR *dir = ::opendir(at.constData());
+            if (!dir)
+                continue;
+            while (const dirent *fd = ::readdir(dir)) {
+                char target[64];
+                const ssize_t length = ::readlink((at + '/' + fd->d_name).constData(), target, sizeof target);
+                if (length > 0 && QByteArrayView(target, length).startsWith("/dev/dri/"))
+                    m_drmFds[p.pid].append(QString("%1/%2/fdinfo/%3").arg(m_tools.proc).arg(p.pid).arg(QLatin1String(fd->d_name)));
+            }
+            ::closedir(dir);
         }
     }
     QHash<QString, QHash<QString, quint64>> next;

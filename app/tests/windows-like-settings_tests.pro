@@ -1,4 +1,4 @@
-QT += core gui qml quick quickcontrols2 testlib network
+QT += core gui qml quick quickcontrols2 testlib network dbus
 CONFIG += c++17 testcase
 TARGET = windows-like-settings_tests
 TEMPLATE = app

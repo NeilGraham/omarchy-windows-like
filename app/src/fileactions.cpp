@@ -1,5 +1,6 @@
 #include "fileactions.h"
 #include "desktopentry.h"
+#include "remote.h"
 #include "shortcuts.h"
 
 #include <QCryptographicHash>
@@ -200,7 +201,7 @@ bool FileActions::launch(const QString &program, const QStringList &arguments, c
     }
     const QString first = command.takeFirst();
     emit launched();
-    return QProcess::startDetached(first, command, dir.isEmpty() ? QDir::homePath() : dir);
+    return QProcess::startDetached(first, command, dir.isEmpty() || !Remote::answers(dir) ? QDir::homePath() : dir);
 }
 
 QList<FileActions::Entry> FileActions::entries() const {
@@ -253,7 +254,8 @@ QList<FileActions::Entry> FileActions::entries() const {
 
 QVariantList FileActions::openWithApps(const QString &path) const {
     const QMimeDatabase db;
-    const QMimeType mime = QFileInfo(path).isDir() ? db.mimeTypeForName("inode/directory") : db.mimeTypeForFile(path);
+    const QMimeType mime = !Remote::answers(path) ? db.mimeTypeForFile(path, QMimeDatabase::MatchExtension)
+                           : QFileInfo(path).isDir() ? db.mimeTypeForName("inode/directory") : db.mimeTypeForFile(path);
     QStringList types{mime.name()};
     types += mime.aliases();
     types += mime.allAncestors();
@@ -397,7 +399,7 @@ bool FileActions::edit(const QString &path) {
 
 bool FileActions::isText(const QString &path) const {
     const QFileInfo info(path);
-    if (!info.isFile())
+    if (!Remote::answers(path) || !info.isFile())
         return false;
     const QMimeType mime = QMimeDatabase().mimeTypeForFile(path);
     return mime.inherits("text/plain") || mime.name() == "application/json" || mime.name() == "application/x-shellscript";
@@ -413,12 +415,12 @@ QString FileActions::archiveStem(const QString &name) {
 }
 
 bool FileActions::isArchive(const QString &path) const {
-    return QFileInfo(path).isFile() && !archiveStem(QFileInfo(path).fileName()).isEmpty();
+    return Remote::answers(path) && QFileInfo(path).isFile() && !archiveStem(QFileInfo(path).fileName()).isEmpty();
 }
 
 bool FileActions::isWindowsProgram(const QString &path) const {
     const QString suffix = QFileInfo(path).suffix().toLower();
-    return QFileInfo(path).isFile() && (suffix == "exe" || suffix == "msi" || suffix == "bat" || suffix == "lnk");
+    return Remote::answers(path) && QFileInfo(path).isFile() && (suffix == "exe" || suffix == "msi" || suffix == "bat" || suffix == "lnk");
 }
 
 QString FileActions::uniquePath(const QString &folder, const QString &stem, const QString &suffix) const {
@@ -434,6 +436,10 @@ void FileActions::compress(const QStringList &paths, const QString &format) {
         return;
     if (m_tools.bsdtar.isEmpty() && !m_tools.dryRun) {
         emit finished(tr("Compressing needs bsdtar (the libarchive package)."), {});
+        return;
+    }
+    if (!Remote::answers(paths.first())) {
+        emit finished(Remote::silence(), {});
         return;
     }
     const QFileInfo first(paths.first());
@@ -467,6 +473,10 @@ void FileActions::extract(const QString &path) {
         emit finished(tr("Extracting needs bsdtar (the libarchive package)."), {});
         return;
     }
+    if (!Remote::answers(path)) {
+        emit finished(Remote::silence(), {});
+        return;
+    }
     m_made = uniquePath(archive.absolutePath(), stem, {});
     const QStringList arguments{"-xf", archive.absoluteFilePath(), "-C", m_made};
     if (m_tools.dryRun) {
@@ -483,6 +493,8 @@ void FileActions::extract(const QString &path) {
 }
 
 QString FileActions::createShortcut(const QString &path, const QString &folder) {
+    if (!Remote::answers(path) || !Remote::answers(folder))
+        return {};
     const QFileInfo info(path);
     const QString where = folder.isEmpty() ? info.absolutePath() : folder;
     const QString suffix = info.isDir() || info.suffix().isEmpty() ? QString() : "." + info.suffix();
@@ -493,6 +505,8 @@ QString FileActions::createShortcut(const QString &path, const QString &folder) 
 }
 
 QString FileActions::createEmptyZip(const QString &folder) {
+    if (!Remote::answers(folder))
+        return {};
     const QString path = uniquePath(folder, tr("New Compressed (zipped) Folder"), ".zip");
     QFile zip(path);
     if (!zip.open(QIODevice::NewOnly | QIODevice::WriteOnly))
@@ -516,6 +530,8 @@ QString FileActions::documentsFolder() const {
 
 bool FileActions::share(const QStringList &paths) {
     if (paths.isEmpty() || (m_tools.omarchy.isEmpty() && !m_tools.dryRun))
+        return false;
+    if (!std::all_of(paths.begin(), paths.end(), Remote::answers))
         return false;
     const QString omarchy = m_tools.dryRun ? QString("omarchy") : m_tools.omarchy;
     QStringList files, folders;
@@ -587,6 +603,8 @@ bool FileActions::writeStartPins(const QStringList &pins) {
 }
 
 bool FileActions::setPinnedToStart(const QString &path, bool pinned) {
+    if (pinned && !Remote::answers(path))
+        return false;
     const QFileInfo info(path);
     const QString file = startId(path);
     QString id = file;
@@ -639,7 +657,7 @@ QStringList FileActions::favorites() const {
         return {};
     QSettings settings(m_tools.settingsFile, QSettings::IniFormat);
     QStringList list = settings.value("home/favorites").toStringList();
-    list.erase(std::remove_if(list.begin(), list.end(), [](const QString &p) { return !QFileInfo::exists(p); }), list.end());
+    list.erase(std::remove_if(list.begin(), list.end(), [](const QString &p) { return Remote::answers(p) && !QFileInfo::exists(p); }), list.end());
     return list;
 }
 

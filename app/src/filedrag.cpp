@@ -1,4 +1,5 @@
 #include "filedrag.h"
+#include "remote.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -190,6 +191,8 @@ QVariantMap FileDrag::judge(const QStringList &paths, const QString &folder, int
     const auto answer = [](const QString &action, const QString &caption = {}) {
         return QVariantMap{{"action", action}, {"caption", caption}};
     };
+    if (!std::all_of(paths.begin(), paths.end(), Remote::answers) || !Remote::answers(folder))
+        return answer("");
     const QFileInfo target(folder);
     if (paths.isEmpty() || folder.isEmpty() || !target.isDir() || !target.isWritable())
         return answer("");
@@ -222,6 +225,8 @@ QVariantMap FileDrag::judge(const QStringList &paths, const QString &folder, int
 QStringList FileDrag::conflicts(const QStringList &paths, const QString &folder) const {
     QStringList out;
     const QString dir = QDir::cleanPath(folder);
+    if (!Remote::answers(dir))
+        return out;
     for (const QString &path : paths) {
         const QFileInfo info(path), there(dir + "/" + info.fileName());
         if (info.absolutePath() != dir && (there.exists() || there.isSymLink()))

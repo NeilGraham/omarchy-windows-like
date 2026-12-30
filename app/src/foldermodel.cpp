@@ -770,6 +770,8 @@ void FolderModel::startSearch() {
             filters |= QDir::Hidden;
         while (!queue.isEmpty() && !*stop && !limited) {
             const QString folder = queue.takeFirst();
+            if (!Remote::answers(folder))
+                break;
             const QFileInfoList infos = QDir(folder).entryInfoList(filters, QDir::Name | QDir::IgnoreCase);
             for (const QFileInfo &info : infos) {
                 if (*stop)

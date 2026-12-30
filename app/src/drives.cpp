@@ -6,6 +6,12 @@
 #include "compat.h"
 
 #include <QCollator>
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusObjectPath>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -350,6 +356,13 @@ QString Drives::mountedAt(const QString &udisksOutput) {
     return expression.match(udisksOutput).captured(1);
 }
 
+// gvfs's own, rather than one a test made.
+static QString gvfsFolder() {
+    const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    return runtime.isEmpty() ? QString() : runtime + "/gvfs";
+}
+constexpr const char *GvfsTracker = "/org/gtk/vfs/mounttracker", *GvfsInterface = "org.gtk.vfs.MountTracker";
+
 Drives::Tools Drives::defaultTools() {
     Tools tools;
     tools.lsblk = QStandardPaths::findExecutable("lsblk");
@@ -359,8 +372,7 @@ Drives::Tools Drives::defaultTools() {
     // (Files), the way Omarchy starts apps.
     tools.opener = FileManagerService::folderOpener(FileManagerService::fileManager(), QCoreApplication::applicationFilePath(),
                                                     !QStandardPaths::findExecutable("uwsm-app").isEmpty());
-    const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
-    tools.gvfs = runtime.isEmpty() ? QString() : runtime + "/gvfs";
+    tools.gvfs = gvfsFolder();
     tools.compat = Compat::findCommand();
     tools.compatCache = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
                         + "/windows-like-settings/compat-status.json";
@@ -432,7 +444,10 @@ Drives::Drives(const Tools &tools, QObject *parent) : QObject(parent), m_tools(t
         for (const QString path : {"/dev/disk", "/dev/disk/by-id", "/dev/disk/by-diskseq"})
             if (QFileInfo(path).isDir())
                 m_watcher.addPath(path);
-        if (!m_tools.gvfs.isEmpty() && QFileInfo(m_tools.gvfs).isDir())
+        if (m_tools.gvfs == gvfsFolder())
+            for (const char *change : {"Mounted", "Unmounted"})
+                QDBusConnection::sessionBus().connect({}, GvfsTracker, GvfsInterface, change, &m_debounce, SLOT(start()));
+        else if (QFileInfo(m_tools.gvfs).isDir())
             m_watcher.addPath(m_tools.gvfs);
         connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
         // Space used changes without any of that.
@@ -455,8 +470,10 @@ Drives::~Drives() {
 }
 
 void Drives::refresh() {
-    if (m_lsblk.state() != QProcess::NotRunning || m_findmnt.state() != QProcess::NotRunning)
+    if (m_lsblk.state() != QProcess::NotRunning || m_findmnt.state() != QProcess::NotRunning || m_askingGvfs)
         return;
+    if (!m_tools.gvfs.isEmpty())
+        askGvfs();
     if (!m_tools.lsblk.isEmpty())
         m_lsblk.start(m_tools.lsblk, {"-J", "-b", "-o", LsblkColumns.join(',')});
     if (!m_tools.findmnt.isEmpty()) {
@@ -470,21 +487,59 @@ void Drives::refresh() {
         m_compatAsked.start();
         m_compat.start(m_tools.compat, {"compat", "status", "--json"});
     }
-    if (m_lsblk.state() == QProcess::NotRunning && m_findmnt.state() == QProcess::NotRunning)
+    finishRefresh();
+}
+
+void Drives::askGvfs() {
+    if (m_tools.gvfs != gvfsFolder()) {
+        m_connected = QDir(m_tools.gvfs).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+        return;
+    }
+    QDBusMessage ask = QDBusMessage::createMethodCall("org.gtk.vfs.Daemon", GvfsTracker, GvfsInterface, "ListMounts2");
+    ask << true; // those the user is to see
+    ask.setAutoStartService(false);
+    m_askingGvfs = true;
+    auto *answer = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(ask, 2000), this);
+    connect(answer, &QDBusPendingCallWatcher::finished, this, [this, answer] {
+        answer->deleteLater();
+        m_askingGvfs = false;
+        const QDBusMessage reply = answer->reply();
+        if (reply.type() == QDBusMessage::ReplyMessage && reply.signature() == "a(sossssssbay(aya{sv})ay)") {
+            m_connected.clear();
+            const QDBusArgument all = reply.arguments().first().value<QDBusArgument>();
+            all.beginArray();
+            while (!all.atEnd()) {
+                QString text;
+                QDBusObjectPath object;
+                bool visible = false;
+                QByteArray folder;
+                all.beginStructure();
+                all >> text >> object;
+                for (int i = 0; i < 6; ++i)
+                    all >> text;
+                all >> visible >> folder;
+                all.endStructure();
+                const QString path = QFile::decodeName(folder.constData());
+                if (path.startsWith(m_tools.gvfs + "/"))
+                    m_connected << path.mid(m_tools.gvfs.size() + 1);
+            }
+            all.endArray();
+            m_connected.sort();
+        } else if (answer->error().type() == QDBusError::ServiceUnknown || answer->error().type() == QDBusError::Disconnected) {
+            m_connected.clear(); // it isn't running (busy, it has what it had)
+        }
         finishRefresh();
+    });
 }
 
 void Drives::finishRefresh() {
-    if (m_lsblk.state() != QProcess::NotRunning || m_findmnt.state() != QProcess::NotRunning)
+    if (m_lsblk.state() != QProcess::NotRunning || m_findmnt.state() != QProcess::NotRunning || m_askingGvfs)
         return;
     // Without lsblk there is nothing to read (and reading says so).
     QVariantList drives = m_tools.lsblk.isEmpty() ? QVariantList() : parseDrives(m_lsblk.readAllStandardOutput());
     QVariantList network = m_kernelNetwork;
-    if (!m_tools.gvfs.isEmpty()) {
-        const QStringList entries = QDir(m_tools.gvfs).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
-        for (const auto &item : parseGvfs(entries, m_tools.gvfs))
-            (item.toMap().value("kind") == "phone" ? drives : network) << item;
-    }
+    for (const auto &item : parseGvfs(m_connected, m_tools.gvfs))
+        (item.toMap().value("kind") == "phone" ? drives : network) << item;
     if (m_places)
         network = m_places(network);
     // Windows (C:) after the system drive, as the next thing a Windows user looks for.

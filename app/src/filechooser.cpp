@@ -11,6 +11,7 @@
 #include "drives.h"
 #include "explorer.h"
 #include "foldermodel.h"
+#include "remote.h"
 #include <QFileInfo>
 #include <QSettings>
 #include <QStandardPaths>
@@ -115,13 +116,14 @@ void ChooserRequest::rememberFolder(const QString &appId, const QString &folder)
 
 QString ChooserRequest::startFolderFor(const QString &appId, const QVariantMap &options) {
     const QString folder = options.value("currentFolder").toString();
-    if (!folder.isEmpty() && QFileInfo(folder).isDir())
+    const auto isDir = [](const QString &path) { return Remote::answers(path) && QFileInfo(path).isDir(); };
+    if (!folder.isEmpty() && isDir(folder))
         return QDir::cleanPath(folder);
     const QString file = options.value("currentFile").toString();
-    if (!file.isEmpty() && QFileInfo(QFileInfo(file).absolutePath()).isDir())
+    if (!file.isEmpty() && isDir(QFileInfo(file).absolutePath()))
         return QFileInfo(file).absolutePath();
     const QString remembered = rememberedFolder(appId);
-    if (!remembered.isEmpty() && QFileInfo(remembered).isDir())
+    if (!remembered.isEmpty() && isDir(remembered))
         return remembered;
     if (options.value("mode").toString() != "open") {
         const QString downloads = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);

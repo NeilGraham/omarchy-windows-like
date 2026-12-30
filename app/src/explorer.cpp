@@ -507,7 +507,7 @@ QVariantList Explorer::parseRecent(const QByteArray &xbel, int limit) {
         if (out.size() >= limit)
             break;
         const QFileInfo info(item.path);
-        if (seen.contains(item.path) || !info.exists() || info.isDir())
+        if (seen.contains(item.path) || !Remote::answers(item.path) || !info.exists() || info.isDir())
             continue;
         seen << item.path;
         QString folder = info.absolutePath();
@@ -548,7 +548,7 @@ QString Explorer::resolve(const QString &typed, const QString &from) const {
     else if (!path.startsWith('/'))
         path = (from.isEmpty() ? QDir::homePath() : from) + "/" + path;
     path = clean(path);
-    return QFileInfo(path).isDir() ? path : QString();
+    return isDir(path) ? path : QString();
 }
 
 QVariantList Explorer::subfolders(const QString &path, bool hidden) const {
@@ -557,6 +557,8 @@ QVariantList Explorer::subfolders(const QString &path, bool hidden) const {
         filters |= QDir::Hidden;
     QVariantList out;
     QCollator collator = FolderModel::collator();
+    if (!Remote::answers(path))
+        return out;
     QFileInfoList infos = QDir(path).entryInfoList(filters, QDir::NoSort);
     std::sort(infos.begin(), infos.end(), [&](const QFileInfo &a, const QFileInfo &b) {
         return collator.compare(a.fileName(), b.fileName()) < 0;
@@ -584,10 +586,12 @@ QString Explorer::nameOf(const QString &path) const {
     return c == "/" ? QStringLiteral("/") : QFileInfo(c).fileName();
 }
 
-bool Explorer::isDir(const QString &path) const { return QFileInfo(path).isDir(); }
+bool Explorer::isDir(const QString &path) const { return Remote::answers(path) && QFileInfo(path).isDir(); }
 bool Explorer::isRemote(const QString &path) const { return Remote::is(path); }
 
-bool Explorer::exists(const QString &path) const { return QFileInfo(path).exists() || QFileInfo(path).isSymLink(); }
+bool Explorer::exists(const QString &path) const {
+    return Remote::answers(path) && (QFileInfo(path).exists() || QFileInfo(path).isSymLink());
+}
 QString Explorer::formatSize(qint64 bytes) const { return Drives::formatSize(bytes); }
 
 // ---------- Opening ----------
@@ -595,6 +599,10 @@ QString Explorer::formatSize(qint64 bytes) const { return Drives::formatSize(byt
 bool Explorer::open(const QString &path) {
     if (m_tools.opener.isEmpty())
         return false;
+    if (!Remote::answers(path)) {
+        m_lastError = Remote::silence();
+        return false;
+    }
     QStringList arguments = m_tools.opener.mid(1);
     arguments << path;
     const bool ok = QProcess::startDetached(m_tools.opener.first(), arguments, QFileInfo(path).absolutePath());
@@ -607,6 +615,10 @@ bool Explorer::open(const QString &path) {
 bool Explorer::openTerminal(const QString &folder) {
     if (m_tools.terminal.isEmpty()) {
         m_lastError = tr("There is no terminal to open.");
+        return false;
+    }
+    if (!Remote::answers(folder)) {
+        m_lastError = Remote::silence();
         return false;
     }
     QStringList arguments;
@@ -704,6 +716,8 @@ bool Explorer::clipboardCut() const {
 QStringList Explorer::pasteConflicts(const QString &folder) const {
     QStringList out;
     const QString dir = clean(folder);
+    if (!Remote::answers(dir))
+        return out;
     // A server is asked once, not for each.
     QSet<QString> there;
     if (Remote::is(dir)) {
@@ -838,6 +852,10 @@ void Explorer::startNext() {
                 walk.moveExactly(source, job->targets.value(job->sources.indexOf(source)));
                 continue;
             }
+            if (!Remote::answers(source) || !Remote::answers(job->folder)) {
+                walk.fail(Remote::silence());
+                break;
+            }
             const QFileInfo info(source);
             if (!info.exists() && !info.isSymLink()) {
                 walk.fail(QObject::tr("%1 isn't there any more.").arg(info.fileName()));
@@ -951,6 +969,8 @@ QString Explorer::rename(const QString &path, const QString &name) {
         return tr("A name can't contain / or be . or ..");
     if (wanted == info.fileName())
         return {};
+    if (!Remote::answers(path))
+        return Remote::silence();
     const QString target = info.absolutePath() + "/" + wanted;
     // A different case of the same name is the same file on some disks.
     if ((QFileInfo::exists(target) || QFileInfo(target).isSymLink())
@@ -969,6 +989,10 @@ QString Explorer::rename(const QString &path, const QString &name) {
 }
 
 QString Explorer::create(const QString &folder, const QString &name, bool file) {
+    if (!Remote::answers(folder)) {
+        m_lastError = Remote::silence();
+        return {};
+    }
     const QString wanted = name.isEmpty() ? (file ? tr("New Text Document.txt") : tr("New folder")) : name;
     const QString target = clean(folder) + "/" + uniqueName(folder, wanted, "number");
     bool ok;
@@ -993,7 +1017,7 @@ QStringList Explorer::trash(const QStringList &paths) {
     QStringList failed, gone, inBin;
     for (const QString &path : paths) {
         QString inTrash;
-        if (!QFile::moveToTrash(path, &inTrash)) {
+        if (!Remote::answers(path) || !QFile::moveToTrash(path, &inTrash)) {
             failed << path;
             continue;
         }
@@ -1037,7 +1061,7 @@ QVariantMap Explorer::info(const QString &path) const {
     out["path"] = clean(path);
     out["name"] = nameOf(path);
     out["folder"] = info.absolutePath();
-    out["exists"] = info.exists() || info.isSymLink();
+    out["exists"] = exists(path);
     if (!out["exists"].toBool())
         return out;
     static const QMimeDatabase mimes;
@@ -1228,6 +1252,10 @@ void Explorer::inspect(const QString &path) {
     const Tools tools = m_tools;
     background([this, tools, path] {
         QVariantMap result;
+        if (!Remote::answers(path)) {
+            QMetaObject::invokeMethod(this, [this, path] { emit inspected(path, {}); }, Qt::QueuedConnection);
+            return;
+        }
         const QMimeDatabase mimes;
         const QFileInfo fileInfo(path);
         const QString mime = fileInfo.isDir() ? QStringLiteral("inode/directory") : mimes.mimeTypeForFile(path).name();
@@ -1265,7 +1293,7 @@ void Explorer::checksum(const QString &path) {
     background([this, stop, path] {
         QFile file(path);
         QString hex;
-        if (file.open(QIODevice::ReadOnly)) {
+        if (Remote::answers(path) && file.open(QIODevice::ReadOnly)) {
             QCryptographicHash hash(QCryptographicHash::Sha256);
             QByteArray buffer(1 << 20, Qt::Uninitialized);
             qint64 n;
@@ -1285,6 +1313,8 @@ QString Explorer::userName() const {
 }
 
 QString Explorer::setPermissions(const QString &path, int mode) {
+    if (!Remote::answers(path))
+        return Remote::silence();
     if (::chmod(QFile::encodeName(path).constData(), mode_t(mode & 07777)) != 0)
         return tr("Couldn't change the permissions: %1").arg(QString::fromLocal8Bit(std::strerror(errno)));
     return {};
@@ -1295,6 +1325,10 @@ void Explorer::preview(const QString &path) {
     auto stop = m_stop;
     background([this, tools, stop, path] {
         QVariantMap result;
+        if (!Remote::answers(path)) {
+            QMetaObject::invokeMethod(this, [this, path] { emit previewed(path, {}); }, Qt::QueuedConnection);
+            return;
+        }
         const QFileInfo info(path);
         const QMimeDatabase mimes;
         const QMimeType type = info.isDir() ? QMimeType() : mimes.mimeTypeForFile(path);

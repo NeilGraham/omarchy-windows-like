@@ -30,6 +30,17 @@ bool is(const QString &path);
 // The drive a path is on ("…/gvfs/sftp:host=home"), "" for none.
 QString mountOf(const QString &path);
 
+// Whether what is at a path can be looked at now, as any file is: a program
+// that looks at a network drive whose server is silent stops there, and can't
+// even be ended. So another one looks first, and is given a moment. True for
+// what isn't on a network drive. For any thread; the window's waits here
+// at most once for a drive that has gone silent.
+bool answers(const QString &path);
+// Whether a drive that was looked at is silent now.
+bool anySilent();
+// "The network drive isn't answering."
+QString silence();
+
 // What is in a folder; false and why not, when it can't be read.
 bool list(const QString &path, QList<Item> *items, QString *error);
 // The bytes in a file or a folder, and the files and links (all, with folders).
