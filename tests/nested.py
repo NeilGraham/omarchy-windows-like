@@ -6,6 +6,7 @@ signature and runtime dir, and plugin commands refuse to run otherwise.
 """
 import json
 import os
+import signal
 from pathlib import Path
 import socket
 import subprocess
@@ -147,13 +148,37 @@ class Nested:
       except (subprocess.SubprocessError, ValueError):
         break
       time.sleep(.1)
+    # What was started in here on its own account (portals, D-Bus and gvfs by
+    # activation, the shell's watchers) outlives what started it. And before the
+    # compositor goes: xdg-desktop-portal-hyprland crashes as it exits without
+    # one, so it isn't given the chance to exit.
+    self._end_all(but=self.compositor.pid)
     self.compositor.terminate()
     try:
       self.compositor.wait(timeout=5)
     except subprocess.TimeoutExpired:
       self.compositor.kill()
+      self.compositor.wait()
+    self._end_all()
     self.log.close()
     self._tmp.cleanup()
+
+  def _end_all(self, but=None):
+    """Ends every process whose runtime folder is this session's own, which is
+    made for it alone and gone with it."""
+    mine = f'XDG_RUNTIME_DIR={self.scratch}'.encode()
+    for _ in range(5):
+      found = False
+      for p in Path('/proc').glob('[0-9]*'):
+        try:
+          if int(p.name) not in (but, os.getpid()) and mine in (p / 'environ').read_bytes().split(b'\0'):
+            os.kill(int(p.name), signal.SIGKILL)
+            found = True
+        except (OSError, ValueError):
+          pass
+      if not found:
+        return
+      time.sleep(.1)
 
   # ----- control -----
 
