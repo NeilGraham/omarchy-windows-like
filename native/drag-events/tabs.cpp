@@ -27,6 +27,10 @@
 // current folder while the shell waits for input, the program (and its first
 // argument) while one runs, or the program's own title when it sets one.
 //
+// A program may have tabs of its own instead, all in one window (File Explorer
+// does): it tells them to apptabs.cpp, they are shown here like any others, and
+// what is done to them is passed on to it.
+//
 // Lua: hl.plugin.windows_like.tab(action[, n]) -> handled
 //   action: "new" | "close" | "select" (n = 1..9, 9 = last) | "next" | "prev"
 //   Acts on the focused window if its class matches plugin:windows_like:tab_apps
@@ -37,6 +41,8 @@
 
 #include "tabs.hpp"
 #include "titlebar.hpp"
+#include "apptabs.hpp"
+#include "frames.hpp"
 
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/config/ConfigManager.hpp>
@@ -602,6 +608,7 @@ struct STabDrag {
   enum class eState { Pending, Reorder, Carry };
   eState state = eState::Pending;
   PHLWINDOWREF window;  // the dragged tab's window
+  int id = -1;          // and which of that window's own tabs it is (apptabs.cpp)
   Vector2D start;       // where the press was
   double grabX = 0;     // the pointer's distance from the tab's left
   double grabY = 0;     // and from the bar's top
@@ -616,6 +623,7 @@ constexpr double TEAR_DISTANCE = 20; // how far out of its bar a tab tears off
 // The last press on a tab, for a double click (which the title bar would see).
 struct SLastPress {
   PHLWINDOWREF window;
+  int id = -1;
   std::chrono::steady_clock::time_point at;
 };
 std::optional<SLastPress> g_lastTabPress;
@@ -633,6 +641,42 @@ std::vector<PHLWINDOW> tabsOf(PHLWINDOW w) {
     if (const auto m = ref.lock())
       out.push_back(m);
   return out;
+}
+
+// The tabs in the strip: a window each, or for a window with tabs of its own
+// (apptabs.cpp), each of those. Both can be in one strip.
+struct STabRef {
+  PHLWINDOW window;
+  int own = -1; // which of the window's own
+  int id = -1;  // and what the program calls it
+  uint64_t key() const { return std::hash<const void *>{}(window.get()) ^ (static_cast<uint64_t>(id + 1) * 0x9E3779B97F4A7C15ULL); }
+};
+std::vector<STabRef> stripOf(PHLWINDOW w) {
+  std::vector<STabRef> out;
+  for (const auto &m : tabsOf(w)) {
+    if (const auto own = AppTabs::of(m))
+      for (size_t i = 0; i < own->tabs.size(); ++i)
+        out.push_back({m, static_cast<int>(i), own->tabs[i].id});
+    else
+      out.push_back({m});
+  }
+  return out;
+}
+// Where a window's tab in front is in the strip.
+size_t frontOf(PHLWINDOW w) {
+  const auto front = w->grouping().group() ? w->grouping().group()->current() : w;
+  size_t at = 0;
+  for (const auto &m : tabsOf(w)) {
+    const auto own = AppTabs::of(m);
+    if (m == front)
+      return at + (own ? own->current : 0);
+    at += own ? own->tabs.size() : 1;
+  }
+  return 0;
+}
+size_t ownTabs(PHLWINDOW w) {
+  const auto own = AppTabs::of(w);
+  return own ? own->tabs.size() : 0;
 }
 
 // Omarchy's title bar on w, if it draws one.
@@ -720,9 +764,9 @@ public:
     const auto w = m_window.lock();
     if (!cfg.enabled->value() || !w)
       return eMode::Hidden;
-    const bool tabs = w->grouping().group() && w->grouping().group()->size() > 1;
+    const bool tabs = (w->grouping().group() && w->grouping().group()->size() > 1) || ownTabs(w) > 1;
     if (titleBarOf(w) && !Fullscreen::controller()->isFullscreen(w, Fullscreen::FSMODE_FULLSCREEN))
-      return tabs || showsAlone(w) ? eMode::TitleBar : eMode::Hidden;
+      return tabs || ownTabs(w) || showsAlone(w) ? eMode::TitleBar : eMode::Hidden;
     return tabs && !Fullscreen::controller()->isFullscreen(w) ? eMode::OwnBar : eMode::Hidden;
   }
 
@@ -809,8 +853,8 @@ public:
       return l;
     l.inTitleBar = MODE == eMode::TitleBar;
     l.bar = boxGlobal();
-    l.n = (w->grouping().group() ? w->grouping().group()->size() : 1) + (dropTarget() ? 1 : 0);
-    l.current = w->grouping().group() ? w->grouping().group()->getCurrentIdx() : 0;
+    l.n = stripOf(w).size() + (dropTarget() ? 1 : 0);
+    l.current = frontOf(w);
     const double h = l.bar.h;
     const double right = l.inTitleBar ? l.bar.x + l.bar.w - buttonsWidth() - DRAG_ROOM : l.bar.x + l.bar.w;
     l.strip = {l.bar.x, l.bar.y, std::max(0.0, right - l.bar.x), h};
@@ -983,7 +1027,7 @@ public:
     else if (!w->metadata().appID().empty())
       tex(textTexture(std::string(1, std::toupper(static_cast<unsigned char>(w->metadata().appID()[0]))), TEXT, std::round(fontPx * 1.2), 0), logoCenter, stripClip);
 
-    auto drawTab = [&](PHLWINDOW tw, const CBox &t, bool isCurrent, bool hovered, bool showClose, bool closeHovered, bool separator) {
+    auto drawTab = [&](const STabRef &tw, const CBox &t, bool isCurrent, bool hovered, bool showClose, bool closeHovered, bool separator) {
       if (t.x + t.w < l.area.x || t.x > l.area.x + l.area.w)
         return;
       if (isCurrent)
@@ -1014,10 +1058,14 @@ public:
 
     // While a tab is dragged along this bar, or a carried one is over it, the
     // others slide to their new places; otherwise every tab stands in its slot.
-    const auto windows = tabsOf(w);
+    const auto windows = stripOf(w);
     const bool reorder = reordering(), drop = dropTarget();
     const bool interactive = !reorder && !drop;
-    const auto dragged = g_drag ? g_drag->window.lock() : nullptr;
+    STabRef dragged;
+    if (const auto dw = g_drag ? g_drag->window.lock() : nullptr) {
+      const auto own = AppTabs::of(dw);
+      dragged = {dw, own ? static_cast<int>(own->current) : -1, own ? own->tabs[own->current].id : -1};
+    }
     const size_t dropSlot = drop ? std::min(g_drag->slot, l.n - 1) : SIZE_MAX;
     const size_t draggedIdx = reorder ? l.current : SIZE_MAX;
     const auto now = std::chrono::steady_clock::now();
@@ -1026,7 +1074,7 @@ public:
     if (interactive)
       m_shown.clear();
     bool sliding = false;
-    auto slotBox = [&](const void *key, size_t slot) {
+    auto slotBox = [&](uint64_t key, size_t slot) {
       CBox t = tabBox(l, slot);
       if (interactive)
         return t;
@@ -1051,15 +1099,15 @@ public:
     const size_t currentSlot = drop ? dropSlot : l.current;
     for (size_t s = 0; s < l.n; ++s) {
       const size_t i = dropSlot != SIZE_MAX && s > dropSlot ? s - 1 : s;
-      const auto tw = s == dropSlot ? dragged : i < windows.size() && i != draggedIdx ? windows[i] : nullptr;
-      if (!tw)
+      const auto tw = s == dropSlot ? dragged : i < windows.size() && i != draggedIdx ? windows[i] : STabRef{};
+      if (!tw.window)
         continue;
       const bool isCurrent = s == currentSlot;
       const bool hovered = interactive && (pointerHit.kind == eHit::Tab || pointerHit.kind == eHit::Close) && pointerHit.index == i;
       const bool showClose = isCurrent || (interactive && closeShown(l, i));
       const bool closeHovered = interactive && pointerHit.kind == eHit::Close && pointerHit.index == i;
       const bool separator = !isCurrent && s + 1 < l.n && s + 1 != currentSlot;
-      drawTab(tw, slotBox(tw.get(), s), isCurrent, hovered, showClose, closeHovered, separator);
+      drawTab(tw, slotBox(tw.key(), s), isCurrent, hovered, showClose, closeHovered, separator);
     }
     if (reorder && draggedIdx < windows.size()) {
       CBox t = tabBox(l, draggedIdx);
@@ -1105,7 +1153,7 @@ public:
 
   CBox m_tipBox; // where the tooltip was last drawn, to clear it
   // While tabs slide aside for a dragged one: where each is drawn, by window.
-  std::unordered_map<const void *, double> m_shown;
+  std::unordered_map<uint64_t, double> m_shown;
   std::chrono::steady_clock::time_point m_lastFrame;
 
   // Presses and releases come through the button hook (see tabButton below),
@@ -1119,6 +1167,11 @@ public:
     if (it == g_labels.end() || it->second.text.empty())
       g_labels[w.get()].text = computeLabel(w);
     return g_labels[w.get()].text;
+  }
+
+  static std::string labelFor(const STabRef &t) {
+    const auto own = t.own >= 0 ? AppTabs::of(t.window) : nullptr;
+    return own && static_cast<size_t>(t.own) < own->tabs.size() ? own->tabs[t.own].label : labelFor(t.window);
   }
 
   bool scroll(const IPointer::SAxisEvent &e) {
@@ -1158,9 +1211,14 @@ public:
   static void select(PHLWINDOW anyMember, size_t index) {
     if (!anyMember)
       return;
-    const auto target = anyMember->grouping().group() ? anyMember->grouping().group()->fromIndex(index) : anyMember;
-    if (!target)
+    const auto strip = stripOf(anyMember);
+    if (index >= strip.size())
       return;
+    const auto target = strip[index].window;
+    if (const auto own = AppTabs::of(target); own && own->current != static_cast<size_t>(strip[index].own)) {
+      own->current = strip[index].own;
+      AppTabs::send(target, "select", {std::to_string(strip[index].id)});
+    }
     if (anyMember->grouping().group())
       anyMember->grouping().group()->setCurrent(target);
     Desktop::focusState()->rawWindowFocus(target, Desktop::FOCUS_REASON_CLICK);
@@ -1214,6 +1272,18 @@ WP<CTabBar> barOf(PHLWINDOW w) {
 void finishDrag();
 void doubleClick(PHLWINDOW w);
 
+// A window's own tab, torn off: the program opens it in another window, which
+// is carried from when it is there (or put where the tab was let go).
+struct STorn {
+  STabDrag drag;
+  PHLWINDOWREF from;
+  std::string cls;
+  Vector2D size;
+  std::optional<Vector2D> dropped;
+  std::chrono::steady_clock::time_point until;
+};
+std::optional<STorn> g_torn;
+
 // Every pointer button, before Hyprland (or the title bar) sees it. Returns
 // true when the tab bar takes it.
 bool tabButton(const IPointer::SButtonEvent &e) {
@@ -1227,6 +1297,8 @@ bool tabButton(const IPointer::SButtonEvent &e) {
       g_tipTimer->updateTimeout(std::nullopt);
   }
   if (e.state != WL_POINTER_BUTTON_STATE_PRESSED) {
+    if (e.button == BTN_LEFT && g_torn && !g_torn->dropped)
+      g_torn->dropped = pos;
     const bool dragged = e.button == BTN_LEFT && g_drag;
     if (dragged)
       finishDrag();
@@ -1244,9 +1316,11 @@ bool tabButton(const IPointer::SButtonEvent &e) {
       return true;
     const bool close = (e.button == BTN_LEFT && h.kind == eHit::Close) || (e.button == BTN_MIDDLE && (h.kind == eHit::Tab || h.kind == eHit::Close));
     if (close) {
-      const auto tabs = tabsOf(w);
-      if (h.index < tabs.size())
-        tabs[h.index]->sendClose();
+      const auto tabs = stripOf(w);
+      if (h.index < tabs.size() && tabs[h.index].own >= 0)
+        AppTabs::send(tabs[h.index].window, "close", {std::to_string(tabs[h.index].id)});
+      else if (h.index < tabs.size())
+        tabs[h.index].window->sendClose();
     }
     return true;
   }
@@ -1277,21 +1351,23 @@ bool tabButton(const IPointer::SButtonEvent &e) {
     return true;
   }
   if (h.kind == eHit::Tab && e.button == BTN_LEFT) {
-    const auto tabs = tabsOf(w);
-    const auto tab = h.index < tabs.size() ? tabs[h.index] : nullptr;
+    const auto tabs = stripOf(w);
+    const auto tab = h.index < tabs.size() ? tabs[h.index].window : nullptr;
+    const int id = tab ? tabs[h.index].id : -1;
     CTabBar::select(w, h.index);
     if (g_drag)
       finishDrag();
     // The title bar never sees this press, so a double click on a tab does
     // here what one on the title bar does (Omarchy: maximize).
     const auto now = std::chrono::steady_clock::now();
-    if (l.inTitleBar && tab && g_lastTabPress && g_lastTabPress->window.lock() == tab && now - g_lastTabPress->at < DOUBLE_CLICK) {
+    if (l.inTitleBar && tab && g_lastTabPress && g_lastTabPress->window.lock() == tab && g_lastTabPress->id == id && now - g_lastTabPress->at < DOUBLE_CLICK) {
       g_lastTabPress.reset();
       doubleClick(tab);
     } else if (tab) {
-      g_lastTabPress = SLastPress{tab, now};
+      g_lastTabPress = SLastPress{tab, id, now};
       STabDrag d;
       d.window = tab;
+      d.id = id;
       d.start = pos;
       d.grabX = pos.x - CTabBar::tabBox(l, h.index).x;
       d.grabY = pos.y - l.bar.y;
@@ -1416,6 +1492,7 @@ void CTabBar::keepFrame(PHLWINDOW w, bool barShown) {
 // release ends it. A carried window is moved by Hyprland's own drag (as the
 // title bar's is), so main.cpp reports it to the shell, which snaps it.
 
+void keepReachable(PHLWINDOW w);
 void damageBarOf(PHLWINDOW w) {
   if (const auto b = barOf(w))
     b->damageEntire();
@@ -1484,6 +1561,62 @@ void tearOff(STabDrag &d, PHLWINDOW w, const Vector2D &pos) {
   startCarry(d, w);
 }
 
+// Two windows of one program, each with tabs of its own: one can have the
+// other's, and there is one window less.
+bool takesOver(PHLWINDOW w, PHLWINDOW over) { return ownTabs(w) && ownTabs(over) && w->metadata().appID() == over->metadata().appID(); }
+
+void tearOwn(STabDrag &d, PHLWINDOW w) {
+  const auto own = AppTabs::of(w);
+  if (!own)
+    return;
+  g_torn = STorn{.drag = d, .from = w, .cls = w->metadata().appID(), .size = w->layoutTarget() ? w->layoutTarget()->position().size() : Vector2D{},
+                 .until = std::chrono::steady_clock::now() + std::chrono::seconds(6)};
+  if (Fullscreen::controller()->isFullscreen(w))
+    g_torn->size = {};
+  AppTabs::send(w, "detach", {std::to_string(d.id)});
+  // Gone from here at once, not when the program says so.
+  const auto at = std::ranges::find(own->tabs, d.id, &AppTabs::STab::id);
+  if (at != own->tabs.end() && own->tabs.size() > 1) {
+    const size_t i = at - own->tabs.begin();
+    own->tabs.erase(at);
+    if (own->current > i || own->current >= own->tabs.size())
+      --own->current;
+  }
+  damageBarOf(w);
+  g_drag.reset();
+}
+
+void adoptTorn(PHLWINDOW w) {
+  if (!g_torn || !w)
+    return;
+  if (std::chrono::steady_clock::now() > g_torn->until) {
+    g_torn.reset();
+    return;
+  }
+  if (w == g_torn->from.lock() || w->metadata().appID() != g_torn->cls)
+    return;
+  quiet(w, true);
+  // Once it is open, and Omarchy's rules have placed it.
+  g_pEventLoopManager->doLater([ref = PHLWINDOWREF{w}, torn = *g_torn]() mutable {
+    const auto nw = ref.lock();
+    if (!validMapped(nw) || !nw->layoutTarget())
+      return;
+    if (g_torn)
+      torn.dropped = g_torn->dropped;
+    g_torn.reset();
+    const auto pos = torn.dropped.value_or(g_pInputManager->getMouseCoordsInternal());
+    placeUnder(torn.drag, nw, torn.size.x > 0 ? torn.size : nw->layoutTarget()->position().size(), pos);
+    if (torn.dropped || !mouseButtonHeld()) {
+      keepReachable(nw);
+      return;
+    }
+    torn.drag.window = nw;
+    torn.drag.id = -1;
+    g_drag = torn.drag;
+    startCarry(*g_drag, nw);
+  });
+}
+
 // While carried: the tab strip under the pointer (another window's, one the
 // window may join) and the slot there it would drop into.
 void carryOver(STabDrag &d, PHLWINDOW w, const Vector2D &pos) {
@@ -1492,7 +1625,7 @@ void carryOver(STabDrag &d, PHLWINDOW w, const Vector2D &pos) {
   PHLWINDOW over;
   if (const auto bar = barAt(pos, w)) {
     const auto o = bar->owner();
-    if (o && o != w && !(o->grouping().group() && o->grouping().group()->has(w)) && (!o->grouping().group() || w->grouping().canBeGroupedInto(o->grouping().group()))) {
+    if (o && o != w && !(o->grouping().group() && o->grouping().group()->has(w)) && (!o->grouping().group() || takesOver(w, o) || w->grouping().canBeGroupedInto(o->grouping().group()))) {
       // Laid out as it is drawn: with room for the tab.
       d.over = o;
       const auto l = bar->layout();
@@ -1525,7 +1658,7 @@ void dragMotion(const Vector2D &pos) {
     if (pos.distance(d.start) < DRAG_THRESHOLD)
       return;
     g_lastTabPress.reset();
-    if (!w->grouping().group() || w->grouping().group()->size() < 2) {
+    if ((!w->grouping().group() || w->grouping().group()->size() < 2) && ownTabs(w) < 2) {
       carry(d, w, pos);
       return;
     }
@@ -1539,27 +1672,71 @@ void dragMotion(const Vector2D &pos) {
 
   // Along the strip: the tab takes the slot nearest where it is drawn.
   const auto bar = barOf(w);
-  if (!bar || !bar->visible() || !w->grouping().group() || w->grouping().group()->current() != w) {
+  const bool own = d.id >= 0 && ownTabs(w) > 1;
+  if (!bar || !bar->visible() || (!own && !w->grouping().group()) || (w->grouping().group() && w->grouping().group()->current() != w)) {
     g_drag.reset();
     return;
   }
   const auto l = bar->layout();
   if (!l.bar.copy().expand(TEAR_DISTANCE).containsPoint(pos)) {
-    tearOff(d, w, pos);
+    if (own)
+      tearOwn(d, w);
+    else
+      tearOff(d, w, pos);
     return;
   }
   const double x = std::clamp(pos.x - d.grabX, l.area.x, std::max(l.area.x, l.area.x + l.area.w - l.tabW));
   const size_t want = std::min(l.n - 1, static_cast<size_t>(std::max(0.0, std::round((x - l.area.x + l.scroll) / l.tabW))));
+  if (own) {
+    // Among the window's own.
+    const auto tabs = AppTabs::of(w);
+    const auto at = std::ranges::find(tabs->tabs, d.id, &AppTabs::STab::id);
+    if (at == tabs->tabs.end()) {
+      g_drag.reset();
+      return;
+    }
+    const size_t first = frontOf(w) - tabs->current, from = at - tabs->tabs.begin();
+    const size_t to = std::min(tabs->tabs.size() - 1, want > first ? want - first : 0);
+    if (from != to) {
+      const auto tab = *at;
+      tabs->tabs.erase(at);
+      tabs->tabs.insert(tabs->tabs.begin() + to, tab);
+      tabs->current = to;
+      AppTabs::send(w, "move", {std::to_string(d.id), std::to_string(to)});
+    }
+    bar->damageEntire();
+    return;
+  }
+  // Windows in a strip where one may have several tabs: the place among the
+  // windows that has the most of it before it.
   const auto group = w->grouping().group();
-  while (group->getCurrentIdx() < want)
+  size_t place = 0;
+  for (size_t passed = 0; place + 1 < group->size(); ++place) {
+    const auto m = group->windows()[place].lock();
+    passed += m ? std::max<size_t>(1, ownTabs(m)) : 1;
+    if (passed > want)
+      break;
+  }
+  while (group->getCurrentIdx() < place)
     group->swapWithNext();
-  while (group->getCurrentIdx() > want)
+  while (group->getCurrentIdx() > place)
     group->swapWithLast();
   bar->damageEntire();
 }
 
 // A carried window dropped on another window's tabs: one of them, at slot.
 bool joinTabs(PHLWINDOW w, PHLWINDOW over, size_t slot) {
+  if (takesOver(w, over)) {
+    const auto from = AppTabs::of(w), to = AppTabs::of(over);
+    const size_t first = frontOf(over) - to->current;
+    size_t at = std::min(to->tabs.size(), slot > first ? slot - first : 0);
+    for (const auto &tab : from->tabs)
+      AppTabs::send(over, "adopt", {std::to_string(at++), tab.data});
+    AppTabs::send(w, "leave");
+    quiet(w, true);
+    CTabBar::select(over, frontOf(over));
+    return true;
+  }
   if (over->grouping().group() && !w->grouping().canBeGroupedInto(over->grouping().group()))
     return false;
   quiet(w, false);
@@ -1661,6 +1838,10 @@ bool spawnTab(PHLWINDOW w, const std::string &cmd, const std::string &cls, bool 
 bool CTabBar::newTab(PHLWINDOW w) {
   if (!w)
     return false;
+  if (ownTabs(w)) {
+    AppTabs::send(w, "new");
+    return true;
+  }
   const auto pid = w->backend().pid();
   if (pid <= 0)
     return false;
@@ -1739,7 +1920,8 @@ void adoptIfPending(PHLWINDOW w) {
 
 bool tabAction(const std::string &action, long n) {
   const auto w = Desktop::focusState()->window();
-  if (!cfg.enabled->value() || !w || !hasTabShortcuts(w))
+  // One with tabs of its own has its own keys for them.
+  if (!cfg.enabled->value() || !w || !hasTabShortcuts(w) || ownTabs(w))
     return false;
   const auto &group = w->grouping().group();
   if (action == "new")
@@ -1847,11 +2029,11 @@ IPC::Socket1::SResponse tabsJson(const IPC::Socket1::SRequest &) {
       continue;
     const auto l = b->layout();
     std::string tabs;
-    const auto windows = tabsOf(w);
+    const auto windows = stripOf(w);
     for (size_t i = 0; i < windows.size(); ++i) {
       const auto &m = windows[i];
-      tabs += std::format("{}{{\"address\":\"0x{:x}\",\"label\":\"{}\",\"box\":{},\"close\":{}}}", tabs.empty() ? "" : ",",
-                          reinterpret_cast<uintptr_t>(m.get()), jsonEscape(CTabBar::labelFor(m)), boxJson(CTabBar::tabBox(l, i)),
+      tabs += std::format("{}{{\"address\":\"0x{:x}\",\"own\":{},\"label\":\"{}\",\"box\":{},\"close\":{}}}", tabs.empty() ? "" : ",",
+                          reinterpret_cast<uintptr_t>(m.window.get()), m.id, jsonEscape(CTabBar::labelFor(m)), boxJson(CTabBar::tabBox(l, i)),
                           boxJson(CTabBar::closeBox(l, i)));
     }
     // While a tab is dragged: the one dragged along this bar, and the slot
@@ -1868,7 +2050,7 @@ IPC::Socket1::SResponse tabsJson(const IPC::Socket1::SRequest &) {
   return out + "]";
 }
 
-CHyprSignalListener g_openListener, g_unmapListener, g_axisListener;
+CHyprSignalListener g_reloadListener, g_openListener, g_unmapListener, g_axisListener;
 
 // Pointer buttons reach Hyprland's event listeners, Omarchy's title bar
 // among them, all at once: the title bar would take a click on a tab's close
@@ -1923,7 +2105,16 @@ void init(HANDLE handle) {
     g_alone.erase(w.get());
     g_groups.erase(w.get());
     addBar(w);
+    adoptTorn(w);
     adoptIfPending(w);
+  });
+  AppTabs::show(cfg.enabled->value());
+  g_reloadListener = Event::bus()->m_events.config.reloaded.listen([] { AppTabs::show(cfg.enabled->value()); });
+  AppTabs::init([](PHLWINDOW w) {
+    if (const auto bar = barOf(w); bar && w->grouping().group() && w->grouping().group()->current())
+      damageBarOf(w->grouping().group()->current());
+    else if (bar)
+      bar->damageEntire();
   });
   // A tab closing: no fade-out, and no resize as the tab bar goes.
   g_unmapListener = Event::bus()->m_events.window.close.listen([](PHLWINDOW w) {
@@ -2009,6 +2200,9 @@ void exit() {
     if (const auto w = q.window.lock(); w && q.setNoAnim)
       w->m_ruleApplicator->noAnim().unset(Desktop::Types::PRIORITY_SET_PROP);
   g_quiet.clear();
+  g_reloadListener.reset();
+  AppTabs::exit();
+  g_torn.reset();
   g_openListener.reset();
   g_unmapListener.reset();
   g_axisListener.reset();

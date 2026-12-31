@@ -581,9 +581,19 @@ The window's choices (view, sort and group, hidden items, extensions, columns, t
 and its width), Get Info's open sections and Quick access are kept in
 `~/.config/omarchy-windows-like/file-explorer.ini`. Each window is a process of
 its own (Ctrl + N opens another); `--file-explorer this-pc` starts at This PC.
+Its tabs are all in the one window and share what it has loaded, so one more
+takes a few milliseconds and next to no memory.
 
-In the code, where the strip is File Explorer's own (`titleBarTabs` is false),
-the window (`FileExplorer.qml`) always is the tab in front:
+**Tabs in the title bar, for any app here:** `src/titletabs.h` tells a window's
+own tabs to the plugin, which draws them in the title bar beside foot's (each of
+those a window) and says what is done to them: `show(window, tabs, current)`
+when they change, and a signal for each of select, close, new, move, detach
+(dragged out), adopt (dropped here from another window) and leave. Where
+`available` is false (no plugin, or its tabs off) the window shows them itself.
+What goes between the two is in `native/drag-events/apptabs.cpp`, so a program
+that isn't made with Qt can do the same.
+
+In the code, the window (`FileExplorer.qml`) always is the tab in front:
 `location`, the histories, `viewMode`, the selection and `folder` are that
 tab's. `FeTabs.qml` keeps the others', swapping them in with `takeTab()` and
 `putTab()` (what a tab should keep of its own goes there) and

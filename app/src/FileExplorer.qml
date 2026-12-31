@@ -128,9 +128,10 @@ ApplicationWindow {
     // of its own goes in takeTab and putTab.
     FeTabs { id: tabs; host: win }
     readonly property bool canOpenTabs: !choosing
-    // In the title bar, as foot's, where the plugin draws them: each tab is a
-    // window of its own then, and the strip here isn't there.
-    readonly property bool titleBarTabs: !choosing && explorer.titleBarTabs()
+    // In the title bar, beside foot's, where the plugin draws them (TitleTabs):
+    // the same tabs, and the strip here isn't there.
+    readonly property var titleBar: !choosing && typeof titleTabs !== "undefined" ? titleTabs : null
+    readonly property bool titleBarTabs: titleBar !== null && titleBar.available
     onLocationChanged: tabs.wentTo(location)
 
     // Opens a folder (or "home", "thispc") in a tab, in front or behind this
@@ -139,17 +140,16 @@ ApplicationWindow {
     // main.cpp), and a window that is asked to over a socket would call this
     // (QMetaObject::invokeMethod(window, "openTab", …)).
     function openTab(target, background) {
-        if (titleBarTabs)
-            return explorer.openTitleBarTab(target === "thispc" ? "this-pc" : target, background === true)
         return canOpenTabs && tabs.open(target, { background: background === true })
     }
-    // The last ones closed, for Ctrl + Shift + T: kept for every window.
+    // A window that closes leaves where it was for Ctrl + Shift + T in another.
+    property bool leaving: false // its tabs went to another window
     function keepClosed() {
         const list = JSON.parse(String(explorer.setting("tabs/closed", "[]")))
         explorer.setSetting("tabs/closed", JSON.stringify(list.concat([location]).slice(-20)))
     }
     function reopenTab() {
-        if (!titleBarTabs) {
+        if (tabs.closed.length > 0) {
             tabs.reopen()
             return
         }
@@ -752,7 +752,7 @@ ApplicationWindow {
     onClosing: {
         if (choosing)
             request.cancel()
-        else if (titleBarTabs)
+        else if (!leaving)
             keepClosed()
     }
 

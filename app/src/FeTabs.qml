@@ -163,6 +163,64 @@ Item {
             current++
     }
 
+    // ---------- In the title bar ----------
+
+    // What another window needs to open a tab as it is here (its place and
+    // where it has been; the rows are read again).
+    function dataOf(index) {
+        const id = list.get(index).tabId, front = index === current
+        const from = front ? host : kept[id]
+        return JSON.stringify({ location: locationAt(index), backStack: from.backStack, forwardStack: from.forwardStack, visited: from.visited,
+                                viewMode: from.viewMode, sortKey: front ? folder.sortKey : from.sortKey,
+                                sortDescending: front ? folder.sortDescending : from.sortDescending })
+    }
+
+    function tell() {
+        if (host.titleBar === null || list.count === 0)
+            return
+        const all = []
+        for (let i = 0; i < list.count; ++i)
+            all.push({ id: list.get(i).tabId, label: i === current ? host.locationName : nameFor(list.get(i).location), data: dataOf(i) })
+        host.titleBar.show(host, all, current)
+    }
+    function tellSoon() { Qt.callLater(tell) }
+    onCurrentChanged: tellSoon()
+    Connections {
+        target: list
+        function onCountChanged() { tabs.tellSoon() }
+        function onDataChanged() { tabs.tellSoon() }
+        function onRowsMoved() { tabs.tellSoon() }
+    }
+    Connections {
+        target: tabs.host
+        function onLocationNameChanged() { tabs.tellSoon() }
+        function onVisibleChanged() { tabs.tellSoon() }
+    }
+
+    function indexOf(id) {
+        for (let i = 0; i < list.count; ++i)
+            if (list.get(i).tabId === id)
+                return i
+        return -1
+    }
+
+    Connections {
+        target: tabs.host.titleBar
+        function onSelectAsked(id) { tabs.activate(tabs.indexOf(id)); tabs.tell() }
+        function onCloseAsked(id) { tabs.close(tabs.indexOf(id)); tabs.tell() }
+        function onNewAsked() { tabs.host.openTab("home"); tabs.tell() }
+        function onMoveAsked(id, index) { tabs.move(tabs.indexOf(id), index); tabs.tell() }
+        function onDetachAsked(id) { tabs.moveToNewWindow(tabs.indexOf(id)); tabs.tell() }
+        function onAdoptAsked(index, data) {
+            tabs.add(JSON.parse(data), Math.max(0, Math.min(index, list.count)), false)
+            tabs.tell()
+        }
+        function onLeaveAsked() {
+            tabs.host.leaving = true
+            tabs.host.close()
+        }
+    }
+
     // ---------- Keys ----------
     // (Ctrl + W is the window's: in a file dialog it closes that.)
 

@@ -82,6 +82,7 @@
 #include "undohistory.h"
 #include "filetransfer.h"
 #include "foldertree.h"
+#include "titletabs.h"
 #include "networkdrives.h"
 #include "remote.h"
 #include "launcherprogress.h"
@@ -374,6 +375,7 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<Drives> drives;
     std::unique_ptr<NetworkDrives> networkDrives;
     std::unique_ptr<FolderTree> folderTree;
+    std::unique_ptr<TitleTabs> titleTabs;
     std::unique_ptr<Explorer> explorer;
     std::unique_ptr<FolderModel> folder;
     std::unique_ptr<RecycleBin> recycleBin;
@@ -557,6 +559,8 @@ int main(int argc, char *argv[]) {
             recycleBin = std::make_unique<RecycleBin>();
             undoHistory = std::make_unique<UndoHistory>(explorer.get(), recycleBin.get());
             launcherProgress = std::make_unique<LauncherProgress>(explorer.get());
+            titleTabs = std::make_unique<TitleTabs>();
+            engine.rootContext()->setContextProperty("titleTabs", titleTabs.get());
             QObject::connect(drives.get(), &Drives::changed, recycleBin.get(), &RecycleBin::refresh);
             engine.rootContext()->setContextProperty("recycleBin", recycleBin.get());
             engine.rootContext()->setContextProperty("undoHistory", undoHistory.get());

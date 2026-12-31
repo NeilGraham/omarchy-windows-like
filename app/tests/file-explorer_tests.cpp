@@ -19,6 +19,10 @@
 #include "desktopshell.h"
 #include "drives.h"
 #include "explorer.h"
+#include "titletabs.h"
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QTemporaryDir>
 #include "filedrag.h"
 #include "fileactions.h"
 #include "iconprovider.h"
@@ -3088,6 +3092,33 @@ private slots:
         qInstallMessageHandler(previous);
         const QStringList qml = warnings.filter("qrc:/");
         QVERIFY2(qml.isEmpty(), qPrintable(qml.join("\n")));
+    }
+
+    // What is said between a window and its title bar, whatever is in it.
+    void titleBarTabs()
+    {
+        const QStringList said{"tabs", "3", "a\tb\\t\nc\\", "", QStringLiteral("Übersicht 📁"), "\\n"};
+        const QByteArray line = TitleTabs::line(said);
+        QCOMPARE(line.count('\n'), 1);
+        QCOMPARE(line.count('\t'), said.size() - 1);
+        QCOMPARE(TitleTabs::fields(line), said);
+
+        QTemporaryDir dir;
+        const QString path = dir.filePath("tabs.sock");
+        QVERIFY(!TitleTabs(path).available());
+        QLocalServer server;
+        QVERIFY(server.listen(path));
+        TitleTabs tabs(path);
+        QVERIFY(tabs.available());
+        QVERIFY(server.waitForNewConnection(1000));
+        QLocalSocket *plugin = server.nextPendingConnection();
+        plugin->write("hello\t1\t0\n"); // title bars without tabs
+        QTRY_VERIFY(!tabs.available());
+        plugin->write("hello\t1\t1\n");
+        QTRY_VERIFY(tabs.available());
+        plugin->disconnectFromServer();
+        QTRY_VERIFY(!tabs.available());
+        QTRY_VERIFY_WITH_TIMEOUT(tabs.available(), 3000);
     }
 };
 

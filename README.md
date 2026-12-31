@@ -342,7 +342,9 @@ tab simply moves) joins another window's tabs when dropped on them, where it
 is dropped. A double click on a tab maximizes, as on the title bar. Opening
 and closing tabs is instant, like switching them (no window animations), and
 takes no room from the window. A window without a title bar (a tiled one) gets
-a tab bar of its own under its border once it has a second tab. Tabs are
+a tab bar of its own under its border once it has a second tab. File Explorer's
+tabs are all in its one window, so a new one is there at once and takes next to
+no memory; every other app's are windows. Both can be in one title bar. Tabs are
 Hyprland groups underneath, so Omarchy's group shortcuts (Super + G, Super +
 Alt + 1–5…) work on them too.
 
