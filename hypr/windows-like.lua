@@ -263,6 +263,12 @@ local function announce(force)
   titlebar_follows_look(look)
   if force or look ~= announced then
     announced = look
+    -- The bar's stand-in, in the same frame as the workspace
+    -- (native/drag-events/looks.cpp), until the shell has the real one there.
+    local plugin = hl.plugin.windows_like
+    if plugin and plugin.look then
+      plugin.look(look)
+    end
     hl.dispatch(hl.dsp.event("windows-like-layout:" .. look))
   end
   -- After Omarchy's own handlers for the same event, whichever runs first.

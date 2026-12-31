@@ -73,6 +73,7 @@ extern "C" {
 }
 
 #include "appbuttons.hpp"
+#include "looks.hpp"
 #include "frames.hpp"
 #include "popups.hpp"
 #include "tabs.hpp"
@@ -772,6 +773,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
   Popups::init(handle);
   Titlebar::init(handle);
   AppButtons::init(handle);
+  Looks::init(handle);
   HyprlandAPI::addLuaFunction(handle, "windows_like", "wake_layer", luaWakeLayer);
   HyprlandAPI::addLuaFunction(handle, "windows_like", "cover_layer", luaCoverLayer);
   g_framesCommand = HyprlandAPI::registerHyprCtlCommand(
@@ -795,6 +797,7 @@ APICALL EXPORT void PLUGIN_EXIT() {
   Tabs::exit();
   Titlebar::exit();
   AppButtons::exit();
+  Looks::exit();
   if (g_cursorSet)
     Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_WINDOW_EDGE);
   if (g_state.active)

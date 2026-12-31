@@ -160,4 +160,37 @@ with Nested(artifacts, extra_config=CONFIG, extra_env={'HOME': str(home), 'XDG_S
   print('windows again', geo(n, 1), flush=True)
   assert geo(n, 1) == before, 'back on Windows, every window is where it was'
   print('PASS: windows stay where they are as the bar swaps between looks', flush=True)
+
+  # A window at the very top, focused just before going to a workspace with
+  # Omarchy's bar: that bar is over its title bar there, but not on its own.
+  n.ctl('dispatch', 'hl.dsp.focus({ workspace = "2" })')
+  time.sleep(.5)
+  n.ctl('eval', 'windows_like_set_layout("dwindle")')
+  wait_look(n, 'omarchy', time.time())
+  n.open_window(title='tiled', app_id='tiled')
+  n.ctl('dispatch', 'hl.dsp.focus({ workspace = "1" })')
+  wait_look(n, 'windows', time.time())
+  time.sleep(1.5)
+  n.ctl('dispatch', f'hl.dsp.window.move({{ x = 10, y = 32, window = "address:{top["address"]}" }})')
+  time.sleep(1)
+  before = geo(n, 1)
+  for wait in (0, .1, .2, .3, .4, .45, .5):
+    n.ctl('dispatch', f'hl.dsp.focus({{ window = "address:{low["address"]}" }})')
+    n.ctl('dispatch', f'hl.dsp.focus({{ window = "address:{top["address"]}" }})')
+    time.sleep(wait)
+    n.ctl('dispatch', 'hl.dsp.focus({ workspace = "2" })')
+    time.sleep(1.2)
+    assert geo(n, 1) == before, (f'gone to the other workspace {wait} s after focusing it', before, geo(n, 1))
+    n.ctl('dispatch', 'hl.dsp.focus({ workspace = "1" })')
+    time.sleep(.1 + wait)
+    assert geo(n, 1) == before, ('and back', before, geo(n, 1))
+  time.sleep(1.5)
+  assert geo(n, 1) == before, (before, geo(n, 1))
+  # One whose title bar is out of reach is still brought back.
+  n.ctl('dispatch', f'hl.dsp.window.move({{ x = 10, y = -300, window = "address:{top["address"]}" }})')
+  n.ctl('dispatch', f'hl.dsp.focus({{ window = "address:{low["address"]}" }})')
+  n.ctl('dispatch', f'hl.dsp.focus({{ window = "address:{top["address"]}" }})')
+  time.sleep(2.5)
+  assert geo(n, 1)['top'][0][1] >= 0, geo(n, 1)
+  print('PASS: nor does a window at the top move for the bar of the workspace gone to', flush=True)
 print('ALL PASS', flush=True)

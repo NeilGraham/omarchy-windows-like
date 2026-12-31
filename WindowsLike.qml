@@ -1354,6 +1354,10 @@ Item {
     // is a moment's view of the same windows, so they stay where they are.
     property double lookChangedAt: 0
 
+    function barSwapping() {
+        return Date.now() - root.lookChangedAt < 1000;
+    }
+
     function checkTitleBarSoon(address) {
         if ((address !== "*" && !root.validAddress(address)) || root.titleBarChecks.indexOf(address) !== -1)
             return;
@@ -1372,7 +1376,7 @@ Item {
                 if (root.titleBarChecks.length === 0)
                     return;
             }
-            if (!titleBarProc.running && !root.dragActive)
+            if (!titleBarProc.running && !root.dragActive && !root.barSwapping())
                 titleBarProc.running = true;
             else
                 titleBarTimer.restart();
@@ -1391,6 +1395,11 @@ Item {
                         return null;
                     }
                 });
+                // The bar went for another meanwhile: seen with neither's room.
+                if (root.barSwapping()) {
+                    titleBarTimer.restart();
+                    return;
+                }
                 var addresses = root.titleBarChecks;
                 root.titleBarChecks = [];
                 root.revealTitleBars(addresses, parts[0] || [], (parts[1] || []).map(root.monitorFromIpc), parts[2]);
@@ -1412,7 +1421,11 @@ Item {
             for (var j = 0; j < monitors.length; j++)
                 if (monitors[j].id === Number(c.monitor))
                     m = monitors[j];
-            if (!m)
+            // Only on the workspace its screen shows: the room there is now is
+            // that one's bar's, and Omarchy's at the top would push down every
+            // window at the top of a Windows workspace just left. It is looked
+            // at when it is next focused.
+            if (!m || (m.workspaceId > 0 && m.workspaceId !== Number(c.workspace.id)))
                 continue;
             var bar = frames && typeof frames[c.address] === "number" ? frames[c.address] : root.titleBarFor(c);
             var fix = Reach.reachFix(c, m, bar, root.borderSize);

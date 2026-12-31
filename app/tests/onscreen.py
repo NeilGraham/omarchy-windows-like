@@ -28,10 +28,10 @@ a session bus of its own (dbus-run-session), Settings is a stand-in that
 writes down how it was started, and no X display is passed on, so nothing
 opens on the real screen.
 
-The nested compositor runs headless: it opens no window on the real session,
-and what it shows is on an output of its own that only grim sees. (With
-OWL_ONSCREEN_VISIBLE=1 it is a window on the real screen instead, which
-flickers as the windows inside are moved about.) An output is only drawn when
+The nested compositor is hidden from the real session, and what it shows is on
+an output of its own that only grim sees. (With OWL_VISIBLE=1 it is a window
+on the real screen instead, which flickers as the windows inside are moved
+about.) An output is only drawn when
 something on it changes, so each screenshot shifts the window a few pixels
 until a frame is drawn.
 """
@@ -590,17 +590,7 @@ def files(screen):
 
 
 try:
-  # Headless: the nested compositor opens no window on the real session, so
-  # nothing shows (or flickers) on the screen in use. tests/nested.py asks
-  # for a window there, so Hyprland is started through a stand-in of the
-  # same name that asks for the headless backend instead.
-  # OWL_ONSCREEN_VISIBLE=1 leaves it a window, to watch it work.
-  if not os.environ.get('OWL_ONSCREEN_VISIBLE'):
-    shim = work / 'headless'
-    shim.mkdir()
-    (shim / 'Hyprland').write_text(f'#!/bin/sh\nAQ_BACKEND=headless exec {shutil.which("Hyprland")} "$@"\n')
-    (shim / 'Hyprland').chmod(0o755)
-    os.environ['PATH'] = f'{shim}:{os.environ["PATH"]}'
+  # tests/nested.py keeps it off the screen in use; OWL_VISIBLE=1 to watch it.
   with Nested(out, extra_config=EXTRA) as n:
     screen = Screen(n)
     if what in ('pages', 'all'):

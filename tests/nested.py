@@ -36,6 +36,27 @@ end
 '''
 
 
+HIDDEN = 'special:owltests'
+
+
+def hide_from_session():
+  """Has the real session put a nested compositor's window where it isn't seen,
+  without giving it the keyboard. Said before each one: a reload of Hyprland's
+  configuration forgets it (and with it that it was said)."""
+  subprocess.run(['hyprctl', 'eval', 'if not owl_tests_hidden then owl_tests_hidden = true; hl.window_rule({ name = "owl-test-hidden", '
+                  'match = { class = "^aquamarine$" }, workspace = "' + HIDDEN + ' silent", no_initial_focus = true, focus_on_activate = false }) end'],
+                 capture_output=True, timeout=5, check=True)
+
+
+def check_hidden(pid):
+  """Stops a test whose window shows after all, rather than have it go on."""
+  out = subprocess.check_output(['hyprctl', 'clients', '-j'], text=True, timeout=5)
+  for c in json.loads(out):
+    if c['pid'] == pid and c['workspace']['name'] != HIDDEN:
+      subprocess.run(['kill', str(pid)])
+      raise RuntimeError('the test showed on the real session; stopped')
+
+
 class Nested:
   def __init__(self, artifacts: Path, extra_config: str = '', extra_env: dict | None = None):
     self.extra_config = extra_config
@@ -59,11 +80,12 @@ class Nested:
     subprocess.run(['cc', str(HERE / 'keyboard.c'), str(self.scratch / 'keyboard-protocol.c'), '-I', str(self.scratch),
                     '-lwayland-client', '-lxkbcommon', '-o', str(self.scratch / 'keyboard')], check=True)
     config = self.scratch / 'hyprland.lua'
-    # OWL_HEADLESS=1: everything happens on an output of the compositor's own
-    # that only grim sees, so its window on the real session can be hidden
-    # (a hidden window gets no frames, which would stall the output inside
-    # it). In the config, so that a reload keeps it.
-    self.headless = bool(os.environ.get('OWL_HEADLESS'))
+    # Never in front of whoever is working here: everything happens on an
+    # output of the compositor's own that only grim sees, and its window on
+    # the real session is hidden (it gets no frames there, which would stall an
+    # output inside it). In the config, so that a reload keeps it. To watch a
+    # test, OWL_VISIBLE=1.
+    self.headless = not os.environ.get('OWL_VISIBLE')
     headless = ('hl.monitor({ output = "OWL", mode = "%dx%d@60", position = "0x0", scale = 1 })\n'
                 'hl.monitor({ output = "WAYLAND-1", disabled = true })\n' % (WIDTH, HEIGHT)) if self.headless else ''
     config.write_text(CONFIG + headless + self.extra_config)
@@ -76,6 +98,8 @@ class Nested:
     self.env = dict(os.environ, XDG_RUNTIME_DIR=str(self.scratch), AQ_BACKEND='wayland', WAYLAND_DISPLAY=parent_display,
                     HYPRLAND_NO_SD_NOTIFY='1', HYPRLAND_NO_SD_VARS='1', **self.extra_env)
     self.env.pop('HYPRLAND_INSTANCE_SIGNATURE', None)
+    if self.headless:
+      hide_from_session()
     self.log = (self.artifacts / 'compositor.log').open('w')
     self.compositor = subprocess.Popen(['Hyprland', '--config', str(config)], env=self.env, stdout=self.log, stderr=self.log)
 
@@ -97,6 +121,7 @@ class Nested:
     if self.headless:
       self._hyprctl('output', 'create', 'headless', 'OWL')
       time.sleep(1.5)
+      check_hidden(self.compositor.pid)
     self._listen()
     return self
 
