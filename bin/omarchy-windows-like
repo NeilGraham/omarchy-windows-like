@@ -429,7 +429,7 @@ try:
 except FileNotFoundError:
     text = ""
 mark = "# omarchy-windows-like taskbar"
-marks = ("# omarchy-windows-like taskbar height", "# omarchy-windows-like taskbar icons")
+marks = ("# omarchy-windows-like taskbar height", "# omarchy-windows-like taskbar icons", "# omarchy-windows-like taskbar glass")
 lines = [l for l in text.splitlines() if not l.endswith(marks)]
 def own(key):
     # A line of the user's own for this key, in [bar].
@@ -446,7 +446,7 @@ if lines_file:
     for l in open(lines_file).read().splitlines():
         key = l.split("=")[0].strip()
         if key and not own(key):
-            entries.append(f"{l} {marks[0] if key == 'size-horizontal' else marks[1]}")
+            entries.append(f"{l} {marks[0] if key == 'size-horizontal' else marks[2] if key == 'background-alpha' else marks[1]}")
 if entries:
     if "[bar]" in lines:
         at = lines.index("[bar]") + 1
@@ -511,7 +511,7 @@ apply_taskbar() {
     # kept) the taskbar's other widgets, at the top.
     jq --arg id "$PLUGIN_ID" --argjson showing "$(taskbar_showing && echo true || echo false)" '
       (.bar // {}) | if $showing then
-        (.layout // {}) |= with_entries(.value |= (if type == "array" then map(select(.id != $id)) else . end)) | .position = "top"
+        (.layout // {}) |= with_entries(.value |= (if type == "array" then map(select(.id != $id)) else . end)) | .position = "top" | del(.glass)
       else . end' "$SHELL_JSON" >"$BAR_BACKUP"
   fi
 
@@ -583,23 +583,31 @@ taskbar_showing() {
 }
 
 # The taskbar (bar-windows.json) in shell.json, with Omarchy's dock hidden and
-# the taskbar's height; the shell does the same (WindowsLike.qml).
+# the taskbar's height; the shell does the same (WindowsLike.qml). A Glassy one
+# beside an Omarchy bar that isn't is see-through by our own means: Layouts.js.
 show_taskbar() {
   [[ -f $BAR_WINDOWS ]] || return 0
   if ! taskbar_showing; then
     jq '.bar // {}' "$SHELL_JSON" >"$BAR_BACKUP.new" && mv -f "$BAR_BACKUP.new" "$BAR_BACKUP"
     local visibility
     visibility=$(jq -r '.dock.visibility // empty' "$SHELL_JSON")
-    [[ -n $visibility && $visibility != off ]] && printf '%s\n' "$visibility" >"$DOCK_VISIBILITY"
+    [[ -n $visibility && ${visibility,,} != off ]] && printf '%s\n' "$visibility" >"$DOCK_VISIBILITY"
   fi
-  edit_shell_json --slurpfile bar "$BAR_WINDOWS" '.bar = $bar[0] | .dock = ((.dock // {}) + {visibility: "off"})'
-  set_bar_toml "$TOML_WINDOWS"
+  local lines=$TOML_WINDOWS glass=false
+  if [[ $(jq -r '.background // empty' "$BAR_WINDOWS") == glassy && $(jq -r '.background // empty' "$BAR_BACKUP" 2>/dev/null) != glassy ]]; then
+    glass=true
+    lines=$(mktemp)
+    { cat "$TOML_WINDOWS"; echo "background-alpha = 0.35"; } >"$lines"
+  fi
+  edit_shell_json --slurpfile bar "$BAR_WINDOWS" --argjson glass "$glass" '.bar = ($bar[0] | if $glass then . + {background: "opaque", glass: true} else . end) | .dock = ((.dock // {}) + {visibility: "Off"})'
+  set_bar_toml "$lines"
+  [[ $glass == false ]] || rm -f "$lines"
 }
 
 # Omarchy's own bar (bar-backup.json), dock and bar height back in place.
 show_omarchy_bar() {
   if taskbar_showing; then
-    [[ -d $STATE_DIR ]] && jq '.bar // {}' "$SHELL_JSON" >"$BAR_WINDOWS.new" && mv -f "$BAR_WINDOWS.new" "$BAR_WINDOWS"
+    [[ -d $STATE_DIR ]] && jq '.bar // {} | if .glass then (if .background == "opaque" then .background = "glassy" else . end) | del(.glass) else . end' "$SHELL_JSON" >"$BAR_WINDOWS.new" && mv -f "$BAR_WINDOWS.new" "$BAR_WINDOWS"
     if [[ -f $BAR_BACKUP ]]; then
       edit_shell_json --slurpfile bar "$BAR_BACKUP" '.bar = $bar[0]'
     else
@@ -608,7 +616,7 @@ show_omarchy_bar() {
   fi
   local visibility=first-app
   [[ -f $DOCK_VISIBILITY ]] && visibility=$(<"$DOCK_VISIBILITY")
-  if [[ $(jq -r '.dock.visibility // empty' "$SHELL_JSON") == off ]]; then
+  if [[ $(jq -r '.dock.visibility // empty | ascii_downcase' "$SHELL_JSON") == off ]]; then
     edit_shell_json --arg v "$visibility" '.dock.visibility = $v'
   fi
   set_bar_toml ""

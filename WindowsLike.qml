@@ -9,6 +9,7 @@ import qs.Commons as Commons // qmllint disable import
 import "TaskbarModel.js" as Model
 import "Reach.js" as Reach
 import "Layouts.js" as Layouts
+import "Parts.js" as Parts
 
 // Windows-style window snapping for Omarchy's floating workspaces.
 //
@@ -42,6 +43,61 @@ Item {
         id: wl
         sourceDir: root.manifest && root.manifest.__sourceDir ? String(root.manifest.__sourceDir) : ""
     }
+
+    // ---------- The taskbar's parts, kept between workspaces ----------
+
+    // By part and screen; made the first time the bar asks for one. One in a
+    // place on the bar still (the bar lays the new one out before it lets go
+    // of the old) moves to the new place.
+    property var parts: ({})
+    function takePart(part, screen) {
+        var key = part + " " + screen;
+        if (!root.parts[key]) {
+            // Loaded from here, not from the bar's widget: what is made goes on
+            // working only for as long as what loaded it.
+            if (!root.partComponent)
+                root.partComponent = Qt.createComponent("TaskbarPart.qml");
+            root.parts[key] = root.partComponent.createObject(partShelf, { part: part });
+        }
+        else if (root.parts[key].docked)
+            root.keepPart(root.parts[key]);
+        return root.parts[key];
+    }
+    function keeps(item) {
+        for (var key in root.parts)
+            if (root.parts[key] === item)
+                return true;
+        return false;
+    }
+    function keepPart(item) {
+        item.undock(partShelf);
+    }
+    // Those of a display that has gone, once its bar is done with them.
+    Timer {
+        id: dropParts
+        interval: 5000
+        onTriggered: {
+            var names = Quickshell.screens.map(function(s) { return s.name; });
+            for (var key in root.parts) {
+                if (names.indexOf(key.slice(key.indexOf(" ") + 1)) !== -1 || root.parts[key].docked)
+                    continue;
+                root.parts[key].destroy();
+                delete root.parts[key];
+            }
+        }
+    }
+    Connections {
+        target: Quickshell
+        function onScreensChanged() {
+            dropParts.restart();
+        }
+    }
+    Item {
+        id: partShelf
+        visible: false
+    }
+    property var partComponent: null
+    Component.onDestruction: if (Parts.keeper === root) Parts.keeper = null
 
     // The overlay's fades: off with animations.enabled, and with Omarchy's
     // own switch (Style.duration is then 0). Windows glide by Hyprland's
@@ -1478,7 +1534,14 @@ Item {
         printErrors: false
         blockLoading: true
         atomicWrites: true
-        onLoaded: root.loadSettings(text())
+        onLoaded: {
+            root.loadSettings(text());
+            var picked = Layouts.backgroundPicked(text(), shellTomlFile.text());
+            if (picked) {
+                shellJsonFile.setText(picked.config);
+                shellTomlFile.setText(picked.toml);
+            }
+        }
         onFileChanged: reload()
     }
 
@@ -1575,14 +1638,36 @@ Item {
         onFileChanged: reload()
     }
 
+    // What was last written, until the files have been read again: gone back
+    // and forth quickly, a file's text can still be from before the last swap,
+    // and going by it left the bar of the workspace before.
+    property string writtenConfig: ""
+    property string writtenToml: ""
+    Timer {
+        id: lookSettled
+        interval: 400
+        onTriggered: {
+            root.writtenConfig = "";
+            root.writtenToml = "";
+            // Nothing to do, but for a write from elsewhere in between.
+            root.swapBar();
+        }
+    }
+
     function showLook(look) {
         root.look = look;
         root.lookChangedAt = Date.now();
+        root.swapBar();
+        lookSettled.restart();
+    }
+
+    function swapBar() {
+        var look = root.look;
         var next = Layouts.swap({
             look: look,
             pluginId: root.pluginId,
-            config: shellJsonFile.text(),
-            toml: shellTomlFile.text(),
+            config: root.writtenConfig || shellJsonFile.text(),
+            toml: root.writtenToml || shellTomlFile.text(),
             windowsBar: windowsBarFile.text(),
             tomlLines: windowsTomlFile.text(),
             omarchyBar: omarchyBarFile.text(),
@@ -1590,9 +1675,12 @@ Item {
         });
         if (!next)
             return;
+        root.writtenConfig = next.config;
         shellJsonFile.setText(next.config);
-        if (next.toml !== null)
+        if (next.toml !== null) {
+            root.writtenToml = next.toml;
             shellTomlFile.setText(next.toml);
+        }
         // What went out, kept for coming back.
         if (next.omarchyBar !== null)
             omarchyBarFile.setText(next.omarchyBar);
@@ -1631,7 +1719,10 @@ Item {
         id: announceProc
         command: ["hyprctl", "eval", "windows_like_announce()"]
     }
-    Component.onCompleted: announceProc.running = true
+    Component.onCompleted: {
+        Parts.keeper = root;
+        announceProc.running = true;
+    }
 
     // A little after the shell starts: finishing setup after the plugin was
     // just added (a notification whose button runs setup in a terminal), or

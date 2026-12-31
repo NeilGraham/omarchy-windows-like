@@ -224,6 +224,35 @@ local function pointer_follows_look(look)
   end
 end
 
+-- A Glassy taskbar has what is behind it blurred, as Omarchy's Glassy bar has,
+-- but by rules that are always here: Omarchy puts its own in and takes them out
+-- as the bar changes, and reloads this whole configuration each time (see
+-- Layouts.js). Only the blur itself follows the look.
+local glassy_taskbar = false
+do
+  local bar = io.open(state_home .. "/omarchy-windows-like/bar-windows.json", "r")
+  if bar then
+    glassy_taskbar = bar:read("a"):find('"background"%s*:%s*"glassy"') ~= nil
+    bar:close()
+  end
+end
+local own_blur = hl.get_config("decoration.blur.enabled")
+local glass_blur = own_blur
+if glassy_taskbar then
+  local ok, glass = pcall(require, "default.hypr.glass")
+  if ok and type(glass) == "function" and pcall(glass) then
+    glass_blur = hl.get_config("decoration.blur.enabled")
+    hl.layer_rule({ match = { namespace = "^omarchy-bar$" }, blur = true, ignore_alpha = 0.3 })
+  end
+end
+
+local function blur_follows_look(look)
+  local want = look == "windows" and glass_blur or own_blur
+  if want ~= nil and glass_blur ~= own_blur and hl.get_config("decoration.blur.enabled") ~= want then
+    hl.config({ decoration = { blur = { enabled = want } } })
+  end
+end
+
 local function announce(force)
   local focused = hl.get_active_workspace()
   local layout = focused and layout_of(focused.id)
@@ -239,6 +268,7 @@ local function announce(force)
   -- After Omarchy's own handlers for the same event, whichever runs first.
   hl.timer(function()
     focus_follows_look(look)
+    blur_follows_look(look)
     pointer_follows_look(look)
   end, { type = "oneshot", timeout = 1 })
 end

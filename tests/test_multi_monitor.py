@@ -56,6 +56,7 @@ package.path = "{state}/?.lua;/usr/share/omarchy/?.lua;" .. package.path
 require("default.hypr.helpers")
 require("default.hypr.workspace-layouts")
 dofile("{REPO / 'hypr/windows-like.lua'}")
+hl.monitor({{ output = "OWL2", mode = "1280x800@60", position = "1280x0", scale = 1 }})
 '''
 
 

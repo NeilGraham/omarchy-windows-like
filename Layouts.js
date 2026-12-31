@@ -9,7 +9,55 @@
 // one stay (bar-backup.json for Omarchy's, bar-windows.json for the taskbar).
 .pragma library
 
-var MARKS = ["# omarchy-windows-like taskbar height", "# omarchy-windows-like taskbar icons"]
+var MARKS = ["# omarchy-windows-like taskbar height", "# omarchy-windows-like taskbar icons", "# omarchy-windows-like taskbar glass"]
+
+// A Glassy taskbar beside an Omarchy bar that isn't, or the other way round,
+// has Omarchy put its blur rule in or take it out at every swap, and reload
+// Hyprland's whole configuration for it (omarchy-bar sync-glass): a wait, and
+// everything set up again in the middle of a switch. So that taskbar is opaque
+// to Omarchy ("glass" says it isn't), see-through by the [bar] table's alpha,
+// and the blur behind it is always there (hypr/windows-like.lua).
+var GLASS_LINE = "background-alpha = 0.35"
+
+// The dock's visibility while the taskbar shows. The dock takes "off" however
+// it is written; omarchy-dock, which has a blur rule of its own to put in and
+// take out by a reload each time, knows only "off", and leaves its rule be.
+var DOCK_OFF = "Off"
+
+function dockOff(visibility) {
+    return String(visibility || "").toLowerCase() === "off"
+}
+
+function glassAlone(taskbar, omarchyBar) {
+    return taskbar.background === "glassy" && !(omarchyBar && omarchyBar.background === "glassy")
+}
+
+function asShown(taskbar) {
+    return Object.assign({}, taskbar, { background: "opaque", glass: true })
+}
+
+// The taskbar to keep, from the one shown: a background picked for it
+// meanwhile stays.
+function asKept(bar) {
+    if (!bar || !bar.glass)
+        return bar
+    var kept = Object.assign({}, bar)
+    delete kept.glass
+    if (kept.background === "opaque")
+        kept.background = "glassy"
+    return kept
+}
+
+// Another background picked for the taskbar while it shows: what to write for
+// it to be just that, or null.
+function backgroundPicked(configText, tomlText) {
+    var config = parse(configText)
+    if (!config || !config.bar || !config.bar.glass || config.bar.background === "opaque")
+        return null
+    delete config.bar.glass
+    var toml = String(tomlText || "").split("\n").filter(function(l) { return !l.endsWith(MARKS[2]) }).join("\n")
+    return { config: json(config), toml: toml }
+}
 
 function parse(text) {
     try {
@@ -38,7 +86,7 @@ function isTaskbar(bar, pluginId) {
 }
 
 function marked(line) {
-    return line.endsWith(MARKS[0]) || line.endsWith(MARKS[1])
+    return MARKS.some(function(m) { return line.endsWith(m) })
 }
 
 // shell.toml with the taskbar's lines ("key = value") in [bar], marked as
@@ -65,7 +113,7 @@ function tomlWith(text, lines) {
     for (var j = 0; j < (lines || []).length; j++) {
         var key = String(lines[j]).split("=")[0].trim()
         if (key && !own(key))
-            entries.push(lines[j] + " " + (key === "size-horizontal" ? MARKS[0] : MARKS[1]))
+            entries.push(lines[j] + " " + (key === "size-horizontal" ? MARKS[0] : key === "background-alpha" ? MARKS[2] : MARKS[1]))
     }
     if (entries.length) {
         var at = kept.indexOf("[bar]")
@@ -109,18 +157,39 @@ function swap(a) {
     var dock = config.dock && typeof config.dock === "object" ? config.dock : null
     if (a.look === "windows") {
         var taskbar = parse(a.windowsBar)
-        if (showing || !isTaskbar(taskbar, a.pluginId))
+        if (showing) {
+            // Shown already, but as Omarchy has a Glassy bar and a hidden dock
+            // (from before, or just picked): ours from here on, so that the
+            // first switch has nothing to reload either.
+            var own = glassAlone(config.bar, parse(a.omarchyBar))
+            if (!own && !(dock && dock.visibility === "off"))
+                return null
+            if (own) {
+                out.windowsBar = json(config.bar)
+                config.bar = asShown(config.bar)
+                out.toml = tomlWith(a.toml, String(a.tomlLines || "").split("\n").filter(function(l) { return l.trim() !== "" }).concat([GLASS_LINE]))
+            }
+            if (dock && dock.visibility === "off")
+                config.dock = Object.assign({}, dock, { visibility: DOCK_OFF })
+            out.config = json(config)
+            return out
+        }
+        if (!isTaskbar(taskbar, a.pluginId))
             return null
         out.omarchyBar = json(config.bar || {})
-        if (dock && dock.visibility && dock.visibility !== "off")
+        if (dock && dock.visibility && !dockOff(dock.visibility))
             out.dockVisibility = dock.visibility + "\n"
-        config.bar = taskbar
-        config.dock = Object.assign({}, dock || {}, { visibility: "off" })
+        var glass = glassAlone(taskbar, config.bar)
+        config.bar = glass ? asShown(taskbar) : taskbar
+        config.dock = Object.assign({}, dock || {}, { visibility: DOCK_OFF })
         var lines = String(a.tomlLines || "").split("\n").filter(function(l) { return l.trim() !== "" })
+        if (glass)
+            lines.push(GLASS_LINE)
         out.toml = tomlWith(a.toml, lines)
     } else if (a.look === "omarchy") {
         if (!showing)
             return null
+        config.bar = asKept(config.bar)
         out.windowsBar = json(config.bar)
         var own = parse(a.omarchyBar)
         if (own && !isTaskbar(own, a.pluginId)) {
@@ -134,7 +203,7 @@ function swap(a) {
             }
             config.bar = Object.assign({}, config.bar, { layout: layout, position: "top" })
         }
-        if (dock && dock.visibility === "off")
+        if (dock && dockOff(dock.visibility))
             config.dock = Object.assign({}, dock, { visibility: String(a.dockVisibility || "").trim() || "first-app" })
         out.toml = tomlWith(a.toml, [])
     } else {

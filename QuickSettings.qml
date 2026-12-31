@@ -53,6 +53,9 @@ Item {
   readonly property bool hasBattery: !!root.power && root.power.batteryPresent === true
 
   function gather() {
+    // Off the bar already, with a look still to come (lookAgain).
+    if (!root.host || !root.host.docked)
+      return
     var wanted = Widgets.quickNames(root.layout, root.pluginId)
     var found = Widgets.find(root.QsWindow.contentItem, function(name) {
       return wanted.indexOf(name) !== -1
@@ -118,7 +121,6 @@ Item {
       root.gather()
     }
   }
-  Component.onDestruction: root.release([])
 
   function openPanel(w) {
     if (!w)

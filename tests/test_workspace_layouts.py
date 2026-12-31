@@ -158,6 +158,8 @@ with Nested(artifacts, extra_config=CONFIG, extra_env={'HOME': str(home), 'XDG_S
     n.capture(f'2-{name}')
   saved = (state / 'omarchy/workspace-layouts/1.lua')
   assert not saved.exists(), 'back on Omarchy\'s default mode, the workspace has no file of its own'
+  # (Told again when a config reload starts it over: once each is what matters.)
+  told = [t for i, t in enumerate(told) if i == 0 or t != told[i - 1]]
   assert told == ['windows-like-layout:omarchy', 'windows-like-layout:windows'], told
   print('PASS: Super + L cycles Windows, tiling, floating, scrolling and back, the bar following', flush=True)
 
@@ -209,7 +211,7 @@ with Nested(artifacts, extra_config=CONFIG, extra_env={'HOME': str(home), 'XDG_S
   config = json.loads((home / '.config/omarchy/shell.json').read_text())
   kept = json.loads((state / 'omarchy-windows-like/bar-backup.json').read_text())
   assert config['bar'] == kept, 'Omarchy\'s bar comes back as it was'
-  assert config['dock']['visibility'] != 'off'
+  assert config['dock']['visibility'].lower() != 'off'
   assert 'omarchy-windows-like taskbar' not in (home / '.config/omarchy/shell.toml').read_text() if (home / '.config/omarchy/shell.toml').exists() else True
   n.capture('3-omarchy')
   print('PASS: Omarchy\'s bar, dock and bar height come back', flush=True)

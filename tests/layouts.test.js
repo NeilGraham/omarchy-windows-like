@@ -7,7 +7,7 @@ const { execFileSync } = require("node:child_process")
 const os = require("node:os")
 
 const holder = { exports: {} }
-new Function("module", fs.readFileSync(path.join(__dirname, "../Layouts.js"), "utf8").replace(/^\.pragma library/m, "") + "\nmodule.exports = { swap, tomlWith, isTaskbar }")(holder)
+new Function("module", fs.readFileSync(path.join(__dirname, "../Layouts.js"), "utf8").replace(/^\.pragma library/m, "") + "\nmodule.exports = { swap, tomlWith, isTaskbar, backgroundPicked }")(holder)
 const L = holder.exports
 
 const ID = "io.github.neilgraham.windows-like"
@@ -21,7 +21,8 @@ test("a Windows workspace gets the taskbar, a hidden dock and the taskbar's heig
   const out = L.swap({ look: "windows", pluginId: ID, config: config(omarchyBar), toml: TOML, windowsBar: JSON.stringify(taskbar), tomlLines: LINES, omarchyBar: "", dockVisibility: "" })
   const c = JSON.parse(out.config)
   assert.deepEqual(c.bar, taskbar)
-  assert.equal(c.dock.visibility, "off")
+  // Off to the dock, but not to omarchy-dock, which would reload Hyprland's configuration.
+  assert.equal(c.dock.visibility, "Off")
   assert.deepEqual(c.dock.pinned, ["foot"])
   assert.equal(c.version, 1)
   assert.deepEqual(JSON.parse(out.omarchyBar), omarchyBar)
@@ -79,4 +80,38 @@ test("shell.toml comes out the same as the command line's set_bar_toml", () => {
     assert.equal(L.tomlWith(start, lines.split("\n").filter(Boolean)), bash, JSON.stringify([start, lines]))
   }
   fs.rmSync(dir, { recursive: true })
+})
+
+test("a Glassy taskbar beside an opaque Omarchy bar never changes Omarchy's own background setting", () => {
+  const glassy = { ...taskbar, background: "glassy" }, opaque = { ...omarchyBar, background: "opaque" }
+  const shown = L.swap({ look: "windows", pluginId: ID, config: config(opaque), toml: TOML, windowsBar: JSON.stringify(glassy), tomlLines: LINES })
+  const bar = JSON.parse(shown.config).bar
+  assert.equal(bar.background, "opaque")
+  assert.match(shown.toml, /\[bar\][^[]*background-alpha = 0\.35 # omarchy-windows-like taskbar glass/)
+  const back = L.swap({ look: "omarchy", pluginId: ID, config: shown.config, toml: shown.toml, omarchyBar: shown.omarchyBar })
+  assert.deepEqual(JSON.parse(back.windowsBar), glassy)
+  assert.deepEqual(JSON.parse(back.config).bar, opaque)
+  assert.equal(back.toml, TOML)
+  // Both Glassy: Omarchy's own.
+  const both = L.swap({ look: "windows", pluginId: ID, config: config({ ...omarchyBar, background: "glassy" }), toml: TOML, windowsBar: JSON.stringify(glassy), tomlLines: LINES })
+  assert.deepEqual(JSON.parse(both.config).bar, glassy)
+  // Another background picked while it shows.
+  assert.equal(L.backgroundPicked(shown.config, shown.toml), null)
+  const c = JSON.parse(shown.config)
+  c.bar.background = "none"
+  const picked = L.backgroundPicked(JSON.stringify(c), shown.toml)
+  assert.deepEqual(JSON.parse(picked.config).bar, { ...taskbar, background: "none" })
+  assert.ok(!picked.toml.includes("background-alpha") && picked.toml.includes("size-horizontal"))
+})
+
+test("a taskbar shown Glassy by Omarchy's own setting is taken over once, where it is", () => {
+  const glassy = { ...taskbar, background: "glassy" }
+  const a = { look: "windows", pluginId: ID, toml: TOML, windowsBar: JSON.stringify(taskbar), tomlLines: LINES, omarchyBar: JSON.stringify({ ...omarchyBar, background: "opaque" }) }
+  const out = L.swap({ ...a, config: config(glassy, { visibility: "off" }) })
+  const c = JSON.parse(out.config)
+  assert.deepEqual(c.bar, { ...taskbar, background: "opaque", glass: true })
+  assert.equal(c.dock.visibility, "Off")
+  assert.match(out.toml, /background-alpha/)
+  assert.deepEqual(JSON.parse(out.windowsBar), glassy)
+  assert.equal(L.swap({ ...a, config: out.config, toml: out.toml, windowsBar: out.windowsBar }), null)
 })
