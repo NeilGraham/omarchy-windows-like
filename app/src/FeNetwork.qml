@@ -14,6 +14,8 @@ Item {
     readonly property bool busy: editor.visible || login.visible || unknown.visible || waiting.visible || confirm.visible || soon.running
     signal opened(string id, string path)
     signal closed(string root)
+    // Connected for an address on it: that one's path.
+    signal openedAt(string path, string address)
     signal failed(string message)
 
     // Connected in the background (its arrow in the navigation pane): not gone to.
@@ -30,7 +32,16 @@ Item {
             accepted: () => drives_.remove(id)
         }))
     }
+    // Connects, and goes to an address there rather than where it opens.
+    property string wanted: ""
+    function openAt(id, address) {
+        open(id)
+        wanted = address
+    }
+    // One that isn't on the list: what the address says, to add.
+    function addFor(address) { later(() => editor.begin(null, address)) }
     function open(id, quietly) {
+        wanted = ""
         quiet = quietly === true
         drives_.connectPlace(id)
     }
@@ -51,11 +62,16 @@ Item {
             if (editor.visible)
                 editor.close()
             drives.refresh()
-            if (!network.quiet)
+            const at = network.wanted !== "" ? explorer.pathOf(network.wanted, path) : ""
+            if (at !== "")
+                network.openedAt(at, network.wanted)
+            else if (!network.quiet)
                 network.opened(id, path)
+            network.wanted = ""
         }
         function onDisconnected(id, root) { drives.refresh(); network.closed(root) }
         function onFailed(id, message) {
+            network.wanted = ""
             login.close()
             unknown.close()
             waiting.close()
@@ -107,9 +123,10 @@ Item {
         readonly property bool working: network.available && network.drives_.connecting !== ""
         readonly property bool ready: !working && (byHost ? hostBox.currentIndex >= 0 : address.text.trim() !== "")
 
-        function begin(place) {
-            placeId = place ? place.id : ""
-            adding = !place
+        function begin(known, address_) {
+            const place = known || given(address_)
+            placeId = known ? known.id : ""
+            adding = !known
             error = network.drives_.missing
             hosts = network.drives_.sshHosts()
             protocol.currentIndex = Math.max(0, protocol.indexOfValue(place ? place.protocol : "sftp"))
@@ -121,8 +138,17 @@ Item {
             password.text = ""
             remember.checked = place ? place.remember === true : true
             folderField.text = place && place.folder ? place.folder : ""
-            nameField.text = place ? place.name : ""
+            nameField.text = place && place.name ? place.name : ""
             open()
+        }
+        // What an address says of a place, null without one.
+        function given(address) {
+            const m = (address || "").match(/^([a-z]+):\/\/(?:([^\/@:]*)(?::[^\/@]*)?@)?(\[[^\]]*\]|[^\/:]*)(?::(\d+))?(\/.*)?$/i)
+            if (!m)
+                return null
+            const named = m[1].toLowerCase() === "sftp" && !m[2] && !m[4] && network.drives_.sshHosts().some(h => h.name === m[3])
+            return { protocol: m[1].toLowerCase(), sshHost: named ? m[3] : "", host: named ? "" : m[3], port: parseInt(m[4]) || 0,
+                     user: decodeURIComponent(m[2] || ""), folder: m[5] && m[5] !== "/" ? decodeURIComponent(m[5]) : "", remember: true }
         }
         function commit(andConnect) {
             error = ""

@@ -235,6 +235,7 @@ FeMenu {
         }
     }
     FeMenuItem { text: qsTr("Copy as path"); iconPath: FeIcons.copyPath; hint: "Ctrl+Shift+C"; onTriggered: host.copyPaths() }
+    FeCopyPathMenu { paths: menus.menuPaths }
     FeMenuItem { text: qsTr("Properties"); iconPath: FeIcons.properties; hint: "Alt+Enter"; onTriggered: host.showProperties() }
     // Apps that open files and folders: Open with Code, and your own.
     MenuSeparator { visible: menus.menuTools.length > 0 || menus.menuOneFolder; height: visible ? implicitHeight : 0 }
@@ -305,6 +306,7 @@ FeMenu {
     Item_ { shown: menus.menuSingle; text: menus.menuFavorite ? qsTr("Remove from Favorites") : qsTr("Add to Favorites"); onTriggered: fileActions.setFavorite(menus.menuPaths[0], !menus.menuFavorite) }
     MenuSeparator {}
     Item_ { text: qsTr("Copy as path"); onTriggered: host.copyPaths() }
+    FeCopyPathMenu { paths: menus.menuPaths }
     Item_ { text: qsTr("Share"); onTriggered: fileActions.share(menus.menuPaths) }
     FeMenu {
         id: sendToMenu

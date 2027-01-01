@@ -14,7 +14,7 @@ HEADERS += \
     src/fileactions.h \
     src/filedrag.h \
     src/filetransfer.h \
-    src/remote.h src/networkdrives.h src/foldertree.h src/titletabs.h \
+    src/remote.h src/networkdrives.h src/foldertree.h src/titletabs.h src/sftp.h \
     src/popupplacer.h \
     src/filechooser.h \
     src/filemanager.h \
@@ -50,7 +50,7 @@ SOURCES += \
     src/fileactions.cpp \
     src/filedrag.cpp \
     src/filetransfer.cpp \
-    src/remote.cpp src/networkdrives.cpp src/foldertree.cpp src/titletabs.cpp \
+    src/remote.cpp src/networkdrives.cpp src/foldertree.cpp src/titletabs.cpp src/sftp.cpp \
     src/popupplacer.cpp \
     src/filechooser.cpp \
     src/filemanager.cpp \

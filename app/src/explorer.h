@@ -85,6 +85,13 @@ public:
     Q_INVOKABLE bool exists(const QString &path) const;
     // On a network drive: asking after it takes a trip to the server.
     Q_INVOKABLE bool isRemote(const QString &path) const;
+    // Paths on network drives as people write them (Remote): an address for a
+    // path, a path for an address on the drive at root, and all a path can be
+    // copied as, the usual first.
+    Q_INVOKABLE QString addressOf(const QString &path) const;
+    Q_INVOKABLE QString pathOf(const QString &address, const QString &root) const;
+    Q_INVOKABLE bool sameServer(const QString &address, const QString &other) const;
+    Q_INVOKABLE QVariantList pathVersions(const QStringList &paths) const;
     Q_INVOKABLE QString formatSize(qint64 bytes) const;
 
     // Opening

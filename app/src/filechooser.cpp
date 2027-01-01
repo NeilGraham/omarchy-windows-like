@@ -116,7 +116,13 @@ void ChooserRequest::rememberFolder(const QString &appId, const QString &folder)
 
 QString ChooserRequest::startFolderFor(const QString &appId, const QVariantMap &options) {
     const QString folder = options.value("currentFolder").toString();
-    const auto isDir = [](const QString &path) { return Remote::answers(path) && QFileInfo(path).isDir(); };
+    const auto isDir = [](const QString &path) {
+        if (!Remote::is(path))
+            return QFileInfo(path).isDir();
+        const Remote::Hurry hurry;
+        Remote::Item item;
+        return Remote::find(path, &item, true) == Remote::Found::There && item.dir;
+    };
     if (!folder.isEmpty() && isDir(folder))
         return QDir::cleanPath(folder);
     const QString file = options.value("currentFile").toString();

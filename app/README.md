@@ -444,8 +444,24 @@ Omarchy's.
   menu connects, disconnects, changes and removes them. gvfs connects them, so
   other programs open files there too. Copying goes with many requests under
   way, small files several at once, and a big one gets its name on the server
-  only once it is whole. (Pausing an SFTP upload starts the file it is at over;
-  the rest go on from where they were.)
+  only once it is whole.
+- **Its own connection to an SFTP server** (sftp.h). What every program does in
+  gvfs's folders goes through one process, and a search of the whole computer
+  (`find /`) can leave that stuck with the server as well as ever. So File
+  Explorer lists, searches, copies, renames and deletes over a connection of its
+  own: another channel of gvfs's login, which asks for no password again, or,
+  where that is stuck or gone, a login by key. Where neither can be had (a server
+  that takes a password only, once gvfs's login is gone), and for FTP and shares,
+  it goes through gvfs as before. Opening a file in another program, a terminal
+  there, previews and checksums need gvfs's folders, and say so when they don't
+  answer.
+- **Paths on a network drive** are written `sftp://home/srv/files` (`ftp://…`
+  for FTP), in the address bar and by *Copy as path*. Right-click the address
+  bar, a file or the drive, *Copy path as*, for the other ways: for scp and rsync
+  (`home:/srv/files`), as it is on the server (`/srv/files`), or the long path
+  where programs here find it (`/run/user/…/gvfs/…`). Any of them typed into the
+  address bar but the server's own path goes there, connecting first; a server
+  that isn't on the list is offered to be added.
 - **The tree at the left.** Each drive, and each folder in it, opens to its
   folders with the arrow before it or a double click; a right-click has Open in
   new tab, Pin to Quick access and the rest, and files can be dropped on any.
@@ -844,7 +860,9 @@ python -I tests/test_nautilus_extension.py   # the Nautilus extension alone (bin
 python -I tests/test_folio_plugin.py         # the Folio plugin alone (bin/test runs it too)
 python -I tests/onscreen.py [pages|files|taskmanager|explorer|all] [folder]   # screenshots from a real compositor, see below
 python -I tests/dialogs_onscreen.py ../native/drag-events/drag-events.so [folder]   # every kind of dialog (AppDialog.qml): a window of its own, in the middle of its app, in front; and drop-downs
-python -I tests/network_drives.py [test...]   # network drives against an SFTP and an FTP server of the test's own, every file compared
+python -I tests/network_addresses.py [dir]   # the addresses of what is on one: shown, typed, copied
+python -I tests/network_drives.py [test...]   # network drives against an SFTP and an FTP server of the test's own, every file compared, and with gvfs stuck
+python -I tests/frozen_drive.py [dir]   # File Explorer with gvfs stuck (the drive goes on), then with the server silent (the window does)
 python -I tests/network_onscreen.py [folder]   # the same in File Explorer: added, signed in to, copied from and to
 python -I tests/transfer_onscreen.py [folder] [theme folder]   # the window for files being copied, File Explorer's and the desktop's
 python -I tests/explorer_tabs.py [folder] [theme]   # File Explorer's tabs with a real pointer and keyboard, in the same kind of compositor

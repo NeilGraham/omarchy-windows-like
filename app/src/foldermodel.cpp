@@ -79,7 +79,7 @@ QString tildeFolder(const QString &path) {
         return "~";
     if (path.startsWith(home + "/"))
         return "~" + path.mid(home.size());
-    return path;
+    return Remote::addressOf(path);
 }
 
 } // namespace
@@ -231,10 +231,7 @@ FolderModel::Entry FolderModel::entryFor(const QFileInfo &info, const QMimeDatab
     return e;
 }
 
-namespace {
-// The same from what a server says: by its name alone, as looking into it
-// would fetch it, and with no picture of it either.
-FolderModel::Entry entryForRemote(const Remote::Item &item, const QString &folder, const QMimeDatabase &mimes) {
+FolderModel::Entry FolderModel::entryForRemote(const Remote::Item &item, const QString &folder, const QMimeDatabase &mimes) {
     FolderModel::Entry e;
     e.name = item.name;
     e.path = folder + "/" + item.name;
@@ -260,7 +257,6 @@ FolderModel::Entry entryForRemote(const Remote::Item &item, const QString &folde
     e.kind = FolderModel::kindOf(e.mime, e.dir);
     return e;
 }
-} // namespace
 
 QString FolderModel::kindOf(const QString &mime, bool dir) {
     if (dir)
@@ -764,14 +760,38 @@ void FolderModel::startSearch() {
             batch.clear();
             sent.restart();
         };
+        const Remote::Until wanted([stop] { return bool(*stop); });
         QStringList queue{root};
         QDir::Filters filters = QDir::AllEntries | QDir::NoDotAndDotDot | QDir::System;
         if (hidden)
             filters |= QDir::Hidden;
         while (!queue.isEmpty() && !*stop && !limited) {
             const QString folder = queue.takeFirst();
-            if (!Remote::answers(folder))
-                break;
+            if (Remote::is(folder)) {
+                QList<Remote::Item> items;
+                QString error;
+                Remote::list(folder, &items, &error);
+                for (const Remote::Item &item : std::as_const(items)) {
+                    if (*stop)
+                        return;
+                    if (!hidden && item.name.startsWith('.'))
+                        continue;
+                    if (item.dir && !item.link)
+                        queue << folder + "/" + item.name;
+                    if (!matches(item.name, pattern))
+                        continue;
+                    Entry entry = entryForRemote(item, folder, mimes);
+                    entry.location = tildeFolder(folder);
+                    batch << entry;
+                    if (++found >= SearchLimit) {
+                        limited = true;
+                        break;
+                    }
+                }
+                if (!batch.isEmpty() && sent.elapsed() > 150)
+                    post(false);
+                continue;
+            }
             const QFileInfoList infos = QDir(folder).entryInfoList(filters, QDir::Name | QDir::IgnoreCase);
             for (const QFileInfo &info : infos) {
                 if (*stop)

@@ -13,6 +13,7 @@
 #include <memory>
 
 class GroupLayout;
+namespace Remote { struct Item; }
 
 // What File Explorer shows of a folder: its entries, sorted and filtered as
 // the View, Sort and Filter menus say, or, while there is something in the
@@ -150,6 +151,9 @@ public:
     Q_INVOKABLE void discard(int parked);
 
     // An entry as the views show it; a search fills in its location.
+    // The same from what a server says: by its name alone, as looking into it
+    // would fetch it, and with no picture of it either.
+    static Entry entryForRemote(const Remote::Item &item, const QString &folder, const QMimeDatabase &mimes);
     static Entry entryFor(const QFileInfo &info, const QMimeDatabase &mimes);
     // folder, document, image, video, audio, archive, code, program or other.
     static QString kindOf(const QString &mime, bool dir);

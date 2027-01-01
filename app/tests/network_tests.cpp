@@ -8,6 +8,8 @@
 #include "remote.h"
 
 #include <QtTest>
+#include <csignal>
+#include <sys/prctl.h>
 
 class NetworkTests : public QObject {
     Q_OBJECT
@@ -46,6 +48,7 @@ class NetworkTests : public QObject {
 
 private slots:
     void initTestCase() {
+        ::prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY); // gdb, to see where one is stuck
         m_data = qEnvironmentVariable("OWL_NET_DATA");
         QVERIFY(!m_data.isEmpty());
         m_drives = std::make_unique<NetworkDrives>(m_dir.filePath("drives.json"));
@@ -260,6 +263,90 @@ private slots:
         QVERIFY(m_near.startsWith(gone.first().at(1).toString()));
         m_drives->remove(id);
         QCOMPARE(m_drives->place(id), QVariantMap());
+    }
+
+    // gvfs stuck, as a search of the whole computer leaves it: all that File
+    // Explorer does on the drive goes on, over its own connection.
+    void worksWhileGvfsIsStuck() {
+        const QByteArray big = noise(20 << 20);
+        write(here("stuck/a.bin"), big);
+        write(here("stuck/sub/b.txt"), "b");
+        QList<pid_t> stuck;
+        const QByteArray mine = qgetenv("XDG_RUNTIME_DIR");
+        for (const QString &pid : QDir("/proc").entryList(QDir::Dirs)) {
+            if (!pid.at(0).isDigit())
+                continue;
+            const QByteArray line = bytes("/proc/" + pid + "/cmdline");
+            if (line.contains("gvfsd") && bytes("/proc/" + pid + "/environ").contains("XDG_RUNTIME_DIR=" + mine) && !line.contains("ssh\0"))
+                stuck << pid.toInt();
+        }
+        QVERIFY(stuck.size() >= 2);
+        const auto free = qScopeGuard([&] {
+            for (const pid_t pid : stuck)
+                ::kill(pid, SIGCONT);
+        });
+        for (const pid_t pid : stuck)
+            ::kill(pid, SIGSTOP);
+        QVERIFY(!Remote::answers(m_far));
+        QElapsedTimer clock;
+        clock.start();
+        const QString folder = m_far + "/stuck";
+        Explorer explorer(tools());
+        QVERIFY(explorer.isDir(folder));
+        QVERIFY(explorer.exists(folder + "/a.bin"));
+        QVERIFY(!explorer.exists(folder + "/nothing"));
+        QCOMPARE(explorer.subfolders(folder, false).size(), 1);
+        QCOMPARE(explorer.info(folder + "/a.bin").value("size").toLongLong(), big.size());
+        QList<Remote::Item> items;
+        QString error;
+        QVERIFY(Remote::list(folder, &items, &error));
+        QCOMPARE(items.size(), 2);
+        FolderModel found;
+        found.setPath(folder);
+        found.setSearch("b.txt");
+        QTRY_COMPARE_WITH_TIMEOUT(found.count(), 1, 5000);
+        const QString fresh = explorer.createFolder(folder);
+        QVERIFY(!fresh.isEmpty());
+        QCOMPARE(explorer.rename(fresh, "Named"), QString());
+        QVERIFY(QFileInfo(here("stuck/Named")).isDir());
+        QCOMPARE(explorer.rename(folder + "/Named", "sub").isEmpty(), false);
+        QCOMPARE(run(explorer, [&] { explorer.copyTo({folder + "/a.bin"}, m_dir.filePath("")); }), QString());
+        QCOMPARE(bytes(m_dir.filePath("a.bin")), big);
+        write(m_dir.filePath("c.bin"), big);
+        QCOMPARE(run(explorer, [&] { explorer.copyTo({m_dir.filePath("c.bin")}, folder); }), QString());
+        QCOMPARE(bytes(here("stuck/c.bin")), big);
+        // On the server, from one folder to another, and a folder with it.
+        QCOMPARE(run(explorer, [&] { explorer.copyTo({folder + "/a.bin", folder + "/sub"}, folder + "/Named"); }), QString());
+        QCOMPARE(bytes(here("stuck/Named/a.bin")), big);
+        QCOMPARE(bytes(here("stuck/Named/sub/b.txt")), QByteArray("b"));
+        QCOMPARE(run(explorer, [&] { explorer.moveTo({folder + "/c.bin"}, folder + "/sub"); }), QString());
+        QCOMPARE(bytes(here("stuck/sub/c.bin")), big);
+        QVERIFY(!QFile::exists(here("stuck/c.bin")));
+        // gvfs's login stuck too, and a connection still to be made: one of its own.
+        QList<pid_t> logins;
+        for (const QString &pid : QDir("/proc").entryList(QDir::Dirs))
+            if (pid.at(0).isDigit() && bytes("/proc/" + pid + "/cmdline").contains("gvfsd-sftp/") && bytes("/proc/" + pid + "/environ").contains("XDG_RUNTIME_DIR=" + mine)) {
+                if (bytes("/proc/" + pid + "/cmdline").contains("-oControlMaster=no")) {
+                    ::kill(pid.toInt(), SIGKILL);
+                } else {
+                    logins << pid.toInt();
+                    ::kill(logins.last(), SIGSTOP);
+                }
+            }
+        QVERIFY(!logins.isEmpty());
+        QTest::qWait(300);
+        items.clear();
+        QVERIFY2(Remote::list(folder, &items, &error), qPrintable(error));
+        QCOMPARE(items.size(), 3);
+        // The login it came by is gone: it signs in by itself.
+        for (const QString &pid : QDir("/proc").entryList(QDir::Dirs))
+            if (pid.at(0).isDigit() && bytes("/proc/" + pid + "/cmdline").contains("gvfsd-sftp/") && bytes("/proc/" + pid + "/environ").contains("XDG_RUNTIME_DIR=" + mine))
+                ::kill(pid.toInt(), SIGKILL);
+        QVERIFY(explorer.exists(folder + "/sub/c.bin"));
+        QCOMPARE(run(explorer, [&] { explorer.remove({folder}); }), QString());
+        QVERIFY(!QFile::exists(here("stuck")));
+        qInfo() << "all of it in" << clock.elapsed() << "ms";
+        QVERIFY(clock.elapsed() < 15000);
     }
 };
 

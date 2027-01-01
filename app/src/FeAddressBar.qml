@@ -22,6 +22,8 @@ Rectangle {
     signal go(string target)
     signal typed(string text)
     signal refresh()
+    // A right-click: on a folder of the trail, or for where you are ("").
+    signal menuAsked(string target, real x, real y)
 
     // Dropped on (FeDrops): any folder of the trail.
     property string dropLight: ""
@@ -163,6 +165,17 @@ Rectangle {
                 anchors.fill: parent
                 z: -1
                 onClicked: bar.edit()
+            }
+            MouseArea {
+                parent: trail
+                anchors.fill: parent
+                z: 1
+                acceptedButtons: Qt.RightButton
+                onClicked: mouse => {
+                    const crumb = trail.itemAt(mouse.x + trail.contentX, mouse.y)
+                    const at = mapToItem(bar, mouse.x, mouse.y)
+                    bar.menuAsked(crumb ? crumb.modelData.target : "", at.x, at.y)
+                }
             }
             footer: Item { width: 40; height: trail.height }
         }

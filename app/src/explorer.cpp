@@ -193,6 +193,22 @@ struct Walker {
         return true;
     }
 
+    // What is at a path, on a disk or a server.
+    struct Thing {
+        bool there = false, dir = false, link = false, silent = false;
+        explicit operator bool() const { return there; }
+        bool folder() const { return dir && !link; }
+    };
+    static Thing thing(const QString &path) {
+        if (Remote::is(path)) {
+            Remote::Item item;
+            const Remote::Found found = Remote::find(path, &item);
+            return {found == Remote::Found::There, item.dir, item.link, found == Remote::Found::Silent};
+        }
+        const QFileInfo info(path);
+        return {info.exists() || info.isSymLink(), info.isDir(), info.isSymLink(), false};
+    }
+
     // A file, a link (as a link) or a folder and all in it. Onto a folder
     // that is there already, a folder's contents merge into it (replace).
     bool copyTree(const QString &from, const QString &to, bool replace) {
@@ -302,21 +318,37 @@ struct Walker {
         if (cancelled())
             return false;
         at(QFileInfo(from).fileName());
-        const QFileInfo target(to);
-        if (target.exists() || target.isSymLink()) {
+        if (const Thing target = thing(to)) {
             if (!replace)
                 return true;
             // A folder onto a folder: what's in it moves in beside what's there.
-            if (QFileInfo(from).isDir() && !QFileInfo(from).isSymLink() && target.isDir() && !target.isSymLink()) {
-                const QFileInfoList children = QDir(from).entryInfoList(
-                    QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
-                for (const QFileInfo &child : children)
-                    if (!moveTree(child.filePath(), to + "/" + child.fileName(), true))
+            if (thing(from).folder() && target.folder()) {
+                QStringList names;
+                if (Remote::is(from)) {
+                    QList<Remote::Item> inside;
+                    QString why;
+                    if (!Remote::list(from, &inside, &why)) {
+                        fail(QObject::tr("Couldn't read %1: %2").arg(QFileInfo(from).fileName(), why));
                         return false;
-                QDir().rmdir(from);
+                    }
+                    for (const Remote::Item &item : std::as_const(inside))
+                        names << item.name;
+                } else
+                    names = QDir(from).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+                for (const QString &name : std::as_const(names))
+                    if (!moveTree(from + "/" + name, to + "/" + name, true))
+                        return false;
+                Explorer::Job scratch;
+                Remote::is(from) ? void(Remote::remove(scratch, from)) : void(QDir().rmdir(from));
                 return true;
             }
-            if (target.isDir() && !target.isSymLink())
+            if (Remote::is(to)) {
+                Explorer::Job scratch;
+                if (!Remote::remove(scratch, to)) {
+                    fail(scratch.error);
+                    return false;
+                }
+            } else if (target.folder())
                 QDir(to).removeRecursively();
             else
                 QFile::remove(to);
@@ -325,6 +357,15 @@ struct Walker {
         const bool apart = Remote::mountOf(from) != Remote::mountOf(to);
         qint64 items = 0;
         const qint64 size = apart ? 0 : sizeOf(from, &items);
+        if (!apart && Remote::is(from)) {
+            if (const QString why = Remote::rename(from, to); !why.isEmpty()) {
+                fail(QObject::tr("Couldn't move %1: %2").arg(QFileInfo(from).fileName(), why));
+                return false;
+            }
+            job.done += size;
+            job.itemsDone += items;
+            return true;
+        }
         if (!apart && ::rename(QFile::encodeName(from).constData(), QFile::encodeName(to).constData()) == 0) {
             job.done += size;
             job.itemsDone += items;
@@ -349,11 +390,11 @@ struct Walker {
     // still there and nothing else has its place. The next is tried anyway.
     void moveExactly(const QString &from, const QString &to) {
         const QString name = QFileInfo(from).fileName(), folder = QFileInfo(to).absolutePath();
-        if (!QFileInfo::exists(from) && !QFileInfo(from).isSymLink())
+        if (!thing(from))
             fail(QObject::tr("'%1' isn't where it was any more, so it was left alone.").arg(name));
-        else if (!QFileInfo(folder).isDir())
+        else if (!thing(folder).dir && !(Remote::is(folder) && Remote::find(folder) == Remote::Found::There))
             fail(QObject::tr("'%1' was left where it is: the folder %2 is gone.").arg(name, folder));
-        else if (QFileInfo::exists(to) || QFileInfo(to).isSymLink())
+        else if (thing(to))
             fail(QObject::tr("'%1' was left where it is: there is something called that in %2 already.").arg(QFileInfo(to).fileName(), folder));
         else if (moveTree(from, to, false)) {
             QMutexLocker lock(&job.mutex);
@@ -557,8 +598,17 @@ QVariantList Explorer::subfolders(const QString &path, bool hidden) const {
         filters |= QDir::Hidden;
     QVariantList out;
     QCollator collator = FolderModel::collator();
-    if (!Remote::answers(path))
+    if (Remote::is(path)) {
+        const Remote::Hurry hurry;
+        QList<Remote::Item> items;
+        QString error;
+        Remote::list(path, &items, &error);
+        items.removeIf([&](const Remote::Item &item) { return !item.dir || (!hidden && item.name.startsWith('.')); });
+        std::sort(items.begin(), items.end(), [&](const Remote::Item &a, const Remote::Item &b) { return collator.compare(a.name, b.name) < 0; });
+        for (const Remote::Item &item : std::as_const(items))
+            out << QVariantMap{{"name", item.name}, {"path", clean(path) + "/" + item.name}};
         return out;
+    }
     QFileInfoList infos = QDir(path).entryInfoList(filters, QDir::NoSort);
     std::sort(infos.begin(), infos.end(), [&](const QFileInfo &a, const QFileInfo &b) {
         return collator.compare(a.fileName(), b.fileName()) < 0;
@@ -586,11 +636,24 @@ QString Explorer::nameOf(const QString &path) const {
     return c == "/" ? QStringLiteral("/") : QFileInfo(c).fileName();
 }
 
-bool Explorer::isDir(const QString &path) const { return Remote::answers(path) && QFileInfo(path).isDir(); }
+bool Explorer::isDir(const QString &path) const {
+    if (!Remote::is(path))
+        return QFileInfo(path).isDir();
+    const Remote::Hurry hurry;
+    Remote::Item item;
+    return Remote::find(path, &item, true) == Remote::Found::There && item.dir;
+}
 bool Explorer::isRemote(const QString &path) const { return Remote::is(path); }
+QString Explorer::addressOf(const QString &path) const { return Remote::addressOf(path); }
+QString Explorer::pathOf(const QString &address, const QString &root) const { return Remote::pathOf(address, root); }
+bool Explorer::sameServer(const QString &address, const QString &other) const { return Remote::sameServer(address, other); }
+QVariantList Explorer::pathVersions(const QStringList &paths) const { return Remote::versionsOf(paths); }
 
 bool Explorer::exists(const QString &path) const {
-    return Remote::answers(path) && (QFileInfo(path).exists() || QFileInfo(path).isSymLink());
+    if (!Remote::is(path))
+        return QFileInfo(path).exists() || QFileInfo(path).isSymLink();
+    const Remote::Hurry hurry;
+    return Remote::find(path) == Remote::Found::There;
 }
 QString Explorer::formatSize(qint64 bytes) const { return Drives::formatSize(bytes); }
 
@@ -700,8 +763,7 @@ bool Explorer::clipboardCut() const {
 QStringList Explorer::pasteConflicts(const QString &folder) const {
     QStringList out;
     const QString dir = clean(folder);
-    if (!Remote::answers(dir))
-        return out;
+    const Remote::Hurry hurry;
     // A server is asked once, not for each.
     QSet<QString> there;
     if (Remote::is(dir)) {
@@ -836,17 +898,18 @@ void Explorer::startNext() {
                 walk.moveExactly(source, job->targets.value(job->sources.indexOf(source)));
                 continue;
             }
-            if (!Remote::answers(source) || !Remote::answers(job->folder)) {
+            const QFileInfo info(source); // (its name and folder alone)
+            const Walker::Thing what = Walker::thing(source);
+            if (what.silent || Walker::thing(job->folder).silent) {
                 walk.fail(Remote::silence());
                 break;
             }
-            const QFileInfo info(source);
-            if (!info.exists() && !info.isSymLink()) {
+            if (!what) {
                 walk.fail(QObject::tr("%1 isn't there any more.").arg(info.fileName()));
                 break;
             }
             // Never into itself: Windows' "The destination folder is a subfolder of the source folder."
-            if (info.isDir() && !info.isSymLink() && (job->folder == source || job->folder.startsWith(source + "/"))) {
+            if (what.folder() && (job->folder == source || job->folder.startsWith(source + "/"))) {
                 walk.fail(QObject::tr("%1 can't go into itself: the destination folder is inside it.").arg(info.fileName()));
                 break;
             }
@@ -857,7 +920,7 @@ void Explorer::startNext() {
                 if (job->kind == Job::Move)
                     continue;
                 name = Explorer::uniqueName(job->folder, name, "copy");
-            } else if (QFileInfo::exists(job->folder + "/" + name) || QFileInfo(job->folder + "/" + name).isSymLink()) {
+            } else if (Walker::thing(job->folder + "/" + name)) {
                 if (job->policy == "skip") {
                     walk.passed(source);
                     continue;
@@ -911,12 +974,12 @@ void Explorer::startNext() {
 
 QString Explorer::uniqueName(const QString &folder, const QString &name, const QString &style) {
     const QString dir = clean(folder);
-    auto taken = [&](const QString &n) { return QFileInfo::exists(dir + "/" + n) || QFileInfo(dir + "/" + n).isSymLink(); };
+    auto taken = [&](const QString &n) { return bool(Walker::thing(dir + "/" + n)); };
     if (style != "copy" && !taken(name))
         return name;
     // Split before the extension, but not a dotfile's only dot, nor a folder's.
     QString base = name, extension;
-    const bool folderName = QFileInfo(dir + "/" + name).isDir();
+    const bool folderName = Walker::thing(dir + "/" + name).dir;
     const qsizetype dot = name.lastIndexOf('.');
     if (!folderName && dot > 0) {
         base = name.left(dot);
@@ -953,14 +1016,19 @@ QString Explorer::rename(const QString &path, const QString &name) {
         return tr("A name can't contain / or be . or ..");
     if (wanted == info.fileName())
         return {};
-    if (!Remote::answers(path))
-        return Remote::silence();
     const QString target = info.absolutePath() + "/" + wanted;
+    const Remote::Hurry hurry;
+    const Walker::Thing other = Walker::thing(target);
+    if (other.silent)
+        return Remote::silence();
     // A different case of the same name is the same file on some disks.
-    if ((QFileInfo::exists(target) || QFileInfo(target).isSymLink())
+    if (other
         && wanted.compare(info.fileName(), Qt::CaseInsensitive) != 0)
         return tr("There is already something called %1 here.").arg(wanted);
-    if (::rename(QFile::encodeName(path).constData(), QFile::encodeName(target).constData()) != 0)
+    if (Remote::is(path)) {
+        if (const QString why = Remote::rename(path, target); !why.isEmpty())
+            return tr("Couldn't rename %1: %2").arg(info.fileName(), why);
+    } else if (::rename(QFile::encodeName(path).constData(), QFile::encodeName(target).constData()) != 0)
         return tr("Couldn't rename %1: %2").arg(info.fileName(), QString::fromLocal8Bit(std::strerror(errno)));
     if (pinned().contains(clean(path))) {
         QStringList list = pinned();
@@ -973,12 +1041,20 @@ QString Explorer::rename(const QString &path, const QString &name) {
 }
 
 QString Explorer::create(const QString &folder, const QString &name, bool file) {
-    if (!Remote::answers(folder)) {
+    const Remote::Hurry hurry;
+    if (Walker::thing(folder).silent) {
         m_lastError = Remote::silence();
         return {};
     }
     const QString wanted = name.isEmpty() ? (file ? tr("New Text Document.txt") : tr("New folder")) : name;
     const QString target = clean(folder) + "/" + uniqueName(folder, wanted, "number");
+    if (Remote::is(folder)) {
+        const QString why = file ? Remote::makeFile(target) : Remote::makeDir(target);
+        m_lastError = why.isEmpty() ? QString() : (file ? tr("Couldn't make a file here: %1") : tr("Couldn't make a folder here: %1")).arg(why);
+        if (why.isEmpty())
+            emit changeMade(Made, {}, {target});
+        return why.isEmpty() ? target : QString();
+    }
     bool ok;
     if (file) {
         QFile f(target);
@@ -1001,7 +1077,8 @@ QStringList Explorer::trash(const QStringList &paths) {
     QStringList failed, gone, inBin;
     for (const QString &path : paths) {
         QString inTrash;
-        if (!Remote::answers(path) || !QFile::moveToTrash(path, &inTrash)) {
+        // (A server has no bin: it is asked whether to delete it there.)
+        if (Remote::is(path) || !QFile::moveToTrash(path, &inTrash)) {
             failed << path;
             continue;
         }
@@ -1045,10 +1122,49 @@ QVariantMap Explorer::info(const QString &path) const {
     out["path"] = clean(path);
     out["name"] = nameOf(path);
     out["folder"] = info.absolutePath();
+    static const QMimeDatabase mimes;
+    if (Remote::is(path)) {
+        const Remote::Hurry hurry;
+        Remote::Item item, real;
+        out["exists"] = Remote::find(path, &item) == Remote::Found::There;
+        if (!out["exists"].toBool())
+            return out;
+        // A link is shown as what it leads to.
+        if (item.link && Remote::find(path, &real, true) == Remote::Found::There) {
+            item.dir = real.dir;
+            item.size = real.size;
+            item.mode = real.mode;
+        }
+        item.name = info.fileName();
+        const FolderModel::Entry entry = FolderModel::entryForRemote(item, info.absolutePath(), mimes);
+        out["isDir"] = entry.dir;
+        out["isLink"] = entry.link;
+        out["linkTarget"] = entry.link ? Remote::linkTarget(path) : QString();
+        out["mime"] = entry.mime;
+        out["typeText"] = entry.typeText;
+        out["kind"] = entry.kind;
+        out["isImage"] = false;
+        out["hidden"] = entry.hidden;
+        out["suffix"] = entry.suffix;
+        out["label"] = out["appIcon"] = out["shortcutTarget"] = QString();
+        out["size"] = entry.dir ? 0 : item.size;
+        out["sizeText"] = Drives::formatSize(entry.dir ? 0 : item.size);
+        out["sizeBytes"] = tr("%1 bytes").arg(QLocale().toString(entry.dir ? 0 : item.size));
+        out["mode"] = QString::number(item.mode & 07777, 8).rightJustified(3, '0');
+        out["permissions"] = permissionText((item.mode & 07777) | (entry.dir ? S_IFDIR : S_IFREG));
+        out["modeBits"] = int(item.mode & 07777);
+        out["uid"] = int(item.uid);
+        // Whose it is, by the server's numbers; whether it may be changed, it says.
+        out["isMine"] = true;
+        out["owner"] = QString::number(item.uid);
+        out["readable"] = out["writable"] = true;
+        out["executable"] = !entry.dir && (item.mode & 0111);
+        out["modified"] = longDate(item.modified);
+        return out;
+    }
     out["exists"] = exists(path);
     if (!out["exists"].toBool())
         return out;
-    static const QMimeDatabase mimes;
     const FolderModel::Entry entry = FolderModel::entryFor(info, mimes);
     out["isDir"] = entry.dir;
     out["isLink"] = entry.link;
@@ -1297,8 +1413,11 @@ QString Explorer::userName() const {
 }
 
 QString Explorer::setPermissions(const QString &path, int mode) {
-    if (!Remote::answers(path))
-        return Remote::silence();
+    if (Remote::is(path)) {
+        const Remote::Hurry hurry;
+        const QString why = Remote::setMode(path, uint(mode));
+        return why.isEmpty() ? QString() : tr("Couldn't change the permissions: %1").arg(why);
+    }
     if (::chmod(QFile::encodeName(path).constData(), mode_t(mode & 07777)) != 0)
         return tr("Couldn't change the permissions: %1").arg(QString::fromLocal8Bit(std::strerror(errno)));
     return {};

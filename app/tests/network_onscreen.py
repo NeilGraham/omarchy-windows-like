@@ -100,6 +100,10 @@ with Nested(artifacts, extra_config=CONFIG) as n:
     n.shortcut('Shift_L', 'Tab')
     n.shortcut('Return')
     expect('then its folder opens', wait('srv - File Explorer'), n.clients())
+    for _ in range(20):  # (the question's window fades first)
+      if len(n.clients()) == 1:
+        break
+      time.sleep(.1)
     expect('and nothing else is left open', len(n.clients()) == 1)
 
     click(127, row(0))
@@ -161,7 +165,7 @@ with Nested(artifacts, extra_config=CONFIG) as n:
 
     click(184, row(1), 'r')
     n.capture('menu')
-    for _ in range(6):
+    for _ in range(7):
       n.shortcut('Down')
     n.shortcut('Return')
     expect('Disconnect goes back to This PC', wait('This PC - File Explorer'), n.clients())

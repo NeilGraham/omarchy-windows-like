@@ -145,7 +145,7 @@ ApplicationWindow {
         if (drive) {
             const d = drive
             return rows([[qsTr("Kind"), kindName(d)], [qsTr("File system"), (d.fstype || "").toUpperCase()],
-                         [qsTr("Where"), d.mounted ? d.path : qsTr("Not mounted")], [qsTr("Device"), d.device],
+                         [qsTr("Where"), d.mounted ? explorer.addressOf(d.path) : qsTr("Not mounted")], [qsTr("Device"), d.device],
                          [qsTr("Disk"), d.model],
                          [qsTr("Connection"), ({ nvme: "NVMe", sata: "SATA", usb: "USB", ata: "ATA", mmc: "SD/MMC", scsi: "SCSI" })[d.connection]
                                               || (d.connection || "").toUpperCase()],
@@ -156,18 +156,18 @@ ApplicationWindow {
             const kinds = Array.from(new Set(all.map(i => i.typeText)))
             const folders = Array.from(new Set(all.map(i => i.folder)))
             return rows([[qsTr("Kind"), kinds.length === 1 ? kinds[0] : qsTr("Several kinds")],
-                         [qsTr("Where"), folders.length === 1 ? folders[0] : qsTr("Several folders")],
+                         [qsTr("Where"), folders.length === 1 ? explorer.addressOf(folders[0]) : qsTr("Several folders")],
                          [qsTr("Size"), sizeText(measured, false)], [qsTr("On disk"), sizeText(measured, true)],
                          [qsTr("Contains"), measured ? contains(measured) : ""]])
         }
         const f = facts
         if (!f.exists)
-            return rows([[qsTr("Where"), f.folder], [qsTr("Status"), qsTr("Not there any more")]])
+            return rows([[qsTr("Where"), explorer.addressOf(f.folder)], [qsTr("Status"), qsTr("Not there any more")]])
         return rows([[qsTr("Kind"), f.isDir ? f.typeText : f.typeText + " (" + f.mime + ")"],
                      [qsTr("Size"), f.isDir ? sizeText(measured, false) : f.sizeText + " (" + f.sizeBytes + ")"],
                      [qsTr("On disk"), f.isDir ? sizeText(measured, true) : f.allocatedText + " (" + f.allocatedBytes + ")"],
                      [qsTr("Contains"), f.isDir && measured ? contains(measured) : ""],
-                     [qsTr("Where"), f.folder],
+                     [qsTr("Where"), explorer.addressOf(f.folder)],
                      [qsTr("Link to"), f.isLink ? f.linkTarget : ""],
                      [qsTr("Target"), f.shortcutTarget],
                      [qsTr("Opens with"), f.isDir || f.shortcutTarget ? "" : inspected ? (inspected.opensWith || qsTr("Nothing set")) : "…"],

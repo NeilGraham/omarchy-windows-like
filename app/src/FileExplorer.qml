@@ -90,7 +90,7 @@ ApplicationWindow {
     readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
     // A menu or a dialog has the keys while it is open.
     readonly property bool popupOpen: [newMenu, sortMenu, viewMenu, filterMenu, moreMenu, itemMenu, classicMenu, backgroundMenu, driveMenu,
-                                       navMenu, confirm, conflictDialog].some(p => p.visible) || pcMenu.visible || address.menuOpen || tabStrip.menuOpen || binView.popupOpen || shortcuts.busy || network.busy
+                                       navMenu, addressMenu, confirm, conflictDialog].some(p => p.visible) || pcMenu.visible || address.menuOpen || tabStrip.menuOpen || binView.popupOpen || shortcuts.busy || network.busy
     readonly property bool keysFree: !typing && !popupOpen
 
     readonly property var viewModes: [
@@ -330,6 +330,12 @@ ApplicationWindow {
             base = d ? d.root || d.path : "/"
             out = [{ label: qsTr("This PC"), target: "thispc", icon: FeIcons.pc },
                    { label: d ? d.title : "/", target: base }]
+            // On a server, from the folder that the drive opens at: "home ›
+            // bob", not "home › home › bob".
+            if (d && d.root && d.path !== d.root && (location === d.path || location.startsWith(d.path + "/"))) {
+                base = d.path
+                out.push({ label: explorer.nameOf(base), target: base })
+            }
         }
         rest = location.slice(base.length).split("/").filter(s => s !== "")
         let path = base === "/" ? "" : base
@@ -526,7 +532,7 @@ ApplicationWindow {
         if (atBin)
             return
         const paths = selectedPaths()
-        explorer.copyText((paths.length > 0 ? paths : [targetFolder()]).map(p => "\"" + p + "\"").join("\n"))
+        explorer.copyText(explorer.pathVersions(paths.length > 0 ? paths : [targetFolder()])[0].text)
     }
 
     function togglePin() {
@@ -591,6 +597,42 @@ ApplicationWindow {
             go("recycle-bin")
             return
         }
+        // As Copy as path writes one, too.
+        const given = /^".*"$/.test(t) ? t.slice(1, -1) : t
+        const server = given.match(/^((?:[^\s\/:@]+@)?[^\s\/:@]{2,}):(\/.*)$/)
+        if (/^[a-z][a-z0-9+.-]+:\/\//i.test(given) && !given.startsWith("file:")) {
+            goToAddress(given)
+            return
+        }
+        // "home:/srv", as scp has it, for a server there is.
+        if (server && drives.network.some(d => explorer.sameServer("sftp://" + server[1], d.device || explorer.addressOf(d.path)))) {
+            goToAddress("sftp://" + server[1] + server[2].replace(/[%#?]/g, c => encodeURIComponent(c)))
+            return
+        }
+        goToPath(given, t)
+    }
+
+    // An address on a network drive: connected to first where it has to be,
+    // and added to This PC where it isn't there.
+    function goToAddress(text) {
+        for (const d of drives.network) {
+            const path = d.mounted ? explorer.pathOf(text, d.root || d.path) : ""
+            if (path !== "") {
+                goToPath(path, text)
+                return
+            }
+        }
+        const known = drives.network.find(d => d.place !== undefined && !d.mounted && explorer.sameServer(text, d.device))
+        if (known)
+            network.openAt(known.place, text)
+        else if (network.available && !choosing && /^(sftp|ftp|ftps|ftpis):/i.test(text))
+            network.addFor(text)
+        else
+            message = qsTr("Can't find '%1'. Check the spelling and try again.").arg(text)
+    }
+
+    function goToPath(given, typed) {
+        const t = given
         const dir = explorer.resolve(t, folderPath)
         if (dir !== "") {
             go(dir)
@@ -599,7 +641,7 @@ ApplicationWindow {
         const file = t.startsWith("~/") ? explorer.home + t.slice(1) : t
         if (explorer.exists(file) && (shortcuts.open(file) || explorer.open(file)))
             return
-        message = qsTr("Can't find '%1'. Check the spelling and try again.").arg(t)
+        message = qsTr("Can't find '%1'. Check the spelling and try again.").arg(typed)
     }
 
     // ---------- Choosing (a file dialog) ----------
@@ -1155,9 +1197,27 @@ ApplicationWindow {
         FeMenuItem { text: qsTr("Properties"); iconPath: FeIcons.properties; hint: "Alt+Enter"; onTriggered: win.openInfo({ paths: [win.folderPath] }) }
     }
 
+    // Right-click on the address bar.
+    FeMenu {
+        id: addressMenu
+        width: 250 + 2 * shade
+        property string path: ""
+        FeMenuItem {
+            text: qsTr("Copy address")
+            iconPath: FeIcons.copyPath
+            allowed: addressMenu.path !== ""
+            onTriggered: explorer.copyText(explorer.addressOf(addressMenu.path))
+        }
+        FeCopyPathMenu { paths: addressMenu.path !== "" ? [addressMenu.path] : [] }
+        FeMenuItem { text: qsTr("Edit address"); iconPath: FeIcons.edit; hint: "Ctrl+L"; onTriggered: editSoon.restart() }
+    }
+    // (Once the menu has given the keys back.)
+    Timer { id: editSoon; interval: 320; onTriggered: address.edit() }
+
     // Right-click on a drive.
     FeMenu {
         id: driveMenu
+        plain: true
         property var drive: null
         Item_ {
             text: !driveMenu.drive || driveMenu.drive.mounted ? qsTr("Open") : driveMenu.drive.place !== undefined ? qsTr("Connect") : qsTr("Mount and open")
@@ -1189,8 +1249,9 @@ ApplicationWindow {
         Item_ {
             shown: driveMenu.drive !== null && driveMenu.drive.mounted === true
             text: qsTr("Copy as path")
-            onTriggered: explorer.copyText("\"" + driveMenu.drive.path + "\"")
+            onTriggered: explorer.copyText(explorer.pathVersions([driveMenu.drive.path])[0].text)
         }
+        FeCopyPathMenu { paths: driveMenu.drive !== null && driveMenu.drive.mounted === true ? [driveMenu.drive.path] : [] }
         Item_ {
             shown: driveMenu.drive !== null && driveMenu.drive.place !== undefined && driveMenu.drive.mounted === true
             text: qsTr("Disconnect")
@@ -1214,6 +1275,7 @@ ApplicationWindow {
     FeNetwork {
         id: network
         onOpened: (id, path) => { if (location_() !== path) win.go(path) }
+        onOpenedAt: (path, text) => win.goToPath(path, text)
         // What was on it isn't there now.
         onClosed: root => {
             if (win.location === root || win.location.startsWith(root + "/"))
@@ -1434,11 +1496,15 @@ ApplicationWindow {
                     Layout.leftMargin: 6
                     Layout.rightMargin: 8
                     crumbs: win.crumbs
-                    editText: win.atFolder ? win.folderPath : win.locationName
-                    visited: win.visited.map(v => ({ label: v === "home" ? qsTr("Home") : v === "thispc" ? qsTr("This PC") : v === "recycle-bin" ? qsTr("Recycle Bin") : v, target: v }))
+                    editText: win.atFolder ? explorer.addressOf(win.folderPath) : win.locationName
+                    visited: win.visited.map(v => ({ label: v === "home" ? qsTr("Home") : v === "thispc" ? qsTr("This PC") : v === "recycle-bin" ? qsTr("Recycle Bin") : explorer.addressOf(v), target: v }))
                     onGo: target => win.go(target)
                     onTyped: text => win.typedAddress(text)
                     onRefresh: win.refresh()
+                    onMenuAsked: (target, x, y) => {
+                        addressMenu.path = target.startsWith("/") ? target : target === "" ? win.folderPath : ""
+                        addressMenu.openAt(this, x, y)
+                    }
                 }
 
                 TextField {

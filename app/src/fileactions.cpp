@@ -252,9 +252,26 @@ QList<FileActions::Entry> FileActions::entries() const {
     return m_entries;
 }
 
+// On a network drive: by its name, as looking into it would fetch it; "" for
+// what isn't there, or can't be told.
+static QMimeType mimeThere(const QString &path) {
+    const Remote::Hurry hurry;
+    Remote::Item item;
+    if (Remote::find(path, &item, true) != Remote::Found::There)
+        return {};
+    const QMimeDatabase db;
+    return item.dir ? db.mimeTypeForName("inode/directory") : db.mimeTypeForFile(path, QMimeDatabase::MatchExtension);
+}
+static bool fileThere(const QString &path) {
+    if (!Remote::is(path))
+        return QFileInfo(path).isFile();
+    const QMimeType mime = mimeThere(path);
+    return mime.isValid() && mime.name() != "inode/directory";
+}
+
 QVariantList FileActions::openWithApps(const QString &path) const {
     const QMimeDatabase db;
-    const QMimeType mime = !Remote::answers(path) ? db.mimeTypeForFile(path, QMimeDatabase::MatchExtension)
+    const QMimeType mime = Remote::is(path) ? mimeThere(path)
                            : QFileInfo(path).isDir() ? db.mimeTypeForName("inode/directory") : db.mimeTypeForFile(path);
     QStringList types{mime.name()};
     types += mime.aliases();
@@ -399,9 +416,9 @@ bool FileActions::edit(const QString &path) {
 
 bool FileActions::isText(const QString &path) const {
     const QFileInfo info(path);
-    if (!Remote::answers(path) || !info.isFile())
+    if (!fileThere(path))
         return false;
-    const QMimeType mime = QMimeDatabase().mimeTypeForFile(path);
+    const QMimeType mime = Remote::is(path) ? QMimeDatabase().mimeTypeForFile(path, QMimeDatabase::MatchExtension) : QMimeDatabase().mimeTypeForFile(info);
     return mime.inherits("text/plain") || mime.name() == "application/json" || mime.name() == "application/x-shellscript";
 }
 
@@ -415,12 +432,12 @@ QString FileActions::archiveStem(const QString &name) {
 }
 
 bool FileActions::isArchive(const QString &path) const {
-    return Remote::answers(path) && QFileInfo(path).isFile() && !archiveStem(QFileInfo(path).fileName()).isEmpty();
+    return fileThere(path) && !archiveStem(QFileInfo(path).fileName()).isEmpty();
 }
 
 bool FileActions::isWindowsProgram(const QString &path) const {
     const QString suffix = QFileInfo(path).suffix().toLower();
-    return Remote::answers(path) && QFileInfo(path).isFile() && (suffix == "exe" || suffix == "msi" || suffix == "bat" || suffix == "lnk");
+    return fileThere(path) && (suffix == "exe" || suffix == "msi" || suffix == "bat" || suffix == "lnk");
 }
 
 QString FileActions::uniquePath(const QString &folder, const QString &stem, const QString &suffix) const {

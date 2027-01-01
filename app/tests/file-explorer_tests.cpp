@@ -20,6 +20,8 @@
 #include "drives.h"
 #include "explorer.h"
 #include "titletabs.h"
+#include "remote.h"
+#include <QScopeGuard>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QTemporaryDir>
@@ -3092,6 +3094,56 @@ private slots:
         qInstallMessageHandler(previous);
         const QStringList qml = warnings.filter("qrc:/");
         QVERIFY2(qml.isEmpty(), qPrintable(qml.join("\n")));
+    }
+
+    // A path on a network drive, as people write it, and back.
+    void networkAddresses()
+    {
+        const QByteArray runtime = qgetenv("XDG_RUNTIME_DIR");
+        qputenv("XDG_RUNTIME_DIR", "/run/user/7");
+        const auto back = qScopeGuard([&] { qputenv("XDG_RUNTIME_DIR", runtime); });
+        const QString in = "/run/user/7/gvfs/";
+        const QList<std::pair<QString, QString>> both{
+            {in + "sftp:host=home/home/bob", "sftp://home/home/bob"},
+            {in + "sftp:host=home", "sftp://home/"},
+            {in + "sftp:host=box.example,user=bob,port=2222/srv/a b%c#d?.txt", "sftp://bob@box.example:2222/srv/a%20b%25c%23d%3F.txt"},
+            {in + QStringLiteral("sftp:host=home/Übersicht/é.txt"), QStringLiteral("sftp://home/Übersicht/é.txt")},
+            {in + "sftp:host=%5Bfe80::1%5D/x", "sftp://[fe80::1]/x"},
+            {in + "ftp:host=10.0.0.2,user=eve/pub", "ftp://eve@10.0.0.2/pub"},
+            {in + "ftpis:host=f,port=990/x", "ftpis://f/x"},
+            {in + "smb-share:server=nas,share=my%20music/Albums", "smb://nas/my%20music/Albums"},
+        };
+        for (const auto &[path, address] : both) {
+            QCOMPARE(Remote::addressOf(path), address);
+            QCOMPARE(Remote::pathOf(address, path), path);
+        }
+        // What is on a disk stays as it is.
+        QCOMPARE(Remote::addressOf("/home/bob/a b"), QString("/home/bob/a b"));
+        const QString home = in + "sftp:host=home", bob = in + "sftp:host=home,user=bob";
+        QCOMPARE(Remote::pathOf("SFTP://HOME/srv/../etc/", home), home + "/etc");
+        QCOMPARE(Remote::pathOf("sftp://home", home), home);
+        QCOMPARE(Remote::pathOf("sftp://home:22/x", home), home + "/x");
+        QCOMPARE(Remote::pathOf("sftp://home/x", bob), bob + "/x");
+        QCOMPARE(Remote::pathOf("sftp://bob:secret@home/x", bob), bob + "/x");
+        for (const QString other : {"sftp://eve@home/x", "sftp://home:23/x", "sftp://away/x", "ftp://home/x", "sftp:///x", "home:/x", "/x", ""})
+            QCOMPARE(Remote::pathOf(other, bob), QString());
+        QCOMPARE(Remote::pathOf("smb://nas/other/x", in + "smb-share:server=nas,share=media"), QString());
+
+        const auto versions = [](const QStringList &paths) {
+            QStringList out;
+            for (const QVariant &v : Remote::versionsOf(paths))
+                out << v.toMap().value("id").toString() + "|" + v.toMap().value("text").toString();
+            return out;
+        };
+        QCOMPARE(versions({home + "/srv/it's here.txt"}),
+                 QStringList({"address|sftp://home/srv/it's%20here.txt", "scp|'home:/srv/it'\\''s here.txt'", "server|/srv/it's here.txt",
+                              "local|\"" + home + "/srv/it's here.txt\""}));
+        QCOMPARE(versions({home + "/a", home + "/b"}).first(), QString("address|sftp://home/a\nsftp://home/b"));
+        QCOMPARE(versions({home + "/a", home + "/b"}).at(1), QString("scp|home:/a\nhome:/b"));
+        // scp is told a port another way, and FTP isn't its business.
+        QCOMPARE(versions({in + "sftp:host=home,port=2222/a"}).size(), 3);
+        QCOMPARE(versions({in + "ftp:host=home/a"}).size(), 3);
+        QCOMPARE(versions({"/home/bob/a b"}), QStringList({"path|\"/home/bob/a b\""}));
     }
 
     // What is said between a window and its title bar, whatever is in it.

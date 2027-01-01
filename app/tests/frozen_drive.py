@@ -51,7 +51,7 @@ with Nested(artifacts, extra_config=CONFIG) as n:
   bus = subprocess.Popen(['dbus-daemon', '--session', '--print-address', '--nofork'], env=env, stdout=subprocess.PIPE, text=True)
   env['DBUS_SESSION_BUS_ADDRESS'] = bus.stdout.readline().strip()
   log = (artifacts / 'app.log').open('w')
-  procs, frozen = [], []
+  procs, frozen, logins = [], [], []
 
   def start(*args):
     proc = subprocess.Popen([str(APP), *args], env=env, stdout=log, stderr=log)
@@ -92,7 +92,7 @@ with Nested(artifacts, extra_config=CONFIG) as n:
     for p in Path('/proc').glob('[0-9]*/cmdline'):
       try:
         if b'gvfsd-fuse' in p.read_bytes() and str(n.scratch).encode() in p.read_bytes() or b'gvfsd-sftp' in p.read_bytes() and str(n.scratch).encode() in (p.parent / 'environ').read_bytes():
-          frozen.append(int(p.parent.name))
+          (logins if b'/gvfsd-sftp/' in p.read_bytes() else frozen).append(int(p.parent.name))
       except OSError:
         pass
     assert len(frozen) >= 2, frozen
@@ -105,6 +105,33 @@ with Nested(artifacts, extra_config=CONFIG) as n:
     time.sleep(12)  # the drives are looked at again meanwhile, twice
 
     n.capture('frozen')
+    # gvfs is stuck, as a search of the whole computer leaves it. File
+    # Explorer has its own connection: the drive goes on as ever.
+    (data / 'Photos/Summer').mkdir()
+    n.shortcut('F5')
+    time.sleep(1)
+    n.capture('refreshed')
+    n.shortcut('Control_L', 'l')
+    n.key(str(drive) + str(data / 'Photos'))
+    n.shortcut('Return')
+    expect('a folder on the drive opens', until(lambda: 'Photos' in window(explorer)['title'], 4), explorer)
+    time.sleep(1)
+    n.capture('on-the-drive')
+    n.shortcut('Control_L', 'Shift_L', 'n')
+    expect('a new folder is made there', until(lambda: len(list((data / 'Photos').iterdir())) == 2, 5), explorer)
+    time.sleep(.5)
+    n.shortcut('Escape')
+    time.sleep(.5)
+    n.capture('made')
+    # The server silent as well: ssh's processes too, File Explorer's own among them.
+    for p in Path('/proc').glob('[0-9]*/cmdline'):
+      try:
+        if b'/gvfsd-sftp/' in p.read_bytes() and str(n.scratch).encode() in (p.parent / 'environ').read_bytes():
+          frozen.append(int(p.parent.name))
+          os.kill(frozen[-1], signal.SIGSTOP)
+      except OSError:
+        pass
+    os.kill(server.pid, signal.SIGSTOP)
     n.shortcut('F5')
     time.sleep(2)
     n.capture('waiting')
@@ -144,6 +171,7 @@ with Nested(artifacts, extra_config=CONFIG) as n:
         os.kill(pid, signal.SIGCONT)
       except ProcessLookupError:
         pass
+    os.kill(server.pid, signal.SIGCONT)
     time.sleep(1)
     for proc in procs:
       proc.kill()

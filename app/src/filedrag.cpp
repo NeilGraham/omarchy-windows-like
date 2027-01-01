@@ -12,6 +12,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSaveFile>
+#include <QSet>
 #include <QStandardPaths>
 #include <QStorageInfo>
 #include <algorithm>
@@ -169,6 +170,8 @@ QStringList FileDrag::localPaths(const QList<QUrl> &urls) const {
 // same one (Omarchy's btrfs keeps home as a subvolume, a device number of its
 // own; a move there is still a move to whoever does it).
 bool FileDrag::sameDrive(const QString &path, const QString &folder) const {
+    if (Remote::is(path) || Remote::is(folder))
+        return Remote::mountOf(path) == Remote::mountOf(folder);
     const QString from = QFileInfo(path).absolutePath();
     const QString key = from + '\n' + folder;
     const auto known = m_sameDrive.constFind(key);
@@ -191,12 +194,14 @@ QVariantMap FileDrag::judge(const QStringList &paths, const QString &folder, int
     const auto answer = [](const QString &action, const QString &caption = {}) {
         return QVariantMap{{"action", action}, {"caption", caption}};
     };
-    if (!std::all_of(paths.begin(), paths.end(), Remote::answers) || !Remote::answers(folder))
-        return answer("");
+    // (Asked at every move of the pointer: a server isn't asked anything for it.
+    // What is dropped on there is a folder, as it is shown as one; whether it
+    // may be written to turns out.)
+    const auto real = [](const QString &path) { return Remote::is(path) ? QDir::cleanPath(path) : QFileInfo(path).canonicalFilePath(); };
     const QFileInfo target(folder);
-    if (paths.isEmpty() || folder.isEmpty() || !target.isDir() || !target.isWritable())
+    if (paths.isEmpty() || folder.isEmpty() || (!Remote::is(folder) && (!target.isDir() || !target.isWritable())))
         return answer("");
-    const QString dir = target.canonicalFilePath();
+    const QString dir = real(folder);
     const QString name = QFileInfo(QDir::cleanPath(folder)).fileName();
     const QString where = name.isEmpty() ? QDir::cleanPath(folder) : name;
 
@@ -205,14 +210,14 @@ QVariantMap FileDrag::judge(const QStringList &paths, const QString &folder, int
         return answer("link", tr("Create shortcut in %1").arg(where));
 
     const bool there = std::all_of(paths.begin(), paths.end(), [&](const QString &path) {
-        return QFileInfo(QFileInfo(path).absolutePath()).canonicalFilePath() == dir;
+        return real(QFileInfo(path).absolutePath()) == dir;
     });
     if (there && !ctrl)
         return answer("stay");
     // A folder never goes into itself, by whatever name (a link to inside it).
     for (const QString &path : paths) {
         const QFileInfo info(path);
-        const QString own = info.isDir() && !info.isSymLink() ? info.canonicalFilePath() : QString();
+        const QString own = Remote::is(path) ? real(path) : info.isDir() && !info.isSymLink() ? info.canonicalFilePath() : QString();
         if (!own.isEmpty() && (dir == own || dir.startsWith(own + '/')))
             return answer("");
     }
@@ -225,11 +230,18 @@ QVariantMap FileDrag::judge(const QStringList &paths, const QString &folder, int
 QStringList FileDrag::conflicts(const QStringList &paths, const QString &folder) const {
     QStringList out;
     const QString dir = QDir::cleanPath(folder);
-    if (!Remote::answers(dir))
-        return out;
+    QSet<QString> names;
+    if (Remote::is(dir)) {
+        const Remote::Hurry hurry;
+        QList<Remote::Item> items;
+        QString error;
+        Remote::list(dir, &items, &error);
+        for (const Remote::Item &item : std::as_const(items))
+            names << item.name;
+    }
     for (const QString &path : paths) {
         const QFileInfo info(path), there(dir + "/" + info.fileName());
-        if (info.absolutePath() != dir && (there.exists() || there.isSymLink()))
+        if (info.absolutePath() != dir && (Remote::is(dir) ? names.contains(info.fileName()) : there.exists() || there.isSymLink()))
             out << info.fileName();
     }
     return out;
