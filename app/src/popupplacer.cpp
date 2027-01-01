@@ -5,7 +5,10 @@
 #include <QVariant>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QTimer>
 #include <QWindow>
+
+#include <malloc.h>
 
 PopupPlacer::PopupPlacer(QObject *parent) : QObject(parent) {
     if (QCoreApplication *app = QCoreApplication::instance())
@@ -47,6 +50,11 @@ void PopupPlacer::expectUnderBox(QQuickWindow *window) {
     m_under = true;
 }
 
+void PopupPlacer::tidy() {
+    // (Once its window and the drawing of it are gone.)
+    QTimer::singleShot(1000, this, [] { malloc_trim(0); });
+}
+
 void PopupPlacer::setDialog(QObject *window, bool open) {
     const bool was = dialogOpen();
     if (open && !m_dialogs.contains(window)) {
@@ -72,6 +80,10 @@ void PopupPlacer::holdSize(QQuickItem *inside, qreal width, qreal height) {
 
 bool PopupPlacer::eventFilter(QObject *watched, QEvent *event) {
     const QEvent::Type type = event->type();
+    // (Before it is shown: Qt has the others wait from then on.)
+    if (m_apart && (type == QEvent::PlatformSurface || type == QEvent::Show))
+        if (auto *window = qobject_cast<QWindow *>(watched); window && window->modality() == Qt::ApplicationModal && window->transientParent())
+            window->setModality(Qt::WindowModal);
     if (type == QEvent::Show) {
         auto *window = qobject_cast<QWindow *>(watched);
         // A dialog's window: told its one size before it is first shown, which

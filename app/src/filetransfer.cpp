@@ -281,8 +281,10 @@ void FileTransfer::hide() {
     m_window->hide();
     delete m_window;
     // The File Explorer window was closed while it went on.
-    if (m_alone)
-        QCoreApplication::quit();
+    if (m_alone) {
+        m_alone = false;
+        emit finishedAlone();
+    }
 }
 
 bool FileTransfer::eventFilter(QObject *watched, QEvent *event) {

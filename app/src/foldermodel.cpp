@@ -594,7 +594,7 @@ void FolderModel::listRemote(bool samePath) {
             }, Qt::QueuedConnection);
     }).detach();
     std::unique_lock lock(answer->mutex);
-    if (answer->ready.wait_for(lock, std::chrono::milliseconds(samePath ? 600 : 300), [&] { return answer->done; })) {
+    if (answer->ready.wait_for(lock, std::chrono::milliseconds(samePath ? 600 : 120), [&] { return answer->done; })) {
         setLoading(false);
         take(*answer, false);
         return;

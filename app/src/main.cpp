@@ -15,8 +15,9 @@
 // `windows-like-settings --file-explorer [folder]` is File Explorer, laid out
 // like Windows 11's: Home (Quick access and recent files), This PC (every
 // drive with the space used and free), folders in any view, Properties on one
-// page, and Cut, Copy and Paste that Files understands too. Each is a window
-// of its own; "this-pc" or "home" for the folder starts there.
+// page, and Cut, Copy and Paste that Files understands too. Each start is a
+// window of its own, in the one program (explorerwindow.h); "this-pc" or
+// "home" for the folder starts there.
 //
 // `windows-like-settings --info <file>…` is File Explorer's Get Info window for
 // each, on its own; `--file-manager-service` is org.freedesktop.FileManager1;
@@ -69,6 +70,7 @@
 #include <thread>
 
 #include <csignal>
+#include <malloc.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -78,12 +80,10 @@
 #include "desktopshell.h"
 #include "drives.h"
 #include "explorer.h"
+#include "explorerwindow.h"
 #include "recyclebin.h"
 #include "undohistory.h"
 #include "filetransfer.h"
-#include "foldertree.h"
-#include "titletabs.h"
-#include "networkdrives.h"
 #include "remote.h"
 #include "launcherprogress.h"
 #include "filechooser.h"
@@ -281,6 +281,15 @@ int main(int argc, char *argv[]) {
             return fileManagerService(argc, argv);
     }
 
+    // glibc keeps a heap for every thread, up to eight for each core: what one
+    // let go of stays there, unused by the others.
+    mallopt(M_ARENA_MAX, 2);
+
+    // File Explorer, with a window open already: this one opens there too.
+    if (const bool place = argc == 3 && qstrncmp(argv[2], "--", 2) != 0; argc >= 2 && qstrcmp(argv[1], "--file-explorer") == 0 && (argc == 2 || place))
+        if (ExplorerWindows::handOver(place ? QFile::decodeName(argv[2]) : QString()))
+            return 0;
+
     // The portal starts the file dialogs' service and waits for it, answering
     // nobody meanwhile. Qt's platform themes ask the portal things as the app
     // starts, so each would wait for the other until the portal gave up (25 s)
@@ -373,9 +382,6 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<StartupApps> startupApps;
     std::unique_ptr<TmStartup> startup;
     std::unique_ptr<Drives> drives;
-    std::unique_ptr<NetworkDrives> networkDrives;
-    std::unique_ptr<FolderTree> folderTree;
-    std::unique_ptr<TitleTabs> titleTabs;
     std::unique_ptr<Explorer> explorer;
     std::unique_ptr<FolderModel> folder;
     std::unique_ptr<RecycleBin> recycleBin;
@@ -396,10 +402,11 @@ int main(int argc, char *argv[]) {
     // File Explorer's right-click menus (Open with, Compress to, Pin to Start,
     // Open with Code, …), and Settings' File Explorer page for them.
     FileActions fileActions;
+    std::unique_ptr<ExplorerWindows> explorerWindows;
     engine.rootContext()->setContextProperty("fileActions", &fileActions);
     // The Create Shortcut wizard's Browse: File Explorer's Open dialog, in this
     // process, over the wizard's window.
-    fileActions.shortcuts()->setBrowser([&engine](QWindow *over, const QVariantMap &options, std::function<void(const QString &)> done) {
+    const auto giveBrowser = [&engine](FileActions &actions) { actions.shortcuts()->setBrowser([&engine](QWindow *over, const QVariantMap &options, std::function<void(const QString &)> done) {
         auto *request = new ChooserRequest("windows-like-shortcut", options, &engine);
         QObject::connect(request, &ChooserRequest::finished, request, [request, done](uint response) {
             done(response == 0 ? request->chosenPaths().value(0) : QString());
@@ -412,7 +419,8 @@ int main(int argc, char *argv[]) {
                     request->cancel();
             });
         request->openWindow(&engine, true, over);
-    });
+    }); };
+    giveBrowser(fileActions);
     // Menus in windows of their own open where asked, on Wayland too.
     PopupPlacer popups;
     engine.rootContext()->setContextProperty("popups", &popups);
@@ -533,50 +541,34 @@ int main(int argc, char *argv[]) {
         setup = std::make_unique<SetupProgress>(app.arguments().value(setupFile + 1));
         engine.rootContext()->setContextProperty("setup", setup.get());
         engine.load(QUrl("qrc:/SetupProgress.qml"));
-    } else if (fileExplorer >= 0) {
+    } else if (infoFor >= 0) {
         drives = std::make_unique<Drives>();
         explorer = std::make_unique<Explorer>();
         folder = std::make_unique<FolderModel>();
-        // A folder, a file:// address, or where to start: home (the default), this-pc or recycle-bin.
-        QString start = app.arguments().value(fileExplorer + 1);
-        if (start.startsWith("file:"))
-            start = QUrl(start).toLocalFile();
-        else if (start.startsWith("--"))
-            start.clear();
         engine.rootContext()->setContextProperty("drives", drives.get());
         engine.rootContext()->setContextProperty("explorer", explorer.get());
         engine.rootContext()->setContextProperty("folder", folder.get());
-        engine.rootContext()->setContextProperty("startLocation", start);
-        if (infoFor >= 0) {
-            // A Get Info window for each item; the last one closed quits.
-            for (QString path : app.arguments().mid(infoFor + 1)) {
-                if (path.startsWith("file:"))
-                    path = QUrl(path).toLocalFile();
-                engine.setInitialProperties({{"path", QDir::cleanPath(QDir(QDir::currentPath()).absoluteFilePath(path))}});
-                engine.load(QUrl("qrc:/FeInfo.qml"));
-            }
-        } else {
-            recycleBin = std::make_unique<RecycleBin>();
-            undoHistory = std::make_unique<UndoHistory>(explorer.get(), recycleBin.get());
-            launcherProgress = std::make_unique<LauncherProgress>(explorer.get());
-            titleTabs = std::make_unique<TitleTabs>();
-            engine.rootContext()->setContextProperty("titleTabs", titleTabs.get());
-            QObject::connect(drives.get(), &Drives::changed, recycleBin.get(), &RecycleBin::refresh);
-            engine.rootContext()->setContextProperty("recycleBin", recycleBin.get());
-            engine.rootContext()->setContextProperty("undoHistory", undoHistory.get());
-            fileTransfer = std::make_unique<FileTransfer>(explorer.get(), &fileActions, &engine);
-            // Network drives kept in This PC, and the tree at the left.
-            networkDrives = std::make_unique<NetworkDrives>();
-            drives->setPlaces([&networkDrives](const QVariantList &network) { return networkDrives->merge(network); });
-            QObject::connect(networkDrives.get(), &NetworkDrives::changed, drives.get(), &Drives::refresh);
-            drives->refresh();
-            folderTree = std::make_unique<FolderTree>();
-            engine.rootContext()->setContextProperty("networkDrives", networkDrives.get());
-            engine.rootContext()->setContextProperty("folderTree", folderTree.get());
-            engine.load(QUrl("qrc:/FileExplorer.qml"));
-            if (!engine.rootObjects().isEmpty())
-                fileTransfer->setOver(qobject_cast<QWindow *>(engine.rootObjects().first()));
+        // A Get Info window for each item; the last one closed quits.
+        for (QString path : app.arguments().mid(infoFor + 1)) {
+            if (path.startsWith("file:"))
+                path = QUrl(path).toLocalFile();
+            engine.setInitialProperties({{"path", QDir::cleanPath(QDir(QDir::currentPath()).absoluteFilePath(path))}});
+            engine.load(QUrl("qrc:/FeInfo.qml"));
         }
+    } else if (fileExplorer >= 0) {
+        // A folder, a file:// address, or where to start: home (the default), this-pc or recycle-bin.
+        popups.keepDialogsToTheirWindow();
+        app.setQuitOnLastWindowClosed(false); // (files under way go on without one)
+        explorerWindows = std::make_unique<ExplorerWindows>(&engine, [&giveBrowser] {
+            auto actions = std::make_unique<FileActions>();
+            giveBrowser(*actions);
+            return actions;
+        });
+        QObject::connect(explorerWindows.get(), &ExplorerWindows::allDone, &app, &QCoreApplication::quit);
+        const QString start = app.arguments().value(fileExplorer + 1);
+        if (!explorerWindows->open(start.startsWith("--") ? QString() : start))
+            return 1;
+        explorerWindows->serve();
     } else if (taskManager) {
         processes = std::make_unique<Processes>();
         performance = std::make_unique<Performance>();
@@ -691,7 +683,7 @@ int main(int argc, char *argv[]) {
             });
         }
     }
-    if (engine.rootObjects().isEmpty())
+    if (engine.rootObjects().isEmpty() && !explorerWindows)
         return 1;
 
     // Its window goes before the engine it was made with.

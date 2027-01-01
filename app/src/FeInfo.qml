@@ -269,6 +269,7 @@ ApplicationWindow {
     // ---------- The page ----------
 
     Flickable {
+        id: scrolled
         anchors.fill: parent
         contentHeight: page.implicitHeight + 24
 
@@ -276,7 +277,9 @@ ApplicationWindow {
         // F2 renames, as in File Explorer.
         Shortcut { sequence: "F2"; enabled: info.single && info.facts.exists === true; onActivated: info.startRename() }        clip: true
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
+        interactive: false
+        ScrollBar.vertical: FeScrollBar { view: scrolled }
+        FeWheel { view: scrolled }
 
         ColumnLayout {
             id: page

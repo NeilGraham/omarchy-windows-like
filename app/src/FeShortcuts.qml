@@ -7,16 +7,19 @@ import QtQuick.Controls
 Item {
     id: shortcuts
     // The keys are the wizard's or the question's.
-    readonly property bool busy: wizard.visible || asking.visible || soon.running
-    readonly property alias wizard: wizard
-    readonly property alias question: asking
+    readonly property bool busy: wizardLater.visible || askingLater.visible || soon.running
+    readonly property var wizard: wizardLater.made
+    readonly property var question: askingLater.made
     // Made: select it. Something to say: an error.
     signal made(string path)
     signal failed(string message)
 
     function create(folder) {
-        wizard.folder = folder
-        soon.what = () => wizard.begin()
+        soon.what = () => {
+            const made = wizardLater.now()
+            made.folder = folder
+            made.begin()
+        }
         soon.restart()
     }
     // Once the menu it was chosen from has gone: as it goes it gives the keys
@@ -36,7 +39,7 @@ Item {
             return false
         if (result.ask === true) {
             waiting = waiting.concat([{ path: path, command: result.command }])
-            if (!asking.visible) {
+            if (!askingLater.visible) {
                 soon.what = () => shortcuts.askNext()
                 soon.restart()
             }
@@ -47,24 +50,28 @@ Item {
     }
     // Several opened at once are asked about one after another.
     function askNext() {
-        if (asking.visible || waiting.length === 0)
+        if (askingLater.visible || waiting.length === 0)
             return
         const next = waiting[0]
         waiting = waiting.slice(1)
-        asking.ask(next.path, next.command)
+        askingLater.ask(next.path, next.command)
     }
 
-    FeShortcutWizard {
-        id: wizard
-        onMade: path => shortcuts.made(path)
+    FeLater {
+        id: wizardLater
+        over: shortcuts
+        FeShortcutWizard { onMade: path => shortcuts.made(path) }
     }
-    FeLaunchDialog {
-        id: asking
-        onAllowed: (path, command) => {
-            const error = fileActions.shortcuts.allow(path, command)
-            if (error !== "")
-                shortcuts.failed(error)
+    FeLater {
+        id: askingLater
+        over: shortcuts
+        FeLaunchDialog {
+            onAllowed: (path, command) => {
+                const error = fileActions.shortcuts.allow(path, command)
+                if (error !== "")
+                    shortcuts.failed(error)
+            }
+            onClosed: shortcuts.askNext()
         }
-        onClosed: shortcuts.askNext()
     }
 }

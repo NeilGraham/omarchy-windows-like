@@ -41,6 +41,8 @@ public:
 
     // The window jobs are asked from; none for the desktop, a layer.
     void setOver(QWindow *window);
+    // That one is closed, and this goes on.
+    bool alone() const { return m_alone; }
 
     double progress() const;
     int percent() const;
@@ -71,6 +73,8 @@ public:
 signals:
     void changed();
     void detailsChanged();
+    // Through, with the window it was asked from closed.
+    void finishedAlone();
 
 private:
     std::shared_ptr<Explorer::Job> job() const;

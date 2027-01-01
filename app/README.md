@@ -366,6 +366,11 @@ Omarchy's.
   looks through the folder and every folder below it as you type (anywhere in
   a name, ignoring case, or a pattern with `*` and `?`), nearest first,
   with each result's folder in a column of its own.
+- **Scrolling**: a notch of the wheel is three rows, gone to smoothly, and up to
+  three times that when it is spun; a
+  touchpad's fingers move the files with them, and they run on when let go.
+  Where there is more than fits, a scroll bar beside the files stays in sight, to
+  drag or to click in.
 - **The navigation pane**: Home; the folders pinned to Quick access; **This
   PC** with each drive under it; Network when there are network drives; and the
   **Recycle Bin**.
@@ -442,7 +447,9 @@ Omarchy's.
   one it is asked for on connecting. They are kept in
   `~/.config/omarchy-windows-like/network-drives.json`, never with a password,
   and are under *Network locations* whether connected or not; their right-click
-  menu connects, disconnects, changes and removes them. gvfs connects them, so
+  menu connects, disconnects, changes and removes them. While one connects, the
+  its row turns a wheel and the status bar says so, with a button to give up; go somewhere else meanwhile and
+  the window stays there. gvfs connects them, so
   other programs open files there too. Copying goes with many requests under
   way, small files several at once, and a big one gets its name on the server
   only once it is whole.
@@ -596,8 +603,13 @@ without D-Bus.
 
 The window's choices (view, sort and group, hidden items, extensions, columns, the pane
 and its width), Get Info's open sections and Quick access are kept in
-`~/.config/omarchy-windows-like/file-explorer.ini`. Each window is a process of
-its own (Ctrl + N opens another); `--file-explorer this-pc` starts at This PC.
+`~/.config/omarchy-windows-like/file-explorer.ini`. Ctrl + N opens another
+window; `--file-explorer this-pc` starts at This PC. All windows are in one
+program (`src/explorerwindow.*`): started again, it hands the folder to the one
+running, which opens it in a quarter of the time and for some 20 MB instead of
+200. Where that one is stuck or is an older build, the new one runs by itself.
+Menus and dialogs are made when first opened and let go of 20 seconds after
+(`src/FeLater.qml`), and icons are one object each (`src/iconitem.*`).
 Its tabs are all in the one window and share what it has loaded, so one more
 takes a few milliseconds and next to no memory.
 
@@ -866,6 +878,8 @@ python -I tests/network_drives.py [test...]   # network drives against an SFTP a
 python -I tests/frozen_drive.py [dir]   # File Explorer with gvfs stuck (the drive goes on), then with the server silent (the window does)
 python -I tests/network_onscreen.py [folder]   # the same in File Explorer: added, signed in to, copied from and to
 python -I tests/transfer_onscreen.py [folder] [theme folder]   # the window for files being copied, File Explorer's and the desktop's
+python -I tests/scrolling_onscreen.py [folder]   # a folder of thousands scrolled with the wheel, a touchpad and the scroll bar
+python -I tests/explorer_windows.py [folder]   # File Explorer's windows, all in one program: opened, closed, one stuck, a copy that goes on, and the memory they take
 python -I tests/explorer_tabs.py [folder] [theme]   # File Explorer's tabs with a real pointer and keyboard, in the same kind of compositor
 ```
 

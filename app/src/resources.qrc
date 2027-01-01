@@ -29,6 +29,10 @@
         <file alias="FeIcons.js">FeIcons.js</file>
         <file alias="FeInfo.qml">FeInfo.qml</file>
         <file alias="FeItemMenus.qml">FeItemMenus.qml</file>
+        <file alias="FeLater.qml">FeLater.qml</file>
+        <file alias="FeWheel.qml">FeWheel.qml</file>
+        <file alias="FeScroll.qml">FeScroll.qml</file>
+        <file alias="FeScrollBar.qml">FeScrollBar.qml</file>
         <file alias="FeMenu.qml">FeMenu.qml</file>
         <file alias="FeMenuItem.qml">FeMenuItem.qml</file>
         <file alias="FeSubMenu.qml">FeSubMenu.qml</file>

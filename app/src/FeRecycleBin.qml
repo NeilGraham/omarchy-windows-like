@@ -529,7 +529,7 @@ FocusScope {
                 id: list
                 anchors.fill: parent
                 anchors.leftMargin: 12
-                anchors.rightMargin: 12
+                anchors.rightMargin: 14
                 model: bv.bin
                 interactive: false
                 clip: true
@@ -537,8 +537,8 @@ FocusScope {
                 boundsBehavior: Flickable.StopAtBounds
                 flickableDirection: Flickable.HorizontalAndVerticalFlick
                 contentWidth: bv.rowWidth
-                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-                ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                ScrollBar.vertical: FeScrollBar { view: list; parent: list.parent; anchors { top: parent.top; right: parent.right; bottom: parent.bottom } }
+                ScrollBar.horizontal: FeScrollBar { view: list; parent: list.parent; anchors { left: list.left; right: list.right; bottom: parent.bottom } }
 
                 delegate: Item {
                     id: row
@@ -685,14 +685,23 @@ FocusScope {
                         list.contentX = Math.max(0, Math.min(list.contentX + dx, list.contentWidth - list.width))
                     }
                     onWheel: wheel => {
-                        const d = wheel.pixelDelta.y || wheel.angleDelta.y / 120 * bv.rowHeight * 3
-                        const sideways = wheel.pixelDelta.x || wheel.angleDelta.x / 120 * bv.rowHeight * 3
-                        if (wheel.modifiers & Qt.ShiftModifier)
-                            scroll(-(d || sideways), 0)
-                        else
-                            scroll(-sideways, -d)
-                        if (banding)
-                            band()
+                        // As in a folder (FeFolderView).
+                        if (wheel.phase === Qt.ScrollEnd) {
+                            scroller.letGo()
+                            return
+                        }
+                        const hand = wheel.phase !== Qt.NoScrollPhase && (wheel.pixelDelta.x !== 0 || wheel.pixelDelta.y !== 0)
+                        const d = hand ? wheel.pixelDelta.y * 2.5 : wheel.angleDelta.y / 120 * bv.rowHeight * 3
+                        const sideways = hand ? wheel.pixelDelta.x * 2.5 : wheel.angleDelta.x / 120 * bv.rowHeight * 3
+                        const across = (wheel.modifiers & Qt.ShiftModifier) !== 0 || d === 0
+                        if (d !== 0 || sideways !== 0)
+                            scroller.push(-(d || sideways), across, hand)
+                    }
+                    FeScroll { id: scroller; view: list }
+                    Connections {
+                        target: list
+                        enabled: pointer.banding && scroller.moving
+                        function onContentYChanged() { pointer.band() }
                     }
                     // Past an edge, the view scrolls on.
                     Timer {

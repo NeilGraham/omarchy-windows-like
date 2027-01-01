@@ -709,6 +709,7 @@ FocusScope {
         }
 
         onPressed: mouse => {
+            scroller.stop()
             const hadFocus = keys.activeFocus
             const wasOnly = fv.selectedPaths().length === 1 ? fv.selectedPaths()[0] : ""
             slowRename.stop()
@@ -828,19 +829,36 @@ FocusScope {
         onExited: { fv.hoverIndex = -1; groups.hovered = -1 }
         onWheel: wheel => {
             if (wheel.modifiers & Qt.ControlModifier) {
-                fv.zoom(wheel.angleDelta.y > 0 ? 1 : -1)
+                if (wheel.angleDelta.y !== 0)
+                    fv.zoom(wheel.angleDelta.y > 0 ? 1 : -1)
+                return
+            }
+            if (wheel.phase === Qt.ScrollEnd) {
+                scroller.letGo()
                 return
             }
             fv.finishRename(true)
+            // (On Wayland a wheel's notch has pixels too, 15 of them: half a row.
+            // Only fingers begin and end.)
+            const hand = wheel.phase !== Qt.NoScrollPhase && (wheel.pixelDelta.y !== 0 || wheel.pixelDelta.x !== 0)
             const horizontal = fv.sideways || (fv.mode === "details" && ((wheel.modifiers & Qt.ShiftModifier) || (wheel.angleDelta.y === 0 && wheel.angleDelta.x !== 0)))
-            const delta = (wheel.pixelDelta.y !== 0 ? wheel.pixelDelta.y : wheel.angleDelta.y / 120 * fv.rowHeight * 3)
-                        || (wheel.pixelDelta.x !== 0 ? wheel.pixelDelta.x : wheel.angleDelta.x / 120 * fv.rowHeight * 3)
-            if (horizontal)
-                view.contentX = Math.max(view.originX, Math.min(view.contentX - delta, view.originX + Math.max(0, view.contentWidth - view.width)))
-            else
-                view.contentY = Math.max(view.originY, Math.min(view.contentY - delta, view.originY + view.contentHeight - view.height))
-            if (banding)
-                updateBand()
+            // A touchpad's are tiny on Wayland: as far as in other programs (GTK's factor).
+            const delta = hand ? (wheel.pixelDelta.y || wheel.pixelDelta.x) * 2.5
+                               : (wheel.angleDelta.y || wheel.angleDelta.x) / 120 * fv.rowHeight * 3
+            if (delta !== 0)
+                scroller.push(-delta, horizontal, hand)
+        }
+        FeScroll {
+            id: scroller
+            view: pointer.view
+            // What lies under the pointer now.
+            onSettled: if (pointer.containsMouse && !pointer.pressed) fv.hoverIndex = fv.indexAtPoint(pointer.mouseX, pointer.mouseY)
+        }
+        Connections {
+            target: pointer.view
+            enabled: pointer.banding && scroller.moving
+            function onContentYChanged() { pointer.updateBand() }
+            function onContentXChanged() { pointer.updateBand() }
         }
 
         Timer {
@@ -1094,7 +1112,7 @@ FocusScope {
                 id: list
                 anchors.fill: parent
                 anchors.leftMargin: 12
-                anchors.rightMargin: 12
+                anchors.rightMargin: 14
                 visible: fv.mode === "details" && !fv.grouped
                 model: fv.mode === "details" && !fv.grouped ? folder : null
                 interactive: false
@@ -1103,8 +1121,8 @@ FocusScope {
                 boundsBehavior: Flickable.StopAtBounds
                 flickableDirection: Flickable.HorizontalAndVerticalFlick
                 contentWidth: fv.rowWidth
-                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-                ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                ScrollBar.vertical: FeScrollBar { view: list; parent: list.parent; anchors { top: parent.top; right: parent.right; bottom: parent.bottom } }
+                ScrollBar.horizontal: FeScrollBar { view: list; parent: list.parent; anchors { left: list.left; right: list.right; bottom: parent.bottom } }
                 onContentYChanged: if (fv.renaming !== "") fv.finishRename(true)
                 onContentXChanged: if (fv.renaming !== "") fv.finishRename(true)
 
@@ -1188,7 +1206,7 @@ FocusScope {
                 anchors.fill: parent
                 anchors.leftMargin: 12
                 anchors.topMargin: 8
-                anchors.rightMargin: 4
+                anchors.rightMargin: 14
                 visible: fv.mode !== "details" && !fv.grouped
                 model: fv.mode !== "details" && !fv.grouped ? folder : null
                 interactive: false
@@ -1198,8 +1216,8 @@ FocusScope {
                 flow: fv.mode === "list" ? GridView.FlowTopToBottom : GridView.FlowLeftToRight
                 cellWidth: fv.cellWidth
                 cellHeight: fv.cellHeight
-                ScrollBar.vertical: ScrollBar { policy: fv.mode === "list" ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded }
-                ScrollBar.horizontal: ScrollBar { policy: fv.mode === "list" ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+                ScrollBar.vertical: FeScrollBar { view: grid; visible: grid.visible && !fv.sideways && size < 0.999; parent: grid.parent; anchors { top: parent.top; right: parent.right; bottom: parent.bottom } }
+                ScrollBar.horizontal: FeScrollBar { view: grid; visible: grid.visible && fv.sideways && size < 0.999; parent: grid.parent; anchors { left: grid.left; right: grid.right; bottom: parent.bottom } }
                 onContentYChanged: if (fv.renaming !== "") fv.finishRename(true)
                 onContentXChanged: if (fv.renaming !== "") fv.finishRename(true)
 
@@ -1344,8 +1362,10 @@ FocusScope {
                 id: groups
                 anchors.fill: parent
                 anchors.leftMargin: 12
-                anchors.rightMargin: fv.mode === "details" ? 12 : 4
+                anchors.rightMargin: 14
                 visible: fv.grouped
+                ScrollBar.vertical: FeScrollBar { view: groups; parent: groups.parent; anchors { top: parent.top; right: parent.right; bottom: parent.bottom } }
+                ScrollBar.horizontal: FeScrollBar { view: groups; parent: groups.parent; anchors { left: groups.left; right: groups.right; bottom: parent.bottom } }
                 owner: fv
                 delegate: fv.mode === "details" ? list.delegate : grid.delegate
                 columns: fv.mode === "details" ? 1 : Math.max(1, Math.floor(width / fv.cellWidth))

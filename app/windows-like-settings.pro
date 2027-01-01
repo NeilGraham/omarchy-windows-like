@@ -1,6 +1,6 @@
 QT += core gui qml quick quickcontrols2 dbus network
 
-CONFIG += c++17 release
+CONFIG += c++20 release
 TARGET = windows-like-settings
 TEMPLATE = app
 
@@ -22,7 +22,7 @@ HEADERS += \
     src/recyclebin.h \
     src/undohistory.h \
     src/launcherprogress.h \
-    src/iconprovider.h \
+    src/explorerwindow.h src/iconitem.h src/iconprovider.h \
     src/monitors.h \
     src/performance.h \
     src/processes.h \
@@ -58,7 +58,7 @@ SOURCES += \
     src/recyclebin.cpp \
     src/undohistory.cpp \
     src/launcherprogress.cpp \
-    src/iconprovider.cpp \
+    src/explorerwindow.cpp src/iconitem.cpp src/iconprovider.cpp \
     src/monitors.cpp \
     src/performance.cpp \
     src/processes.cpp \

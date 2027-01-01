@@ -40,7 +40,14 @@ public:
     // A dialog's window (AppDialog), by an item in it: this size and no other.
     Q_INVOKABLE void holdSize(QQuickItem *inside, qreal width, qreal height);
 
+    // What a menu or a dialog had, let go of (FeLater), goes back to the system.
+    Q_INVOKABLE void tidy();
+
     bool dialogOpen() const { return !m_dialogs.isEmpty(); }
+
+    // Where windows that have nothing to do with each other are one program
+    // (File Explorer's), a dialog holds up its own, not all of them.
+    void keepDialogsToTheirWindow() { m_apart = true; }
 
     bool eventFilter(QObject *watched, QEvent *event) override;
 
@@ -52,5 +59,5 @@ private:
     void setDialog(QObject *window, bool open);
     QSet<QObject *> m_dialogs;
     QRect m_rect;
-    bool m_pending = false, m_beside = false, m_under = false;
+    bool m_pending = false, m_beside = false, m_under = false, m_apart = false;
 };

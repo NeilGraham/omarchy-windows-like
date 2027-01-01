@@ -37,6 +37,7 @@
 #include "undohistory.h"
 #include "filetransfer.h"
 #include "foldertree.h"
+#include "iconitem.h"
 #include "networkdrives.h"
 #include "launcherprogress.h"
 #include "desktopentry.h"
@@ -900,6 +901,22 @@ private slots:
         drives.refresh();
         QTRY_COMPARE(drives.network().size(), 0);
         QDir(server).removeRecursively();
+        eval("go(startLocation)");
+        QTRY_COMPARE(folder.count(), 3);
+
+        // The sidebar made anew while one of its rows is pressed (a drive has
+        // less room now): the click counts all the same.
+        const QPoint home = eval("navPane.itemAtIndex(0).mapToItem(null, 90, 16)").toPointF().toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, home);
+        const int rows = eval("navPane.rows.length").toInt();
+        explorer.pin(dir.filePath("Docs/Old"));
+        QVERIFY(eval("navPane.rows.length").toInt() > rows);
+        QTest::qWait(30);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, home);
+        QTRY_COMPARE(window->property("location").toString(), QString("home"));
+        QTRY_COMPARE(eval("navPane.count").toInt(), eval("navPane.rows.length").toInt());
+        explorer.unpin(dir.filePath("Docs/Old"));
+        QTRY_COMPARE(eval("navPane.count").toInt(), rows);
         eval("go(startLocation)");
         QTRY_COMPARE(folder.count(), 3);
 
@@ -2877,7 +2894,7 @@ private slots:
         drop("z.txt", row(6));
         QVERIFY(eval("conflictDialog.visible").toBool());
         QCOMPARE(readBytes(dir.filePath("Docs/z.txt")), QByteArray("docs"));
-        eval("conflictDialog.answer('replace')");
+        eval("conflictDialog.made.answer('replace')");
         QTRY_COMPARE(done.size(), 3);
         QCOMPARE(readBytes(dir.filePath("Docs/z.txt")), QByteArray("else"));
 
@@ -3172,6 +3189,43 @@ private slots:
         QCOMPARE(versions({in + "sftp:host=home,port=2222/a"}).size(), 3);
         QCOMPARE(versions({in + "ftp:host=home/a"}).size(), 3);
         QCOMPARE(versions({"/home/bob/a b"}), QStringList({"path|\"/home/bob/a b\""}));
+    }
+
+    // Icons' paths, as SVG has them.
+    void iconPaths()
+    {
+        const auto box = [](const char *d) {
+            const QRectF r = IconItem::parse(d).boundingRect();
+            return QString("%1 %2 %3 %4").arg(r.left(), 0, 'f', 2).arg(r.top(), 0, 'f', 2).arg(r.right(), 0, 'f', 2).arg(r.bottom(), 0, 'f', 2);
+        };
+        QCOMPARE(box("M5 12.5l4.5 4.5L19 7.5"), QString("5.00 7.50 19.00 17.00"));
+        QCOMPARE(box("M4,4 h16 v-2 H2 V8 z"), QString("2.00 2.00 20.00 8.00"));
+        // Points after the first are lines, and numbers need nothing between them.
+        QCOMPARE(box("M0 0 10 0 10-5.5.5"), QString("0.00 -5.50 10.00 0.00"));
+        QCOMPARE(box("m3 3 2 0m1 1.5.5 0"), QString("3.00 3.00 6.50 4.50"));
+        // Circles of two arcs, a quarter, and one whose flags run into the rest.
+        QCOMPARE(box("M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z"), QString("3.00 3.00 21.00 21.00"));
+        QCOMPARE(box("M4 3h16a1 1 0 0 1 1 1v7"), QString("4.00 3.00 21.00 11.00"));
+        QCOMPARE(box("M12 3a9 9 0 110 18"), QString("12.00 3.00 21.00 21.00"));
+        // One too small for the way is made as large as it must be.
+        QCOMPARE(box("M0 0A1 1 0 0 1 10 0"), QString("0.00 -5.00 10.00 0.00"));
+        QCOMPARE(box("M0 0C0 4 4 4 4 0S8-4 8 0"), QString("0.00 -3.00 8.00 3.00"));
+        // Nonsense ends it, and draws nothing.
+        QCOMPARE(box("M1 1L5 5 L7"), QString("1.00 1.00 5.00 5.00"));
+        QVERIFY(IconItem::parse("").isEmpty());
+        QVERIFY(IconItem::parse("nonsense").isEmpty());
+        QVERIFY(IconItem::parse("M1 1zz 5").length() == 0);
+
+        IconItem icon;
+        icon.setSize_(16);
+        QCOMPARE(icon.implicitWidth(), 16.0);
+        icon.setProperty("path", "M0 12h24");
+        icon.setProperty("color", QColor(Qt::red));
+        QCOMPARE(icon.duoColor().alpha(), 77); // (30%)
+        const QImage drawn = icon.picture(2);
+        QCOMPARE(drawn.width(), 32 + 2 * 3);
+        QCOMPARE(drawn.pixelColor(19, 19).rgb(), QColor(Qt::red).rgb());
+        QCOMPARE(qAlpha(drawn.pixel(19, 5)), 0);
     }
 
     // What is said between a window and its title bar, whatever is in it.

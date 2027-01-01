@@ -143,12 +143,18 @@ with Nested(artifacts, extra_config=CONFIG) as n:
     n.key(str(home / 'Documents'))
     n.shortcut('Return')
     expect('File Explorer goes on to another folder', until(lambda: 'Documents' in window(explorer)['title']), explorer)
+    # (In the same program, whose windows are all there are.)
     other = start('--file-explorer', 'this-pc')
-    expect('another File Explorer opens', until(lambda: window(other)), other)
+    titled = lambda name: next((c for c in n.clients() if c['title'].startswith(name)), None)
+    expect('another File Explorer opens', until(lambda: titled('This PC')), explorer)
+    expect('in the program that is there', until(lambda: other.poll() == 0), other)
     time.sleep(6)
     n.capture('another')
-    n.ctl('dispatch', f'hl.dsp.window.close({{ window = "address:{window(other)["address"]}" }})') if window(other) else None
-    expect('and closes', until(lambda: other.poll() is not None), other)
+    n.ctl('dispatch', f'hl.dsp.window.close({{ window = "address:{titled("This PC")["address"]}" }})') if titled('This PC') else None
+    expect('and closes', until(lambda: not titled('This PC')), explorer)
+    time.sleep(1)
+    n.shortcut('Alt_L', 'Up')
+    expect('and the first one goes on', until(lambda: titled('home')), explorer)
     n.ctl('dispatch', f'hl.dsp.window.close({{ window = "address:{window(explorer)["address"]}" }})')
     expect('the first one closes', until(lambda: explorer.poll() is not None), explorer)
     for name, args in (('Task Manager', ['--task-manager']), ('Settings', ['--page', 'system/storage'])):

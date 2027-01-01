@@ -33,7 +33,9 @@ Flickable {
     clip: true
     contentHeight: column.implicitHeight + 32
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar {}
+    interactive: false
+    ScrollBar.vertical: FeScrollBar { view: home }
+    FeWheel { view: home }
 
     function refresh() {
         recentItems = explorer.recent(25)

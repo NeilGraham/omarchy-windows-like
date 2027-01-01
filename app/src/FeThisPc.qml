@@ -24,7 +24,9 @@ Flickable {
     clip: true
     contentHeight: column.implicitHeight + 32
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar {}
+    interactive: false
+    ScrollBar.vertical: FeScrollBar { view: pc }
+    FeWheel { view: pc }
 
     function focusFirst() {
         if (driveRepeater.count > 0)

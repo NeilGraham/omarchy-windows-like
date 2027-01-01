@@ -26,6 +26,10 @@ ListView {
     property var inside: ({})
     // A drive that isn't connected or mounted yet, to be opened when it is.
     property string openWhenThere: ""
+    // The network drive being connected, by its place, and whether the window
+    // goes there once it is: its row says so at once.
+    property string connecting: ""
+    property bool going: false
     // Kept for next time (not a network drive's, which would have to be connected).
     signal openChanged(var paths)
 
@@ -123,12 +127,23 @@ ListView {
 
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar {}
+    interactive: false
+    ScrollBar.vertical: FeScrollBar { view: nav }
+    FeWheel { view: nav }
     keyNavigationEnabled: false
     focus: false
 
     // (A new list puts a view back at its top: where it was is kept.)
-    onRowsChanged: {
+    // While a row is pressed it stays as it is: made anew between the press and
+    // the release (a drive has less room, one was connected), the click is lost.
+    property bool held: false
+    property bool stale: false
+    onRowsChanged: if (held) stale = true; else showRows()
+    onHeldChanged: if (!held && stale) Qt.callLater(showRows)
+    function showRows() {
+        if (held)
+            return
+        stale = false
         const at = contentY - originY
         model = rows
         forceLayout()
@@ -160,7 +175,9 @@ ListView {
         id: row
         required property var modelData
         readonly property bool separator: modelData.type === "separator"
-        readonly property bool current: !separator && modelData.target !== "" && modelData.target === nav.location
+        readonly property bool connecting: nav.connecting !== "" && modelData.type === "drive" && modelData.drive.place === nav.connecting
+        readonly property bool current: nav.connecting !== "" && nav.going ? connecting
+                                       : !separator && modelData.target !== "" && modelData.target === nav.location
         width: nav.width
         height: separator ? 13 : 32
 
@@ -182,6 +199,7 @@ ListView {
             padding: 0
             focusPolicy: Qt.NoFocus
             Accessible.name: row.modelData.label || ""
+            onPressedChanged: nav.held = pressed
             onDoubleClicked: if (row.modelData.expandable === true) nav.toggle(row.modelData)
             onClicked: {
                 const m = row.modelData
@@ -195,6 +213,7 @@ ListView {
             MouseArea {
                 anchors.fill: parent
                 acceptedButtons: Qt.RightButton | Qt.MiddleButton
+                onPressedChanged: nav.held = pressed
                 onClicked: mouse => {
                     if (mouse.button === Qt.MiddleButton) {
                         if ((row.modelData.target || "") !== "")
@@ -235,6 +254,7 @@ ListView {
                         padding: 0
                         focusPolicy: Qt.NoFocus
                         Accessible.name: row.modelData.open ? qsTr("Close %1").arg(row.modelData.label) : qsTr("Open %1").arg(row.modelData.label)
+                        onPressedChanged: nav.held = pressed
                         onClicked: nav.toggle(row.modelData)
                         contentItem: Item {
                             Icon {
@@ -264,8 +284,16 @@ ListView {
                         size: 18
                         full: visible && recycleBin.full
                     }
+                    BusyIndicator {
+                        visible: row.connecting
+                        running: visible
+                        anchors.centerIn: parent
+                        width: 20
+                        height: 20
+                        padding: 1
+                    }
                     FeFileIcon {
-                        visible: row.modelData.type === "pin" || row.modelData.type === "drive" || row.modelData.type === "folder"
+                        visible: !row.connecting && (row.modelData.type === "pin" || row.modelData.type === "drive" || row.modelData.type === "folder")
                         anchors.centerIn: parent
                         size: 18
                         kind: row.modelData.type === "drive" ? "other" : "folder"
@@ -279,7 +307,7 @@ ListView {
                     text: row.modelData.label || ""
                     textFormat: Text.PlainText
                     // Not connected yet.
-                    opacity: row.modelData.type === "drive" && row.modelData.drive.place !== undefined && !row.modelData.drive.mounted ? 0.6 : 1
+                    opacity: row.modelData.type === "drive" && row.modelData.drive.place !== undefined && !row.modelData.drive.mounted && !row.connecting ? 0.6 : 1
                     elide: Text.ElideRight
                     font.pixelSize: 13
                 }

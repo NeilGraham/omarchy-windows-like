@@ -25,8 +25,6 @@ Flickable {
     interactive: false
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-    ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
 
     readonly property var shape: [columns, cellWidth, cellHeight, headingHeight]
     onShapeChanged: layout.arrange(columns, cellWidth, cellHeight, headingHeight)

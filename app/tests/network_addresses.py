@@ -85,6 +85,19 @@ with Nested(artifacts, extra_config=CONFIG) as n:
   try:
     until(title)
     time.sleep(2)
+    # A server that takes its time: the window says what it waits for, goes on
+    # meanwhile, and can give up.
+    os.kill(server.pid, signal.SIGSTOP)
+    go('sftp://far' + str(data / 'Photos'))
+    time.sleep(.6)
+    n.capture('0-connecting')
+    expect('connecting opens no window of its own', len(n.clients()) == 1, n.clients())
+    go(str(home / 'Documents'))
+    expect('and the window goes on', until(lambda: title().startswith('Documents')), title())
+    os.kill(server.pid, signal.SIGCONT)
+    time.sleep(3)
+    expect('one gone somewhere else meanwhile stays there', title().startswith('Documents'), title())
+    n.capture('0-connected')
     go('sftp://far' + str(data / 'Photos'))
     expect('an address typed connects to its server and goes there', until(lambda: title().startswith('Photos')), title())
     n.shortcut('Control_L', 'l')
