@@ -359,7 +359,8 @@ Omarchy's.
 - **The address row**: Back, Forward, the places visited, and **Up** (↑, or
   Alt + ↑, or Backspace), which from a drive's top folder goes to This PC.
   The address bar is a trail of places, each a click away, with an arrow after
-  each listing the folders in it (the drives after This PC). Click its empty
+  each listing the folders in it (the drives after This PC). On a network drive
+  it starts at the drive, with every folder from the server's top. Click its empty
   part (or Ctrl + L) to type a path: `~`, relative paths and `file://`
   addresses work, and a file's path opens it. **Search** is to its right: it
   looks through the folder and every folder below it as you type (anywhere in

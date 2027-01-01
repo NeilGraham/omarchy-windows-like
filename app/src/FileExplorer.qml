@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import "FeIcons.js" as FeIcons
+import "Icons.js" as Icons
 
 // File Explorer, laid out like Windows 11's in the Omarchy theme: the command
 // bar (New, Cut, Copy, Paste, Rename, Delete, Sort, View, Filter and more),
@@ -328,14 +329,13 @@ ApplicationWindow {
         } else {
             const d = driveAt(location, false)
             base = d ? d.root || d.path : "/"
-            out = [{ label: qsTr("This PC"), target: "thispc", icon: FeIcons.pc },
+            // A network drive starts the trail itself, and every folder from
+            // the server's top is in it, as in its address (sftp://home/home/bob),
+            // also where the drive opens further down: Up only takes one away.
+            out = d && d.kind === "network"
+                ? [{ label: d.title, target: base, icon: Icons.forItem(d) }]
+                : [{ label: qsTr("This PC"), target: "thispc", icon: FeIcons.pc },
                    { label: d ? d.title : "/", target: base }]
-            // On a server, from the folder that the drive opens at: "home ›
-            // bob", not "home › home › bob".
-            if (d && d.root && d.path !== d.root && (location === d.path || location.startsWith(d.path + "/"))) {
-                base = d.path
-                out.push({ label: explorer.nameOf(base), target: base })
-            }
         }
         rest = location.slice(base.length).split("/").filter(s => s !== "")
         let path = base === "/" ? "" : base

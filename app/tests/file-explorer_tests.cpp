@@ -875,6 +875,34 @@ private slots:
         eval("typedAddress('nowhere')");
         QVERIFY(window->property("message").toString().contains("Can't find"));
 
+        // A network drive that opens at your own folder: the trail is the
+        // drive and every folder from the server's top, wherever you are on it.
+        const QString server = dir.filePath("server");
+        QDir().mkpath(server + "/home/bob/Projects");
+        drives.setPlaces([&](const QVariantList &) {
+            return QVariantList{QVariantMap{{"id", "place:x"}, {"place", "x"}, {"kind", "network"}, {"name", "box"}, {"title", "box"},
+                                            {"mount", server}, {"root", server}, {"path", server + "/home/bob"}, {"mounted", true}}};
+        });
+        drives.refresh();
+        QTRY_COMPARE(drives.network().size(), 1);
+        const auto trail = [&] { return eval("crumbs.map(c => c.label).join('/')").toString(); };
+        eval("go(drives.network[0].path + '/Projects')");
+        QCOMPARE(trail(), QString("box/home/bob/Projects"));
+        for (const QString up : {"box/home/bob", "box/home", "box"}) {
+            eval("up()");
+            QCOMPARE(trail(), up);
+        }
+        QCOMPARE(eval("crumbs[0].target").toString(), server);
+        QVERIFY(!eval("crumbs[0].icon").toString().isEmpty());
+        eval("up()");
+        QCOMPARE(window->property("location").toString(), QString("thispc"));
+        drives.setPlaces({});
+        drives.refresh();
+        QTRY_COMPARE(drives.network().size(), 0);
+        QDir(server).removeRecursively();
+        eval("go(startLocation)");
+        QTRY_COMPARE(folder.count(), 3);
+
         // Selecting, and what the status bar counts.
         eval("folderView.selectAll()");
         QCOMPARE(eval("selection.length").toInt(), 3);
